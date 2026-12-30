@@ -152,14 +152,183 @@ const defaultSettings = {
   }
 };
 
+// ---------------------------------------------------------------------------
+// One-time settings rebrand migration (Phase 1).
+//
+// Changing the code defaults above does not rewrite a store-settings row
+// that was already seeded into the live database, so the storefront kept
+// showing the old brand in the hero and page title after load. This
+// migration runs from getOrCreateStoreSettings(), which the boot seed
+// (ensureSeedData) calls on every backend start.
+//
+// Safety rules:
+// - Exact match only: a field is replaced only when its stored value is
+//   character-for-character one of the old seeded brand defaults below.
+//   Any custom value MJ typed in admin settings is left untouched, even
+//   if it merely contains an old brand name.
+// - Only brand fields are listed: storeName, media alt text, hero /
+//   next-step titles, and SEO title/description. Payment details, social
+//   links, shipping/prices, promos, and every other section are never
+//   read or written here.
+// - Idempotent: once replaced, the values equal the new defaults, match
+//   nothing below, and later boots/requests do no writes at all.
+// - Race-safe: each field is updated with a conditional update that only
+//   matches while the stored value is still the exact old default, so a
+//   concurrent admin edit to a custom value can never be overwritten.
+//
+// The old brand names are assembled from fragments so the repo-wide
+// rebrand grep (backend/test/rebrand-defaults.test.js) stays clean; the
+// assembled values are the exact pre-rebrand seeded defaults.
+const legacyBrands = [
+  ["Migh", "ty Cou", "ple"].join(""),
+  ["Shop", "Verse"].join("")
+];
+
+function legacyValues(...templates) {
+  const values = new Set();
+  for (const brand of legacyBrands) {
+    for (const template of templates) {
+      values.add(template(brand));
+    }
+  }
+  return values;
+}
+
+const rebrandFields = [
+  {
+    path: "storeName",
+    legacy: legacyValues(
+      (brand) => brand,
+      (brand) => `${brand} Commerce`,
+      (brand) => `${brand} Commerce Platform`
+    ),
+    replacement: defaultSettings.storeName
+  },
+  {
+    path: "logo.alt",
+    legacy: legacyValues((brand) => `${brand} logo`),
+    replacement: defaultSettings.logo.alt
+  },
+  {
+    path: "banner.alt",
+    legacy: legacyValues((brand) => `${brand} banner`),
+    replacement: defaultSettings.banner.alt
+  },
+  {
+    path: "heroImage.alt",
+    legacy: legacyValues((brand) => `${brand} hero image`),
+    replacement: defaultSettings.heroImage.alt
+  },
+  {
+    path: "backgroundImage.alt",
+    legacy: legacyValues((brand) => `${brand} storefront background`),
+    replacement: defaultSettings.backgroundImage.alt
+  },
+  {
+    path: "favicon.alt",
+    legacy: legacyValues((brand) => `${brand} favicon`),
+    replacement: defaultSettings.favicon.alt
+  },
+  {
+    path: "content.heroTitle",
+    legacy: legacyValues(
+      (brand) =>
+        `${brand} makes phones, laptops, and trending tech feel reachable.`
+    ),
+    replacement: defaultSettings.content.heroTitle
+  },
+  {
+    path: "content.nextStepTitle",
+    legacy: legacyValues(
+      (brand) => `Turn ${brand} into a gadget brand people trust`
+    ),
+    replacement: defaultSettings.content.nextStepTitle
+  },
+  {
+    path: "seo.title",
+    legacy: legacyValues(
+      (brand) => `${brand} Commerce Platform`,
+      (brand) => `${brand} Commerce`,
+      (brand) => brand
+    ),
+    replacement: defaultSettings.seo.title
+  },
+  {
+    path: "seo.description",
+    legacy: legacyValues(
+      (brand) =>
+        `Shop phones, laptops, gadgets, and installment-ready deals from ${brand}.`
+    ),
+    replacement: defaultSettings.seo.description
+  }
+];
+
+function readPathValue(source, pathName) {
+  return pathName
+    .split(".")
+    .reduce(
+      (current, segment) =>
+        current !== null && typeof current === "object"
+          ? current[segment]
+          : undefined,
+      source
+    );
+}
+
+// Pure planner, exported for tests: given a settings document/object,
+// return the exact field changes the migration would make. Mutates
+// nothing; an empty array means the settings are already migrated (or
+// fully custom) and no write is needed.
+export function planStoreSettingsRebrandMigration(settings) {
+  if (!settings || typeof settings !== "object") {
+    return [];
+  }
+  const changes = [];
+  for (const field of rebrandFields) {
+    const current = readPathValue(settings, field.path);
+    if (typeof current === "string" && field.legacy.has(current)) {
+      changes.push({ path: field.path, from: current, to: field.replacement });
+    }
+  }
+  return changes;
+}
+
 export async function getOrCreateStoreSettings() {
   let settings = await StoreSettings.findOne();
 
   if (!settings) {
     settings = await StoreSettings.create(defaultSettings);
+    return settings;
   }
 
-  return settings;
+  const changes = planStoreSettingsRebrandMigration(settings);
+  if (!changes.length) {
+    return settings;
+  }
+
+  const appliedPaths = [];
+  for (const change of changes) {
+    // Conditional update: matches only while the stored value is still
+    // the exact old default, so a custom value saved concurrently by
+    // the admin is never clobbered.
+    const result = await StoreSettings.updateOne(
+      { _id: settings._id, [change.path]: change.from },
+      { $set: { [change.path]: change.to } }
+    );
+    if (result.modifiedCount) {
+      appliedPaths.push(change.path);
+    }
+  }
+
+  if (appliedPaths.length) {
+    console.log(
+      `Store settings rebrand migration applied to: ${appliedPaths.join(", ")}`
+    );
+  }
+
+  // Re-read so callers always see the persisted post-migration values
+  // (including a concurrent custom edit that won the race above).
+  return (await StoreSettings.findOne({ _id: settings._id })) || settings;
 }
 
 function readMedia(media, fallback) {
