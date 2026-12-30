@@ -239,6 +239,18 @@ export const updateMyAccountProfile = asyncHandler(async (req, res) => {
     throw new ApiError(400, "Please enter a valid Philippine mobile number");
   }
 
+  // Phone is a login/reset identity, so it must stay unique across
+  // accounts (registration already checks; profile edit must too).
+  if (phoneInput) {
+    const existingPhoneUser = await User.findOne({
+      phone: normalizePhilippinePhone(phoneInput),
+      _id: { $ne: user._id }
+    }).select("_id");
+    if (existingPhoneUser) {
+      throw new ApiError(400, "Mobile number is already in use");
+    }
+  }
+
   if (user.role !== "admin" && genderInput && !["male", "female", "prefer_not_to_say"].includes(genderInput)) {
     throw new ApiError(400, "Please choose a valid gender");
   }

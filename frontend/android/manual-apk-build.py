@@ -214,14 +214,30 @@ def main():
     app_mf = ET.parse(ANDROID / "app/src/main/AndroidManifest.xml")
     root = app_mf.getroot()
     root.set("package", "com.fixhub.app")
-    root.set(f"{{{ANDROID_NS}}}versionCode", "2")
-    root.set(f"{{{ANDROID_NS}}}versionName", "1.1")
+    root.set(f"{{{ANDROID_NS}}}versionCode", "3")
+    root.set(f"{{{ANDROID_NS}}}versionName", "1.1.1")
     uses_sdk = ET.SubElement(root, "uses-sdk")
     uses_sdk.set(f"{{{ANDROID_NS}}}minSdkVersion", "24")
     uses_sdk.set(f"{{{ANDROID_NS}}}targetSdkVersion", "36")
     application = root.find("application")
     perms = {p.get(f"{{{ANDROID_NS}}}name") for p in root.findall("uses-permission")}
-    seen_components = set()
+    # Seed with the app's own components and MERGE children of duplicates
+    # instead of dropping them. Dropping duplicates lost every
+    # androidx.startup initializer after the first (EmojiCompat won, so
+    # ProcessLifecycleInitializer/ProfileInstaller meta-data vanished and
+    # the app crashed: "ProcessLifecycleInitializer cannot be initialized
+    # lazily"). Gradle's manifest merger merges meta-data children the
+    # same way; tools:node="merge" in the app manifest declares that.
+    def strip_tools(el):
+        for k in [k for k in el.attrib if k.startswith(f"{{{TOOLS_NS}}}")]:
+            del el.attrib[k]
+        for c in el:
+            strip_tools(c)
+    strip_tools(root)
+    existing = {}
+    for comp in application:
+        ctag = comp.tag.rsplit('}', 1)[-1]
+        existing[(ctag, comp.get(f"{{{ANDROID_NS}}}name") or "")] = comp
     for mf in manifests:
         try:
             lr = ET.parse(mf).getroot()
@@ -238,12 +254,28 @@ def main():
                 root.append(child)
             elif tag == "application":
                 for comp in child:
+                    # Never honor tools:node="remove" stripping here: it
+                    # would silently delete initializers the app needs.
+                    if comp.get(f"{{{TOOLS_NS}}}node") == "remove":
+                        continue
+                    strip_tools(comp)
                     ctag = comp.tag.rsplit('}',1)[-1]
                     name = comp.get(f"{{{ANDROID_NS}}}name") or ""
                     key = (ctag, name)
-                    if key in seen_components:
+                    if key in existing:
+                        # Merge children (meta-data etc.) not already present.
+                        target = existing[key]
+                        have = {(c.tag.rsplit('}',1)[-1],
+                                 c.get(f"{{{ANDROID_NS}}}name") or "")
+                                for c in target}
+                        for sub in list(comp):
+                            skey = (sub.tag.rsplit('}',1)[-1],
+                                    sub.get(f"{{{ANDROID_NS}}}name") or "")
+                            if skey not in have:
+                                have.add(skey)
+                                target.append(sub)
                         continue
-                    seen_components.add(key)
+                    existing[key] = comp
                     application.append(comp)
     merged = WORK / "AndroidManifest.xml"
     xml = ET.tostring(root, encoding="unicode")
@@ -275,7 +307,7 @@ def main():
            "--manifest", merged, "-A", assets,
            "--java", gen, "--extra-packages", ":".join(packages),
            "--min-sdk-version", "24", "--target-sdk-version", "36",
-           "--version-code", "2", "--version-name", "1.1",
+           "--version-code", "3", "--version-name", "1.1.1",
            "--auto-add-overlay"]
     zips = sorted(flat.glob('*.zip'), key=lambda p: int(p.stem[3:]))
     for z in zips[1:]:

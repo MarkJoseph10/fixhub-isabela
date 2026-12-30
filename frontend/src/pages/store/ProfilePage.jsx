@@ -1,6 +1,7 @@
 import { Capacitor } from "@capacitor/core";
 import { Camera, CheckCircle2, ImagePlus, LoaderCircle, LockKeyhole, Save, ShieldCheck, UserRound } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
+import { Link } from "react-router-dom";
 import PasswordInput from "../../components/common/PasswordInput";
 import { ThemeGrid } from "../../components/layout/ThemePicker";
 import { useAuth } from "../../context/AuthContext";
@@ -311,6 +312,19 @@ export default function ProfilePage() {
               <p className="mt-4 inline-flex rounded-full border border-white/10 bg-white/5 px-3 py-1 text-[11px] uppercase tracking-[0.2em] text-slate-300">
                 {profile?.role || "customer"}
               </p>
+              <nav className="mt-4 grid gap-2" aria-label="Account shortcuts">
+                {profile?.role === "admin" ? (
+                  <Link to="/admin/repairs" className="fx-btn-ghost w-full !py-2.5">Admin repairs</Link>
+                ) : (
+                  <Link to="/repairs" className="fx-btn-ghost w-full !py-2.5">My repairs</Link>
+                )}
+                <Link to="/messages" className="fx-btn-ghost w-full !py-2.5">Messages</Link>
+                <Link to="/notifications" className="fx-btn-ghost w-full !py-2.5">Notifications</Link>
+                <div className="flex justify-center gap-4 pt-1 text-xs">
+                  <Link to="/privacy-policy" className="fx-dim underline-offset-2 hover:underline">Privacy policy</Link>
+                  <Link to="/terms" className="fx-dim underline-offset-2 hover:underline">Terms</Link>
+                </div>
+              </nav>
 
               {isNativeApp ? (
                 <div className="mt-4 grid gap-2">

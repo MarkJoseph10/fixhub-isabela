@@ -26,7 +26,10 @@ export function createApp() {
   const isSafeLocalOrigin = (origin) => /^https?:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/i.test(origin);
   const isSafeNativeOrigin = (origin) => origin === "capacitor://localhost" || origin === "ionic://localhost";
   const isAllowedOrigin = (origin) =>
-    !origin || allowedOrigins.has(origin) || isSafeLocalOrigin(origin) || isSafeNativeOrigin(origin);
+    !origin ||
+    allowedOrigins.has(origin) ||
+    (!env.isProduction && isSafeLocalOrigin(origin)) ||
+    isSafeNativeOrigin(origin);
 
   app.disable("x-powered-by");
   // Collapse duplicate slashes in the path before routing: otherwise
@@ -55,12 +58,7 @@ export function createApp() {
     const origin = req.headers.origin;
 
     if (!isAllowedOrigin(origin)) {
-      if (req.method === "OPTIONS") {
-        res.status(403).json({ message: "Origin not allowed by CORS" });
-        return;
-      }
-
-      next(new Error("Origin not allowed by CORS"));
+      res.status(403).json({ message: "Origin not allowed by CORS" });
       return;
     }
 

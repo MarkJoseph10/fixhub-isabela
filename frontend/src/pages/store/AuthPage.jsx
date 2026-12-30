@@ -534,11 +534,7 @@ export default function AuthPage() {
                 <Mail size={18} className="text-[#EA4335]" />
                 <span>{socialLoading === "google" ? "Redirecting to Google..." : "Continue with Google"}</span>
               </button>
-            ) : (
-              <div className="mt-4 rounded-2xl border border-amber-400/20 bg-amber-500/10 px-4 py-3 text-sm text-amber-100">
-                Google login is not configured yet. Add the Google client ID to enable it.
-              </div>
-            )}
+            ) : null}
             {facebookAppId ? (
               <button
                 type="button"

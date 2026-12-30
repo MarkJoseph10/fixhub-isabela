@@ -153,6 +153,9 @@ export function validateAuctionInput(body = {}, { existing = null, hasBids = fal
   if (reservePrice !== null && (!Number.isFinite(reservePrice) || reservePrice < startingBid)) {
     throw new ApiError(400, "Reserve price must be empty or at least the starting bid");
   }
+  if (hasBids && existing && reservePrice !== (existing.reservePrice ?? null)) {
+    throw new ApiError(409, "Reserve price cannot change after the first bid");
+  }
 
   const startsAt = toDate(pick("startsAt")) || (existing ? toDate(existing.startsAt) : new Date());
   const endsAt = toDate(pick("endsAt"));
@@ -163,6 +166,11 @@ export function validateAuctionInput(body = {}, { existing = null, hasBids = fal
   if (!existing && endsAt.getTime() <= Date.now()) {
     throw new ApiError(400, "End date must be in the future");
   }
+  // Long-term bidding integrity: after bids, the end can only move later,
+  // never earlier (extension is fine, cutting bidders short is not).
+  if (hasBids && existing && endsAt.getTime() < new Date(existing.endsAt).getTime()) {
+    throw new ApiError(409, "End date cannot be shortened after the first bid. Extend it, or cancel the listing.");
+  }
 
   const winnerReplyHours = Math.floor(Number(pick("winnerReplyHours", 24)));
   if (!Number.isFinite(winnerReplyHours) || winnerReplyHours < 1 || winnerReplyHours > 168) {
@@ -170,6 +178,9 @@ export function validateAuctionInput(body = {}, { existing = null, hasBids = fal
   }
 
   const status = trimText(pick("status", existing ? existing.status : "live"));
+  if (hasBids && existing?.status === "live" && status === "draft") {
+    throw new ApiError(409, "A live listing with bids cannot go back to draft. Cancel it instead.");
+  }
   if (!["draft", "live"].includes(status) && !(existing && status === existing.status)) {
     throw new ApiError(400, "Status must be draft or live. Use cancel / mark sold for the rest.");
   }

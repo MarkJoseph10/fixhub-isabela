@@ -52,6 +52,9 @@ function formatUser(user) {
 }
 
 function validatePassword(password) {
+  if (String(password || "").length > 128) {
+    throw new ApiError(400, "Password must be 128 characters or less");
+  }
   const strongPassword = /^(?=.*[a-z])(?=.*[A-Z])(?=.*\d).{8,}$/;
 
   if (!strongPassword.test(password)) {

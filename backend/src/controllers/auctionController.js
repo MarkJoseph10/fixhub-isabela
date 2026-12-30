@@ -119,6 +119,9 @@ export const getPublicAuction = withAuctionLock(
 export const watchAuction = withAuctionLock(
   asyncHandler(async (req, res) => {
     const auction = await loadAuction(req.params.id);
+    if (auction.status === "draft" || auction.status === "cancelled") {
+      throw new ApiError(404, "Bidding listing not found");
+    }
     const watching = req.body?.watching !== false;
     auction.watchCount = Math.max(0, Number(auction.watchCount || 0) + (watching ? 1 : -1));
     await auction.save();

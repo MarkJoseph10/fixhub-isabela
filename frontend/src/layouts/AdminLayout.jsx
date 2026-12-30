@@ -33,10 +33,53 @@ export default function AdminLayout() {
       <div className="min-h-screen pb-[calc(6rem+env(safe-area-inset-bottom))]">
         <Suspense fallback={null}><NativeAppHeader /></Suspense>
         <div className="page-shell py-3">
+          {/* Audit Dec 31, 2026: native admin had no way to reach 8 of 11
+              admin pages (bottom nav only). Same drawer as mobile web. */}
+          <div className="fx-card mb-3 flex items-center justify-between gap-3 rounded-[22px] px-4 py-2.5">
+            <div>
+              <p className="text-xs uppercase tracking-[0.28em] text-slate-400">Admin</p>
+              <p className="mt-1 font-semibold text-white">{currentLabel}</p>
+            </div>
+            <button
+              type="button"
+              onClick={() => setSidebarOpen(true)}
+              className="fx-icon-btn" aria-label="Open admin menu"
+            >
+              <Menu size={18} />
+            </button>
+          </div>
           <main className="min-w-0">
             <Outlet />
           </main>
         </div>
+        {sidebarOpen && (
+          <>
+            <button
+              type="button"
+              aria-label="Close admin menu"
+              onClick={() => setSidebarOpen(false)}
+              className="fx-drawer-backdrop fixed inset-0 z-40 backdrop-blur-sm" style={{ background: "rgba(2,6,23,0.55)" }}
+            />
+            <aside
+              className="fx-drawer fixed inset-y-0 left-0 z-50 w-[88vw] max-w-[340px] overflow-y-auto p-4" style={{ background: "var(--fx-win)" }}
+            >
+              <div className="fx-card mb-4 flex items-center justify-between rounded-2xl px-4 py-3">
+                <div>
+                  <p className="text-xs uppercase tracking-[0.28em] text-slate-400">Admin menu</p>
+                  <p className="mt-1 font-semibold text-white">{currentLabel}</p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setSidebarOpen(false)}
+                  className="fx-icon-btn" aria-label="Close admin menu"
+                >
+                  <X size={18} />
+                </button>
+              </div>
+              <AdminSidebar onNavigate={() => setSidebarOpen(false)} />
+            </aside>
+          </>
+        )}
         <MobileBottomNav />
       </div>
     );

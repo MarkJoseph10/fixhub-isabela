@@ -1,5 +1,5 @@
 import { Capacitor } from "@capacitor/core";
-import { useLocation, useSearchParams } from "react-router-dom";
+import { Link, useLocation, useSearchParams } from "react-router-dom";
 import { AlertTriangle, Bell, Camera, ImagePlus, Inbox, LoaderCircle, Mail, MessageSquare, Paperclip, Search, Send, ShieldAlert } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import api from "../../api/client";
@@ -433,9 +433,9 @@ export default function MessagesPage() {
                       : "FixHub Isabela repair shop"}
                   </p>
                   {contextActionTo ? (
-                    <a href={contextActionTo} className="mt-3 inline-flex rounded-full border border-white/10 bg-white/5 px-4 py-2 text-sm font-medium text-white transition hover:bg-white/10">
+                    <Link to={contextActionTo} className="mt-3 inline-flex rounded-full border border-white/10 bg-white/5 px-4 py-2 text-sm font-medium text-white transition hover:bg-white/10">
                       Open repair
-                    </a>
+                    </Link>
                   ) : null}
                 </div>
 

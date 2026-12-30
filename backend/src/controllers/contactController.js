@@ -4,9 +4,11 @@ import { ApiError } from "../utils/ApiError.js";
 import { isValidEmail } from "../utils/validators.js";
 
 export const submitContactMessage = asyncHandler(async (req, res) => {
-  const { name, email, message } = req.body;
+  const name = String(req.body?.name || "");
+  const email = String(req.body?.email || "");
+  const message = String(req.body?.message || "");
 
-  if (!name?.trim()) {
+  if (!name.trim() || name.trim().length > 120) {
     throw new ApiError(400, "Name is required");
   }
 
@@ -14,8 +16,8 @@ export const submitContactMessage = asyncHandler(async (req, res) => {
     throw new ApiError(400, "Please enter a valid email address");
   }
 
-  if (!message?.trim() || String(message).trim().length < 10) {
-    throw new ApiError(400, "Message must be at least 10 characters");
+  if (message.trim().length < 10 || message.trim().length > 4000) {
+    throw new ApiError(400, "Message must be between 10 and 4000 characters");
   }
 
   await ContactMessage.create({

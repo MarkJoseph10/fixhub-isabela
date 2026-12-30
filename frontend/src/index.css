@@ -947,3 +947,8 @@ table td, table th { border-color: var(--fx-line); }
 .text-cyan-100\/90, .text-cyan-100\/80 { color: var(--fx-info); }
 .hover\:text-brand-100:hover { color: var(--fx-acctext); }
 .bg-white\/\[0\.04\] { background: var(--fx-chip); }
+
+/* audit Dec 31, 2026: photo badges + dividers in light/pink themes */
+.bg-black\/50 { background-color: rgba(0,0,0,0.55); }
+.bg-black\/50.text-white, .bg-black\/50 .text-white { color: #fff; }
+.divide-white\/5 > :not([hidden]) ~ :not([hidden]) { border-color: var(--fx-line); }

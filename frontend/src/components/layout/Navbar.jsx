@@ -118,6 +118,12 @@ export default function Navbar() {
                 {link.label}
               </NavLink>
             ))}
+            <NavLink to="/privacy-policy" onClick={() => setMenuOpen(false)} className={navPillClass}>
+              Privacy policy
+            </NavLink>
+            <NavLink to="/terms" onClick={() => setMenuOpen(false)} className={navPillClass}>
+              Terms
+            </NavLink>
             {user ? (
               <>
                 <NavLink to="/profile" onClick={() => setMenuOpen(false)} className={navPillClass}>

@@ -14,13 +14,21 @@ function getRouteMeta(pathname, storeName) {
   if (pathname === "/notifications") return { title: "Notifications", subtitle: "Repair updates" };
   if (pathname === "/profile") return { title: "Profile", subtitle: "Your account details" };
   if (pathname === "/contact") return { title: "Contact", subtitle: "Message the shop" };
+  if (pathname === "/bidding") return { title: "Bidding", subtitle: "Long-term bidding, no buy now" };
+  if (pathname === "/bidding-rules") return { title: "Bidding rules", subtitle: "How bidding works" };
+  if (pathname.startsWith("/bidding/")) return { title: "Bidding listing", subtitle: "Place your bid" };
+  if (pathname === "/estimate") return { title: "Estimate", subtitle: "Repair price guide" };
+  if (pathname === "/queue") return { title: "Walk-in queue", subtitle: "Live queue status" };
+  if (pathname === "/download") return { title: "Download app", subtitle: "FixHub Android app" };
+  if (pathname === "/privacy-policy") return { title: "Privacy policy", subtitle: "How your data is handled" };
+  if (pathname === "/terms") return { title: "Terms", subtitle: "Shop terms" };
   if (pathname.startsWith("/admin/repairs") || pathname === "/admin") return { title: "Admin repairs", subtitle: "Repair queue and status" };
   if (pathname.startsWith("/admin")) return { title: "Admin", subtitle: "Repair shop" };
   if (pathname.startsWith("/auth")) return { title: "Account", subtitle: "Log in or create an account" };
   return { title: storeName || "FixHub Isabela", subtitle: "Repair shop" };
 }
 
-const TAB_ROOTS = new Set(["/", "/track-repair", "/repairs", "/admin/repairs", "/admin", "/profile", "/auth"]);
+const TAB_ROOTS = new Set(["/", "/track-repair", "/repairs", "/bidding", "/admin/repairs", "/admin/bidding", "/admin", "/profile", "/auth"]);
 
 export default function NativeAppHeader() {
   const { user, isAdmin } = useAuth();

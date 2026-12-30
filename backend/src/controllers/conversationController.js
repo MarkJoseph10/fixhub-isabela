@@ -933,6 +933,11 @@ export function buildOpenConversationFilter({ productId, orderId, repairRequestI
 }
 
 export const getMyConversations = asyncHandler(async (req, res) => {
+  // Phase 2: seller accounts are disabled; detail access already denies
+  // them, the list must not leak customer threads either.
+  if (req.user.role === "seller") {
+    return res.json({ conversations: [], total: 0, page: 1, limit: 30, hasMore: false });
+  }
   await touchPresence(req.user._id).catch(() => {});
 
   const page = Math.max(1, Number(req.query.page || 1));
