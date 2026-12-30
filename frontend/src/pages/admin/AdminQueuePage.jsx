@@ -94,11 +94,11 @@ export default function AdminQueuePage() {
           </div>
           <div>
             <label className={opsLabelClass} htmlFor="q-service">Service (shown on the public display)</label>
-            <input id="q-service" value={form.serviceLabel} onChange={(e) => setForm((c) => ({ ...c, serviceLabel: e.target.value }))} className={opsInputClass} placeholder="e.g. LCD check" />
+            <input id="q-service" value={form.serviceLabel} onChange={(e) => setForm((c) => ({ ...c, serviceLabel: e.target.value }))} className={opsInputClass} placeholder="e.g. LCD replacement, OS install, PC build" />
           </div>
           <div>
             <label className={opsLabelClass} htmlFor="q-device">Device type</label>
-            <input id="q-device" value={form.deviceType} onChange={(e) => setForm((c) => ({ ...c, deviceType: e.target.value }))} className={opsInputClass} placeholder="phone / laptop" />
+            <input id="q-device" value={form.deviceType} onChange={(e) => setForm((c) => ({ ...c, deviceType: e.target.value }))} className={opsInputClass} placeholder="phone / laptop / computer" />
           </div>
           <div className="sm:col-span-2">
             <label className={opsLabelClass} htmlFor="q-note">Note (admin lang)</label>

@@ -49,11 +49,11 @@ export default function Navbar() {
                 <img src={resolveMediaUrl(settings.logo.url)} alt={settings.logo.alt || settings.storeName} className="h-10 w-10 shrink-0 rounded-2xl object-cover" />
                 <span className="min-w-0">
                   <span className="block truncate text-sm font-bold leading-tight">{settings.storeName}</span>
-                  <span className="fx-logo-sub block">Cellphone &amp; laptop repair</span>
+                  <span className="fx-logo-sub block">Phone, laptop &amp; PC services</span>
                 </span>
               </span>
             ) : (
-              <FixHubLogo size={42} subtitle="Cellphone & laptop repair" />
+              <FixHubLogo size={42} subtitle="Phone, laptop & PC services" />
             )}
           </Link>
 

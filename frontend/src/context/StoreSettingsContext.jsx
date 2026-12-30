@@ -88,15 +88,15 @@ const fallbackSettings = {
     promoCodes: []
   },
   content: {
-    announcement: "Cellphone and laptop repair in Aurora, Isabela.",
+    announcement: "Phone, laptop, and computer services in Aurora, Isabela.",
     heroEyebrow: "Repair only - Aurora, Isabela",
-    heroTitle: "Phone and laptop repair, checked first before you pay.",
+    heroTitle: "Phone, laptop, and computer repair, checked first before you pay.",
     heroDescription:
-      "LCD, battery, buttons, keyboard, and software repair. Replacement parts only, no board-level repair. Final price is confirmed after the unit is checked, before any repair starts.",
+      "Any type of phone and laptop parts replacement, any computer part, OS installation and software, and custom PC builds part by part. Final price is confirmed after the unit is checked, before any work starts.",
     primaryCtaLabel: "Book a repair",
     secondaryCtaLabel: "Track my repair",
-    featuredEyebrow: "Repair services",
-    featuredTitle: "What we repair",
+    featuredEyebrow: "Services",
+    featuredTitle: "What we do",
     featuredCaption: "Send the device model and the problem, and the price range is confirmed after check-up.",
     nextStepTitle: "How repair works",
     nextStepDescription:
@@ -104,7 +104,7 @@ const fallbackSettings = {
   },
   seo: {
     title: "FixHub Isabela",
-    description: "FixHub Isabela - cellphone and laptop repair in Aurora, Isabela. LCD, battery, buttons, keyboard, and software. Replacement parts only.",
+    description: "FixHub Isabela - phone, laptop, and computer services in Aurora, Isabela. Parts replacement, OS installation, software, and custom PC builds part by part.",
     socialImage: ""
   },
   socialLinks: {

@@ -22,7 +22,11 @@ same as every other FixHub table).
    Range comes only from admin rates (`/admin/estimate`,
    `repair_estimate_rates` table; service + device type + issue keyword,
    most specific match wins). No rate = no price shown. Final-price-after-
-   check disclaimer always shown.
+   check disclaimer always shown. Service keys (backend `REPAIR_SERVICES`,
+   mirrored by frontend `src/utils/repairServices.js` fallback):
+   `computer_parts`, `software` (OS installation and software), `pc_build`,
+   `phone_parts`, `laptop_parts`, `lcd`, `battery`, `buttons`, `keyboard`,
+   `checkup`. Device types include `phone`, `laptop`, and `computer`.
 4. **Parts inventory** - `/admin/inventory` (`parts_inventory` table):
    name, compatible models, stock, cost, supplier note, low-stock flag.
    Linking a part to a repair deducts stock and snapshots cost; removing

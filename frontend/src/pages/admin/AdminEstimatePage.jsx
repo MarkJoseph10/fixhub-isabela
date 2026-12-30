@@ -4,6 +4,7 @@ import { ExternalLink, LoaderCircle, Pencil, Plus, Trash2 } from "lucide-react";
 import api from "../../api/client";
 import LoadingScreen from "../../components/common/LoadingScreen";
 import { peso } from "../../utils/commerce";
+import { FALLBACK_REPAIR_SERVICES } from "../../utils/repairServices";
 import {
   OpsNotice,
   OpsPageHead,
@@ -15,11 +16,11 @@ import {
   opsPrimaryBtn
 } from "../../components/repair/opsUi";
 
-const emptyForm = { serviceKey: "lcd", deviceType: "", issueKeyword: "", minPrice: "", maxPrice: "", note: "", active: true };
+const emptyForm = { serviceKey: FALLBACK_REPAIR_SERVICES[0].key, deviceType: "", issueKeyword: "", minPrice: "", maxPrice: "", note: "", active: true };
 
 export default function AdminEstimatePage() {
   const [rates, setRates] = useState([]);
-  const [services, setServices] = useState([]);
+  const [services, setServices] = useState(FALLBACK_REPAIR_SERVICES);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [message, setMessage] = useState("");
@@ -114,11 +115,11 @@ export default function AdminEstimatePage() {
             </select>
           </div>
           <div>
-            <label className={opsLabelClass} htmlFor="rate-device">Device type (blank = lahat)</label>
-            <input id="rate-device" value={form.deviceType} onChange={(e) => setForm((c) => ({ ...c, deviceType: e.target.value }))} className={opsInputClass} placeholder="phone / laptop" />
+            <label className={opsLabelClass} htmlFor="rate-device">Device type (blank = all)</label>
+            <input id="rate-device" value={form.deviceType} onChange={(e) => setForm((c) => ({ ...c, deviceType: e.target.value }))} className={opsInputClass} placeholder="phone / laptop / computer" />
           </div>
           <div>
-            <label className={opsLabelClass} htmlFor="rate-issue">Issue keyword (blank = lahat)</label>
+            <label className={opsLabelClass} htmlFor="rate-issue">Issue keyword (blank = all)</label>
             <input id="rate-issue" value={form.issueKeyword} onChange={(e) => setForm((c) => ({ ...c, issueKeyword: e.target.value }))} className={opsInputClass} placeholder="e.g. cracked" />
           </div>
           <div>
@@ -136,7 +137,7 @@ export default function AdminEstimatePage() {
         </div>
         <label className="mt-4 flex cursor-pointer items-center gap-3 text-sm text-slate-200">
           <input type="checkbox" checked={form.active} onChange={(e) => setForm((c) => ({ ...c, active: e.target.checked }))} className="h-4 w-4" />
-          Active sa public calculator
+          Active in the public calculator
         </label>
         <div className="mt-4 flex flex-wrap gap-3">
           <button type="submit" disabled={busy} className={opsPrimaryBtn}>
@@ -162,7 +163,7 @@ export default function AdminEstimatePage() {
                   <p className="mt-1 text-sm text-slate-400">
                     {[rate.deviceType && `Device: ${rate.deviceType}`, rate.issueKeyword && `Issue: "${rate.issueKeyword}"`, rate.note]
                       .filter(Boolean)
-                      .join(" - ") || "Lahat ng device/issue"}
+                      .join(" - ") || "All devices/issues"}
                   </p>
                 </div>
                 <div className="flex gap-2">

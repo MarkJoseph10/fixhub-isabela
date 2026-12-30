@@ -52,8 +52,9 @@ const SELLER_WORKFLOW_STATUSES = new Set([
   "ready_for_pickup"
 ]);
 
-// Phase 2 solo repair shop (MJ, Dec 30, 2026): one technician, Aurora,
-// Isabela. Replacement parts only; no board-level repair, no water damage.
+// Solo repair shop (MJ, Dec 30, 2026): one technician, Aurora, Isabela.
+// Capabilities: any computer part, OS/software installation, custom PC
+// builds part by part, and any type of phone/laptop parts replacement.
 export const REPAIR_SHOP = {
   name: "FixHub Isabela",
   location: "Aurora, Isabela",
@@ -61,15 +62,19 @@ export const REPAIR_SHOP = {
     "Price depends on the device model and the part needed. You get a price range after the unit is checked, and the final price is confirmed with you before any repair starts.",
   warrantyNote: "Warranty details are confirmed before repair.",
   scopeNote:
-    "Replacement-part repairs only. Board-level repair and water-damage repair are not offered."
+    "Any type of replacement for phones and laptops, any computer part, OS installation and software, and custom PC builds part by part."
 };
 
 export const REPAIR_SERVICES = [
+  { key: "computer_parts", label: "Computer parts replacement / service", description: "Replacement or service for any part of a desktop computer." },
+  { key: "software", label: "OS installation and software", description: "Operating system installation, reformat, drivers, and software troubleshooting." },
+  { key: "pc_build", label: "Custom PC build, part by part", description: "A computer built part by part around the parts you choose." },
+  { key: "phone_parts", label: "Phone parts replacement", description: "Any type of replacement part for phones, including LCD, battery, and buttons." },
+  { key: "laptop_parts", label: "Laptop parts replacement", description: "Any type of replacement part for laptops, including LCD, battery, buttons, and keyboard." },
   { key: "lcd", label: "LCD / screen replacement", description: "Cracked, black, flickering, or unresponsive phone and laptop screens." },
   { key: "battery", label: "Battery replacement", description: "Swollen, fast-draining, or dead batteries for phones and laptops." },
   { key: "buttons", label: "Buttons and small parts", description: "Power/volume buttons, charging port area parts, and other replaceable small parts." },
   { key: "keyboard", label: "Laptop keyboard replacement", description: "Dead keys, stuck keys, or a full keyboard replacement." },
-  { key: "software", label: "Software and troubleshooting", description: "Reformat, OS install, drivers, slow unit, and software troubleshooting." },
   { key: "checkup", label: "Check-up / diagnosis", description: "Not sure what is broken? The unit is checked first and the price is confirmed before repair." }
 ];
 

@@ -1798,7 +1798,7 @@ export default function RepairWorkspacePage({ mode = "customer" }) {
 
             <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-4">
               <Field label="Device type">
-                <input required value={bookingForm.deviceType} onChange={(event) => setBookingForm((current) => ({ ...current, deviceType: event.target.value }))} className={inputClassName()} placeholder="Phone, laptop, earbuds" />
+                <input required value={bookingForm.deviceType} onChange={(event) => setBookingForm((current) => ({ ...current, deviceType: event.target.value }))} className={inputClassName()} placeholder="Phone, laptop, desktop computer" />
               </Field>
               <Field label="Brand">
                 <input value={bookingForm.brand} onChange={(event) => setBookingForm((current) => ({ ...current, brand: event.target.value }))} className={inputClassName()} placeholder="Apple, Samsung, Asus" />

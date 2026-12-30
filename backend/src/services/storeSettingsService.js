@@ -85,15 +85,15 @@ const defaultSettings = {
     promoCodes: []
   },
   content: {
-    announcement: "Cellphone and laptop repair in Aurora, Isabela.",
+    announcement: "Phone, laptop, and computer services in Aurora, Isabela.",
     heroEyebrow: "Repair only - Aurora, Isabela",
-    heroTitle: "Phone and laptop repair, checked first before you pay.",
+    heroTitle: "Phone, laptop, and computer repair, checked first before you pay.",
     heroDescription:
-      "LCD, battery, buttons, keyboard, and software repair. Replacement parts only, no board-level repair. Final price is confirmed after the unit is checked, before any repair starts.",
+      "Any type of phone and laptop parts replacement, any computer part, OS installation and software, and custom PC builds part by part. Final price is confirmed after the unit is checked, before any work starts.",
     primaryCtaLabel: "Book a repair",
     secondaryCtaLabel: "Track my repair",
-    featuredEyebrow: "Repair services",
-    featuredTitle: "What we repair",
+    featuredEyebrow: "Services",
+    featuredTitle: "What we do",
     featuredCaption: "Send the device model and the problem, and the price range is confirmed after check-up.",
     nextStepTitle: "How repair works",
     nextStepDescription:
@@ -101,7 +101,7 @@ const defaultSettings = {
   },
   seo: {
     title: "FixHub Isabela",
-    description: "FixHub Isabela - cellphone and laptop repair in Aurora, Isabela. LCD, battery, buttons, keyboard, and software. Replacement parts only.",
+    description: "FixHub Isabela - phone, laptop, and computer services in Aurora, Isabela. Parts replacement, OS installation, software, and custom PC builds part by part.",
     socialImage: ""
   },
   socialLinks: {
@@ -236,7 +236,8 @@ const rebrandFields = [
         (brand) =>
           `${brand} makes phones, laptops, and trending tech feel reachable.`
       ),
-      "FixHub Isabela makes phones, laptops, and trending tech feel reachable."
+      "FixHub Isabela makes phones, laptops, and trending tech feel reachable.",
+      "Phone and laptop repair, checked first before you pay."
     ]),
     replacement: defaultSettings.content.heroTitle
   },
@@ -266,19 +267,20 @@ const rebrandFields = [
         (brand) =>
           `Shop phones, laptops, gadgets, and installment-ready deals from ${brand}.`
       ),
-      "Shop phones, laptops, gadgets, and installment-ready deals from FixHub Isabela."
+      "Shop phones, laptops, gadgets, and installment-ready deals from FixHub Isabela.",
+      "FixHub Isabela - cellphone and laptop repair in Aurora, Isabela. LCD, battery, buttons, keyboard, and software. Replacement parts only."
     ]),
     replacement: defaultSettings.seo.description
   },
   // Phase 2 (repair-only): exact Phase 1 shop defaults become repair copy.
   // Custom admin text, real social URLs, and payment details never match.
-  { path: "content.announcement", legacy: new Set(["Affordable gadget deals are live."]), replacement: defaultSettings.content.announcement },
+  { path: "content.announcement", legacy: new Set(["Affordable gadget deals are live.", "Cellphone and laptop repair in Aurora, Isabela."]), replacement: defaultSettings.content.announcement },
   { path: "content.heroEyebrow", legacy: new Set(["Affordable gadgets for every budget"]), replacement: defaultSettings.content.heroEyebrow },
-  { path: "content.heroDescription", legacy: new Set(["Sell brand-new or budget-friendly gadgets with stronger trust signals: ratings, real buyer counts, promo timers, flexible payments, and COD for Philippine customers."]), replacement: defaultSettings.content.heroDescription },
+  { path: "content.heroDescription", legacy: new Set(["Sell brand-new or budget-friendly gadgets with stronger trust signals: ratings, real buyer counts, promo timers, flexible payments, and COD for Philippine customers.", "LCD, battery, buttons, keyboard, and software repair. Replacement parts only, no board-level repair. Final price is confirmed after the unit is checked, before any repair starts."]), replacement: defaultSettings.content.heroDescription },
   { path: "content.primaryCtaLabel", legacy: new Set(["Shop gadgets"]), replacement: defaultSettings.content.primaryCtaLabel },
   { path: "content.secondaryCtaLabel", legacy: new Set(["Track an order"]), replacement: defaultSettings.content.secondaryCtaLabel },
-  { path: "content.featuredEyebrow", legacy: new Set(["Featured categories"]), replacement: defaultSettings.content.featuredEyebrow },
-  { path: "content.featuredTitle", legacy: new Set(["Browse by gadget type"]), replacement: defaultSettings.content.featuredTitle },
+  { path: "content.featuredEyebrow", legacy: new Set(["Featured categories", "Repair services"]), replacement: defaultSettings.content.featuredEyebrow },
+  { path: "content.featuredTitle", legacy: new Set(["Browse by gadget type", "What we repair"]), replacement: defaultSettings.content.featuredTitle },
   { path: "content.featuredCaption", legacy: new Set(["Jump into the categories customers search for most."]), replacement: defaultSettings.content.featuredCaption },
   { path: "content.nextStepDescription", legacy: new Set(["Build trust with clear shipping policies, flexible payments, strong product pages, and a support channel buyers can rely on."]), replacement: defaultSettings.content.nextStepDescription },
   { path: "socialLinks.facebook", legacy: new Set(["https://www.facebook.com/"]), replacement: "" },

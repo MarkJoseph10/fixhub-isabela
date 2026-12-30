@@ -95,7 +95,7 @@ test("planner replaces every exact legacy brand default, for both old brands", (
     assert.equal(byPath["favicon.alt"], "FixHub Isabela favicon");
     assert.equal(
       byPath["content.heroTitle"],
-      "Phone and laptop repair, checked first before you pay."
+      "Phone, laptop, and computer repair, checked first before you pay."
     );
     assert.equal(
       byPath["content.nextStepTitle"],
@@ -104,7 +104,7 @@ test("planner replaces every exact legacy brand default, for both old brands", (
     assert.equal(byPath["seo.title"], "FixHub Isabela");
     assert.equal(
       byPath["seo.description"],
-      "FixHub Isabela - cellphone and laptop repair in Aurora, Isabela. LCD, battery, buttons, keyboard, and software. Replacement parts only."
+      "FixHub Isabela - phone, laptop, and computer services in Aurora, Isabela. Parts replacement, OS installation, software, and custom PC builds part by part."
     );
   }
 });
@@ -192,7 +192,7 @@ test("getOrCreateStoreSettings migrates the seeded row once and preserves custom
   assert.equal(migrated.favicon.alt, "FixHub Isabela favicon");
   assert.equal(
     migrated.content.heroTitle,
-    "Phone and laptop repair, checked first before you pay."
+    "Phone, laptop, and computer repair, checked first before you pay."
   );
   assert.equal(
     migrated.content.nextStepTitle,
@@ -201,7 +201,7 @@ test("getOrCreateStoreSettings migrates the seeded row once and preserves custom
   assert.equal(migrated.seo.title, "FixHub Isabela");
   assert.equal(
     migrated.seo.description,
-    "FixHub Isabela - cellphone and laptop repair in Aurora, Isabela. LCD, battery, buttons, keyboard, and software. Replacement parts only."
+    "FixHub Isabela - phone, laptop, and computer services in Aurora, Isabela. Parts replacement, OS installation, software, and custom PC builds part by part."
   );
   assert.equal(migrated.seo.socialImage, "/custom-social.png");
 

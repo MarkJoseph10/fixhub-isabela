@@ -14,12 +14,12 @@ export default function Footer() {
       <div className="page-shell space-y-6 text-sm text-slate-400">
         <div className="grid gap-6 sm:grid-cols-2 lg:grid-cols-3">
           <div className="space-y-3">
-            <FixHubLogo size={44} subtitle="Cellphone & laptop repair" />
+            <FixHubLogo size={44} subtitle="Phone, laptop & PC services" />
             <p className="text-xs uppercase tracking-[0.28em] text-slate-500">About</p>
             <p>
-              {settings.storeName} is a solo cellphone and laptop repair shop in Aurora, Isabela.
-              LCD, battery, buttons, keyboard, and software repair. Replacement parts only, no
-              board-level repair.
+              {settings.storeName} is a solo phone, laptop, and computer service shop in Aurora,
+              Isabela. Any type of phone and laptop parts replacement, any computer part, OS
+              installation and software, and custom PC builds part by part.
             </p>
             <p className="inline-flex items-center gap-1.5">
               <MapPin size={14} /> Aurora, Isabela

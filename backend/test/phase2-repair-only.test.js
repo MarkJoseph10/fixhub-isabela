@@ -82,15 +82,16 @@ test("public repair options need no account and carry true scope/pricing/warrant
   const result = await request("GET", "/repairs/options");
   assert.equal(result.status, 200, result.text);
   assert.equal(result.json.shop.location, "Aurora, Isabela");
-  assert.match(result.json.shop.scopeNote, /Replacement-part repairs only/);
-  assert.match(result.json.shop.scopeNote, /Board-level repair and water-damage repair are not offered/);
+  assert.match(result.json.shop.scopeNote, /Any type of replacement for phones and laptops/);
+  assert.match(result.json.shop.scopeNote, /any computer part, OS installation and software, and custom PC builds part by part/);
+  assert.doesNotMatch(result.json.shop.scopeNote, /only|not offered/i);
   assert.match(result.json.shop.pricingNote, /price range after the unit is checked/);
   assert.match(result.json.shop.pricingNote, /final price is confirmed/);
   assert.equal(result.json.shop.warrantyNote, "Warranty details are confirmed before repair.");
   assert.deepEqual(result.json.sellers, []);
   assert.deepEqual(
     result.json.services.map((service) => service.key),
-    ["lcd", "battery", "buttons", "keyboard", "software", "checkup"]
+    ["computer_parts", "software", "pc_build", "phone_parts", "laptop_parts", "lcd", "battery", "buttons", "keyboard", "checkup"]
   );
   // No invented exact prices or warranty days anywhere in the payload.
   assert.doesNotMatch(JSON.stringify(result.json), /₱\s?\d|\d+\s*days?\s*warranty/i);
@@ -183,10 +184,35 @@ test("settings migration turns shop defaults into repair defaults, custom values
   assert.equal(byPath["content.primaryCtaLabel"], "Book a repair");
   assert.equal(byPath["content.secondaryCtaLabel"], "Track my repair");
   assert.match(byPath["content.heroTitle"], /repair/i);
-  assert.match(byPath["seo.description"], /repair/i);
+  assert.match(byPath["seo.description"], /computer services/);
   assert.equal(byPath["socialLinks.facebook"], "");
   assert.equal(byPath["installment.enabled"], false);
   assert.equal("socialLinks.instagram" in byPath, false, "real social URL must stay");
+
+  // Dec 30, 2026 capabilities update: exact previous repair defaults in a
+  // stored settings row migrate to the new service copy; custom text stays.
+  const serviceChanges = planStoreSettingsRebrandMigration({
+    content: {
+      announcement: "Cellphone and laptop repair in Aurora, Isabela.",
+      heroTitle: "Phone and laptop repair, checked first before you pay.",
+      heroDescription:
+        "LCD, battery, buttons, keyboard, and software repair. Replacement parts only, no board-level repair. Final price is confirmed after the unit is checked, before any repair starts.",
+      featuredEyebrow: "Repair services",
+      featuredTitle: "What we repair"
+    },
+    seo: {
+      description:
+        "FixHub Isabela - cellphone and laptop repair in Aurora, Isabela. LCD, battery, buttons, keyboard, and software. Replacement parts only."
+    }
+  });
+  const serviceByPath = Object.fromEntries(serviceChanges.map((c) => [c.path, c.to]));
+  assert.match(serviceByPath["content.announcement"], /computer services/);
+  assert.match(serviceByPath["content.heroTitle"], /computer repair/);
+  assert.match(serviceByPath["content.heroDescription"], /custom PC builds part by part/);
+  assert.doesNotMatch(serviceByPath["content.heroDescription"], /board-level/);
+  assert.equal(serviceByPath["content.featuredEyebrow"], "Services");
+  assert.equal(serviceByPath["content.featuredTitle"], "What we do");
+  assert.match(serviceByPath["seo.description"], /custom PC builds part by part/);
 });
 
 test("frontend routes and nav expose repair only; old shop URLs redirect", () => {
@@ -223,7 +249,13 @@ test("frontend routes and nav expose repair only; old shop URLs redirect", () =>
 
   const home = read("frontend/src/pages/store/HomePage.jsx");
   assert.match(home, /Aurora, Isabela|location/);
-  assert.match(home, /board-level/);
+  assert.doesNotMatch(home, /board-level|Replacement parts only/i);
+  assert.match(home, /custom PC builds part by part/);
+  // Frontend fallback service keys/labels stay in sync with the backend list.
+  const fallback = read("frontend/src/utils/repairServices.js");
+  for (const key of ["computer_parts", "software", "pc_build", "phone_parts", "laptop_parts", "lcd", "battery", "buttons", "keyboard", "checkup"]) {
+    assert.match(fallback, new RegExp(`key: "${key}"`), key);
+  }
   assert.match(home, /Warranty details are confirmed before repair/);
   assert.match(home, /\/repairs\/public/);
   for (const forbidden of [/testimonial/i, /sandbox/i, /sold count/i, /₱\s?\d/]) {

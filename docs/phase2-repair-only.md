@@ -6,10 +6,13 @@ dating version sa fixhub-isabela.onrender.com hanggang i-deploy ni MJ.
 
 ## Ano ang sentro ngayon
 
-- Public repair page sa `/` kahit walang account: services (LCD, battery,
-  buttons/small parts, laptop keyboard, software/troubleshooting,
-  check-up), scope na replacement parts only at hindi board-level / hindi
-  water damage, Aurora, Isabela, paano magpa-repair, booking/request form.
+- Public repair page sa `/` kahit walang account: services (computer
+  parts replacement/service for any computer part, OS installation and
+  software, custom PC build part by part, any type of phone/laptop parts
+  replacement, LCD, battery, buttons/small parts, laptop keyboard,
+  check-up; MJ capabilities update Dec 30, 2026, superseding the earlier
+  replacement-parts-only scope), Aurora, Isabela, paano magpa-repair,
+  booking/request form.
 - Guest booking: `POST /api/repairs/public` (pangalan, contact number,
   device, issue). Balik ay request number lang.
 - Public tracking: `/track-repair` + `POST /api/repairs/track`

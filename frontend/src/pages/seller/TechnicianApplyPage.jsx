@@ -96,7 +96,7 @@ export default function TechnicianApplyPage() {
               <input
                 value={form.specialties}
                 onChange={(event) => setForm((current) => ({ ...current, specialties: event.target.value }))}
-                placeholder="Screen replacement, diagnostics, battery, water damage"
+                placeholder="Phone/laptop parts replacement, computer parts, OS installation, PC builds"
                 className={inputClassName()}
               />
             </label>

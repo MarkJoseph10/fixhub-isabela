@@ -7,7 +7,7 @@ import ThemePicker from "./ThemePicker";
 
 // Phase 2 repair-only native header.
 function getRouteMeta(pathname, storeName) {
-  if (pathname === "/") return { title: storeName || "FixHub Isabela", subtitle: "Cellphone & laptop repair" };
+  if (pathname === "/") return { title: storeName || "FixHub Isabela", subtitle: "Phone, laptop & PC services" };
   if (pathname === "/track-repair") return { title: "Track repair", subtitle: "Check your repair status" };
   if (pathname === "/repairs") return { title: "My repairs", subtitle: "Bookings, quotes, and updates" };
   if (pathname === "/messages" || pathname === "/admin/messages") return { title: "Messages", subtitle: "Repair chats" };

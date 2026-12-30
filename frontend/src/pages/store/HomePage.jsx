@@ -4,10 +4,13 @@ import {
   BatteryCharging,
   Calculator,
   CircleCheck,
+  Cpu,
   Keyboard,
+  Laptop,
   LoaderCircle,
   MapPin,
   MonitorSmartphone,
+  PcCase,
   SearchCheck,
   ShieldCheck,
   Smartphone,
@@ -19,28 +22,29 @@ import { useAuth } from "../../context/AuthContext";
 import { useStoreSettings } from "../../context/StoreSettingsContext";
 import { FixHubMark } from "../../components/common/FixHubLogo";
 import { apiErrorMessage } from "../../utils/apiError";
+import { FALLBACK_REPAIR_SERVICES, REPAIR_SCOPE_NOTE } from "../../utils/repairServices";
 
 // Phase 2 public repair page. No account needed to read services, book a
 // repair request, or track one. No fake social proof or invented
 // prices/warranty days: price range and final price are confirmed
 // after the unit is checked, warranty details before repair.
-const FALLBACK_SERVICES = [
-  { key: "lcd", label: "LCD / screen replacement", description: "Cracked, black, flickering, or unresponsive phone and laptop screens.", icon: Smartphone },
-  { key: "battery", label: "Battery replacement", description: "Swollen, fast-draining, or dead batteries for phones and laptops.", icon: BatteryCharging },
-  { key: "buttons", label: "Buttons and small parts", description: "Power/volume buttons and other replaceable small parts.", icon: Wrench },
-  { key: "keyboard", label: "Laptop keyboard replacement", description: "Dead keys, stuck keys, or a full keyboard replacement.", icon: Keyboard },
-  { key: "software", label: "Software and troubleshooting", description: "Reformat, OS install, drivers, slow unit, and software troubleshooting.", icon: MonitorSmartphone },
-  { key: "checkup", label: "Check-up / diagnosis", description: "Not sure what is broken? The unit is checked first and the price is confirmed before repair.", icon: SearchCheck }
-];
-
 const ICONS = {
+  computer_parts: Cpu,
+  software: MonitorSmartphone,
+  pc_build: PcCase,
+  phone_parts: Smartphone,
+  laptop_parts: Laptop,
   lcd: Smartphone,
   battery: BatteryCharging,
   buttons: Wrench,
   keyboard: Keyboard,
-  software: MonitorSmartphone,
   checkup: SearchCheck
 };
+
+const FALLBACK_SERVICES = FALLBACK_REPAIR_SERVICES.map((service) => ({
+  ...service,
+  icon: ICONS[service.key] || Wrench
+}));
 
 const STEPS = [
   { title: "Book a repair", text: "Send your name, contact number, device model, and the problem. No account needed." },
@@ -64,7 +68,7 @@ export default function HomePage() {
     deviceType: "phone",
     brand: "",
     model: "",
-    serviceLabel: "LCD / screen replacement",
+    serviceLabel: FALLBACK_REPAIR_SERVICES[0].label,
     issueDescription: "",
     preferredDateTime: "",
     pickupMethod: "drop_off"
@@ -111,8 +115,7 @@ export default function HomePage() {
     shop?.pricingNote ||
     "Price depends on the device model and the part needed. You get a price range after the unit is checked, and the final price is confirmed with you before any repair starts.";
   const warrantyNote = shop?.warrantyNote || "Warranty details are confirmed before repair.";
-  const scopeNote =
-    shop?.scopeNote || "Replacement-part repairs only. Board-level repair and water-damage repair are not offered.";
+  const scopeNote = shop?.scopeNote || REPAIR_SCOPE_NOTE;
 
   const serviceOptions = useMemo(() => services.map((service) => service.label), [services]);
 
@@ -159,12 +162,13 @@ apiErrorMessage(requestError, "Your request was not sent. Please check your conn
             </p>
           </div>
           <h1 className="mt-5 text-4xl font-black leading-[1.05] tracking-tight sm:text-5xl">
-            Phone and laptop repair, checked first before you pay.
+            Phone, laptop, and computer repair, checked first before you pay.
           </h1>
           <p className="mt-4 max-w-xl text-base leading-7 text-slate-300">
-            LCD, battery, buttons, keyboard, and software repair by one technician in {location}.
+            Any type of phone and laptop parts replacement, any computer part, OS installation
+            and software, and custom PC builds part by part, by one technician in {location}.
             Send the model and the problem, get the price confirmed after check-up, and approve
-            before any repair starts.
+            before any work starts.
           </p>
           <div className="mt-6 flex flex-wrap gap-3">
             <a
@@ -202,8 +206,8 @@ apiErrorMessage(requestError, "Your request was not sent. Please check your conn
             </p>
           </div>
           <p className="mt-4 rounded-2xl border border-amber-300/20 bg-amber-400/10 p-4 text-sm leading-6 text-amber-50">
-            {scopeNote} If the problem needs board-level work, you will be told during check-up
-            before you pay for anything.
+            {scopeNote} The final price is confirmed after check-up, before you pay for
+            anything.
           </p>
         </div>
 
@@ -260,6 +264,7 @@ apiErrorMessage(requestError, "Your request was not sent. Please check your conn
                 <select id="repair-device" value={form.deviceType} onChange={(e) => update("deviceType", e.target.value)} className={inputClass}>
                   <option value="phone">Phone</option>
                   <option value="laptop">Laptop</option>
+                  <option value="computer">Desktop computer</option>
                   <option value="tablet">Tablet</option>
                   <option value="other">Other gadget</option>
                 </select>
@@ -296,7 +301,7 @@ apiErrorMessage(requestError, "Your request was not sent. Please check your conn
                 value={form.issueDescription}
                 onChange={(e) => update("issueDescription", e.target.value)}
                 className={`${inputClass} resize-y`}
-                placeholder="Example: cracked LCD, display still shows but half of the screen does not respond to touch."
+                placeholder="Example: cracked LCD, a computer part to replace, an OS to install, or the parts for a custom PC build."
               />
             </div>
             <div>
@@ -338,8 +343,8 @@ apiErrorMessage(requestError, "Your request was not sent. Please check your conn
       </section>
 
       <section className="mt-14">
-        <p className="text-xs uppercase tracking-[0.28em] text-slate-400">Repair services</p>
-        <h2 className="mt-2 text-3xl font-semibold text-white">What we repair</h2>
+        <p className="text-xs uppercase tracking-[0.28em] text-slate-400">Services</p>
+        <h2 className="mt-2 text-3xl font-semibold text-white">What we do</h2>
         <div className="mt-6 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
           {services.map((service) => {
             const Icon = service.icon || Wrench;

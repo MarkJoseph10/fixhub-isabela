@@ -231,7 +231,7 @@ export default function AuthPage() {
     <div className="page-shell py-10">
       <div className="fx-card mx-auto max-w-xl rounded-[2rem] p-6 sm:p-8">
         <div className="mb-6 flex justify-center">
-          <FixHubLogo size={52} subtitle="Cellphone & laptop repair" />
+          <FixHubLogo size={52} subtitle="Phone, laptop & PC services" />
         </div>
         <div className="flex rounded-full bg-white/5 p-1">
           <button

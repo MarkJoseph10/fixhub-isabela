@@ -3,6 +3,7 @@ import { Link } from "react-router-dom";
 import { Calculator, LoaderCircle, Wrench } from "lucide-react";
 import api from "../../api/client";
 import { peso } from "../../utils/commerce";
+import { FALLBACK_REPAIR_SERVICES } from "../../utils/repairServices";
 import {
   OpsNotice,
   opsError,
@@ -16,7 +17,7 @@ import {
 // no price shown, final price after check-up.
 export default function EstimatePage() {
   const [services, setServices] = useState([]);
-  const [form, setForm] = useState({ serviceKey: "lcd", deviceType: "phone", issue: "" });
+  const [form, setForm] = useState({ serviceKey: FALLBACK_REPAIR_SERVICES[0].key, deviceType: "phone", issue: "" });
   const [result, setResult] = useState(null);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
@@ -56,7 +57,7 @@ export default function EstimatePage() {
           <div>
             <label className={opsLabelClass} htmlFor="est-service">Service</label>
             <select id="est-service" value={form.serviceKey} onChange={(e) => setForm((c) => ({ ...c, serviceKey: e.target.value }))} className={opsInputClass}>
-              {(services.length ? services : [{ key: "lcd", label: "LCD / screen replacement" }]).map((service) => (
+              {(services.length ? services : FALLBACK_REPAIR_SERVICES).map((service) => (
                 <option key={service.key} value={service.key}>{service.label}</option>
               ))}
             </select>
@@ -66,12 +67,13 @@ export default function EstimatePage() {
             <select id="est-device" value={form.deviceType} onChange={(e) => setForm((c) => ({ ...c, deviceType: e.target.value }))} className={opsInputClass}>
               <option value="phone">Phone</option>
               <option value="laptop">Laptop</option>
+              <option value="computer">Desktop computer</option>
               <option value="tablet">Tablet</option>
-              <option value="">Iba pa</option>
+              <option value="">Other</option>
             </select>
           </div>
           <div>
-            <label className={opsLabelClass} htmlFor="est-issue">Issue (e.g. cracked LCD, battery drains fast)</label>
+            <label className={opsLabelClass} htmlFor="est-issue">Issue (e.g. cracked LCD, OS install, PC build parts)</label>
             <input id="est-issue" value={form.issue} onChange={(e) => setForm((c) => ({ ...c, issue: e.target.value }))} className={opsInputClass} placeholder="What is the problem?" />
           </div>
           <OpsNotice error={error} />

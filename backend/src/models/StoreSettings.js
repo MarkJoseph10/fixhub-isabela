@@ -162,21 +162,21 @@ const promotionSchema = new Schema(
 
 const contentSchema = new Schema(
   {
-    announcement: { type: String, default: "Cellphone and laptop repair in Aurora, Isabela." },
+    announcement: { type: String, default: "Phone, laptop, and computer services in Aurora, Isabela." },
     heroEyebrow: { type: String, default: "Repair only - Aurora, Isabela" },
     heroTitle: {
       type: String,
-      default: "Phone and laptop repair, checked first before you pay."
+      default: "Phone, laptop, and computer repair, checked first before you pay."
     },
     heroDescription: {
       type: String,
       default:
-        "LCD, battery, buttons, keyboard, and software repair. Replacement parts only, no board-level repair. Final price is confirmed after the unit is checked, before any repair starts."
+        "Any type of phone and laptop parts replacement, any computer part, OS installation and software, and custom PC builds part by part. Final price is confirmed after the unit is checked, before any work starts."
     },
     primaryCtaLabel: { type: String, default: "Book a repair" },
     secondaryCtaLabel: { type: String, default: "Track my repair" },
-    featuredEyebrow: { type: String, default: "Repair services" },
-    featuredTitle: { type: String, default: "What we repair" },
+    featuredEyebrow: { type: String, default: "Services" },
+    featuredTitle: { type: String, default: "What we do" },
     featuredCaption: {
       type: String,
       default: "Send the device model and the problem, and the price range is confirmed after check-up."
@@ -200,7 +200,7 @@ const seoSchema = new Schema(
     description: {
       type: String,
       default:
-        "FixHub Isabela - cellphone and laptop repair in Aurora, Isabela. LCD, battery, buttons, keyboard, and software. Replacement parts only."
+        "FixHub Isabela - phone, laptop, and computer services in Aurora, Isabela. Parts replacement, OS installation, software, and custom PC builds part by part."
     },
     socialImage: { type: String, default: "" }
   },

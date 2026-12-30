@@ -5,9 +5,11 @@ Android app name: **FixHub** (package `com.fixhub.app`, APK file
 `fixhub-release.apk`). Backend API:
 https://fixhub-isabela-api.onrender.com.
 
-**Repair only** (MJ decision, Dec 30, 2026): solo cellphone and laptop
-repair shop in Aurora, Isabela. LCD, battery, buttons, keyboard, and
-software repair; replacement parts only, no board-level repair. There is
+**Repair only** (MJ decision, Dec 30, 2026): solo phone, laptop, and
+computer service shop in Aurora, Isabela. Services: computer parts
+replacement/service for any computer part, OS installation and software,
+custom PC builds part by part, and any type of phone and laptop parts
+replacement (including LCD, battery, buttons, and keyboard). There is
 no parts shop, marketplace, seller program, dropshipping, or installment
 plan. See `docs/phase2-repair-only.md` for what was disabled and what
 decisions are still open (Facebook Page URL, shop hours, exact address,

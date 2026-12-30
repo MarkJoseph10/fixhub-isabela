@@ -6,14 +6,14 @@ export default function TermsPage() {
     <InfoPageShell
       eyebrow="Terms of Service"
       title="Terms for repair service at FixHub Isabela"
-      description="How booking, pricing, payment, and pickup work for cellphone and laptop repair in Aurora, Isabela."
+      description="How booking, pricing, payment, and pickup work for phone, laptop, and computer services in Aurora, Isabela."
     >
       <div className="grid gap-6 lg:grid-cols-2">
         <section className="rounded-[28px] border border-white/10 bg-white/5 p-6">
           <h2 className="text-2xl font-semibold text-white">Booking and scope</h2>
           <div className="mt-4 space-y-3 text-slate-300">
             <p>Please give accurate contact details, device model, and problem description when booking.</p>
-            <p>We offer replacement-part repairs only: LCD, battery, buttons, keyboard, and software. Board-level repair and water-damage repair are not offered.</p>
+            <p>Our services: computer parts replacement and service for any computer part, OS installation and software, custom PC builds part by part, and any type of phone and laptop parts replacement, including LCD, battery, buttons, and keyboard.</p>
             <p>Back up your files before drop-off when possible.</p>
           </div>
         </section>
