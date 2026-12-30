@@ -24,7 +24,17 @@ export function createApp() {
   const app = express();
   const allowedOrigins = new Set(env.clientUrls);
   const isSafeLocalOrigin = (origin) => /^https?:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/i.test(origin);
-  const isSafeNativeOrigin = (origin) => origin === "capacitor://localhost" || origin === "ionic://localhost";
+  // Capacitor native shells: Android serves bundled assets from
+  // https://localhost (default androidScheme=https, hostname=localhost;
+  // http://localhost when androidScheme=http), iOS from
+  // capacitor://localhost. Exact origins only, no ports, so production
+  // login preflights from the phone app are not blocked as ERR_NETWORK
+  // ("couldn't reach the server") while health checks still pass.
+  const isSafeNativeOrigin = (origin) =>
+    origin === "https://localhost" ||
+    origin === "http://localhost" ||
+    origin === "capacitor://localhost" ||
+    origin === "ionic://localhost";
   const isAllowedOrigin = (origin) =>
     !origin ||
     allowedOrigins.has(origin) ||
