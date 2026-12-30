@@ -17,11 +17,14 @@ const defaultClientUrls =
     ? [brandClientUrl, localClientUrl]
     : [localClientUrl, brandClientUrl];
 const defaultClientUrl = defaultClientUrls[0];
-const clientUrls = process.env.CLIENT_URL
+const configuredClientUrls = process.env.CLIENT_URL
   ? process.env.CLIENT_URL.split(",")
       .map((value) => value.trim())
       .filter(Boolean)
-  : defaultClientUrls;
+  : [];
+// Brand and local origins always stay allowed, even when an old CLIENT_URL
+// value is still set on the host, so the live website and APK never break.
+const clientUrls = [...new Set([...configuredClientUrls, ...defaultClientUrls])];
 
 const nodeEnv = process.env.NODE_ENV || "development";
 const isProduction = nodeEnv === "production";
