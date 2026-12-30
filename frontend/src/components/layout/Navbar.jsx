@@ -23,14 +23,15 @@ export default function Navbar() {
 
   const links = [
     { to: "/", label: "Repair", end: true },
-    { to: "/track-repair", label: "Track repair" },
+    { to: "/track-repair", label: "Track" },
     { to: "/estimate", label: "Estimate" },
     { to: "/queue", label: "Queue" },
+    { to: "/bidding", label: "Bidding" },
     ...(user && !isAdmin ? [{ to: "/repairs", label: "My repairs" }] : []),
-    ...(isAdmin ? [{ to: "/admin/repairs", label: "Admin repairs" }] : []),
+    ...(isAdmin ? [{ to: "/admin/repairs", label: "Admin" }] : []),
     ...(user ? [{ to: isAdmin ? "/admin/messages" : "/messages", label: "Messages" }] : []),
     { to: "/contact", label: "Contact" },
-    ...(!isNativeApp ? [{ to: "/download", label: "Download app" }] : [])
+    ...(!isNativeApp ? [{ to: "/download", label: "App" }] : [])
   ];
 
   async function handleLogout() {
@@ -57,7 +58,7 @@ export default function Navbar() {
             )}
           </Link>
 
-          <nav className="hidden flex-1 items-center justify-center gap-1 lg:flex" aria-label="Main">
+          <nav className="hidden min-w-0 flex-1 items-center justify-center gap-0.5 lg:flex xl:gap-1" aria-label="Main">
             {links.map((link) => (
               <NavLink key={link.to + link.label} to={link.to} end={link.end} className={navPillClass}>
                 {link.label}

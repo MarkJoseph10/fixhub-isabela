@@ -29,11 +29,13 @@ import {
   Wrench,
   X
 } from "lucide-react";
-import { useEffect, useMemo, useState } from "react";
-import { Link, useSearchParams } from "react-router-dom";
+import { lazy, Suspense, useEffect, useMemo, useRef, useState } from "react";
+import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import api from "../../api/client";
 import LoadingScreen from "../../components/common/LoadingScreen";
-import Phase3RepairPanel from "../../components/repair/Phase3RepairPanel";
+// Admin-only costing/warranty/photo panel: lazy so customer repairs
+// page does not download it.
+const Phase3RepairPanel = lazy(() => import("../../components/repair/Phase3RepairPanel"));
 import { useAuth } from "../../context/AuthContext";
 import { useChat } from "../../context/ChatContext";
 import { Capacitor } from "@capacitor/core";
@@ -1276,6 +1278,16 @@ function HistoryList({ title, items = [], emptyLabel = "No history yet.", tone =
 export default function RepairWorkspacePage({ mode = "customer" }) {
   const { user } = useAuth();
   const { openRepairChat } = useChat();
+  const navigate = useNavigate();
+  const initializedRepairIdRef = useRef("");
+  // ChatWidget is not mounted anywhere; open the real Messages page
+  // for this repair instead of toggling invisible widget state.
+  async function handleOpenRepairChat(repair) {
+    const result = await openRepairChat(repair);
+    const conversationId = result?.conversation?._id;
+    const base = mode === "admin" ? "/admin/messages" : "/messages";
+    navigate(conversationId ? `${base}?conversation=${conversationId}` : base);
+  }
   const isNativeApp = Capacitor.isNativePlatform();
   const [searchParams, setSearchParams] = useSearchParams();
   const [loading, setLoading] = useState(true);
@@ -1401,16 +1413,27 @@ export default function RepairWorkspacePage({ mode = "customer" }) {
     else setLoading(true);
 
     try {
-      const [nextOptions, nextRepairs, nextProducts] = await Promise.all([
+      const [optionsResult, repairsResult, productsResult] = await Promise.allSettled([
         fetchRepairOptions(),
         fetchRepairRequests(mode, { limit: 100 }),
         loadCatalogProducts()
       ]);
 
-      setOptions(nextOptions || { sellers: [] });
+      if (repairsResult.status === "rejected") {
+        throw repairsResult.reason;
+      }
+
+      const nextRepairs = repairsResult.value;
+      setOptions(optionsResult.status === "fulfilled" ? optionsResult.value || { sellers: [] } : { sellers: [] });
       setRepairRequests(sortRepairs(nextRepairs.repairRequests || []));
-      setCatalogProducts(nextProducts || []);
-      setError("");
+      setCatalogProducts(productsResult.status === "fulfilled" ? productsResult.value || [] : []);
+      setError(
+        optionsResult.status === "rejected"
+          ? "Repairs loaded, but booking options could not load. Some selectors may be unavailable until you refresh."
+          : (nextRepairs.repairRequests || []).length >= 100
+            ? "Showing the latest 100 repairs. Use search or filters; older repairs may not be listed here."
+            : ""
+      );
     } catch (requestError) {
       setError(extractErrorMessage(requestError, "Unable to load repair workspace."));
     } finally {
@@ -1440,12 +1463,20 @@ export default function RepairWorkspacePage({ mode = "customer" }) {
         .then((repairRequest) => {
           setRepairRequests((current) => upsertRepair(current, repairRequest));
         })
-        .catch(() => {});
+        .catch(() => {
+          setError("That repair link could not be opened. It may have been removed, or you may not have access to it.");
+        });
     }
   }, [repairParam, repairRequests, setSearchParams]);
 
   useEffect(() => {
     if (!selectedRepair) return;
+    // Refreshing the same repair replaces its object identity. Do not
+    // wipe quote/finalize/dispute/rating drafts unless the user actually
+    // switched to a different repair.
+    const selectedRepairId = String(selectedRepair._id || "");
+    if (initializedRepairIdRef.current === selectedRepairId) return;
+    initializedRepairIdRef.current = selectedRepairId;
 
     setAssignForm({
       sellerId: selectedRepair.seller?._id || "",
@@ -1688,12 +1719,12 @@ export default function RepairWorkspacePage({ mode = "customer" }) {
     const endAt = new Date(startAt.getTime() + 60 * 60 * 1000);
 
     setSlotForm({
-      label: preset === "preferred" ? "Customer preferred window" : "Seller unavailable",
+      label: preset === "preferred" ? "Customer preferred window" : "Shop unavailable",
       startAt: toDateTimeInputValue(startAt),
       endAt: toDateTimeInputValue(endAt),
       note: preset === "preferred"
         ? "Prefilled from the preferred repair date so the desk can confirm or adjust it."
-        : "Temporarily blocked for store downtime, off-site work, or a fully booked hour.",
+        : "Temporarily blocked for shop downtime, off-site work, or a fully booked hour.",
       status: preset === "preferred" ? "available" : "unavailable"
     });
   }
@@ -1702,7 +1733,7 @@ export default function RepairWorkspacePage({ mode = "customer" }) {
     if (!selectedRepair) return;
 
     if (actionKey === "open_chat") {
-      openRepairChat(selectedRepair);
+      handleOpenRepairChat(selectedRepair);
       return;
     }
 
@@ -1726,7 +1757,7 @@ export default function RepairWorkspacePage({ mode = "customer" }) {
   }
 
   return (
-    <div className={classNames("space-y-6 pb-10", isNativeApp ? "space-y-4 pb-28" : "")}>
+    <div className={classNames("space-y-6 pb-10", isCustomerMode ? "page-shell py-6 sm:py-10" : "", isNativeApp ? "space-y-4 pb-28" : "")}>
       <section className={classNames("glass-panel rounded-[32px] p-6 shadow-ambient", isNativeApp ? "rounded-[28px] p-4" : "")}>
         <div className="flex flex-col gap-4 xl:flex-row xl:items-end xl:justify-between">
           <div>
@@ -1957,8 +1988,16 @@ export default function RepairWorkspacePage({ mode = "customer" }) {
                       <button
                         type="button"
                         onClick={async () => {
-                          await navigator.clipboard.writeText(selectedRepair.requestNumber || "");
-                          setMessage(`Copied ${selectedRepair.requestNumber}`);
+                          try {
+                            try {
+                              await navigator.clipboard.writeText(selectedRepair.requestNumber || "");
+                              setMessage(`Copied ${selectedRepair.requestNumber}`);
+                            } catch {
+                              setError(`Copy failed. Request number: ${selectedRepair.requestNumber || "not available"}`);
+                            }
+                          } catch {
+                            setError(`Copy failed. Request number: ${selectedRepair.requestNumber || "not available"}`);
+                          }
                         }}
                         className="inline-flex items-center gap-2 rounded-full border border-white/10 bg-white/5 px-4 py-2 text-sm text-white transition hover:bg-white/10"
                       >
@@ -2010,7 +2049,7 @@ export default function RepairWorkspacePage({ mode = "customer" }) {
                       </button>
                       <button
                         type="button"
-                        onClick={() => openRepairChat(selectedRepair)}
+                        onClick={() => handleOpenRepairChat(selectedRepair)}
                         className={classNames(
                           "inline-flex items-center justify-center gap-3 rounded-[24px] border border-white/10 bg-white/5 font-semibold text-white transition hover:bg-white/10",
                           isNativeApp ? "min-h-[54px] px-4 py-3 text-sm" : "min-h-[72px] px-6 py-4 text-base"
@@ -2022,8 +2061,12 @@ export default function RepairWorkspacePage({ mode = "customer" }) {
                       <button
                         type="button"
                         onClick={async () => {
-                          await navigator.clipboard.writeText(selectedRepair.requestNumber || "");
-                          setMessage(`Copied ${selectedRepair.requestNumber}`);
+                          try {
+                            await navigator.clipboard.writeText(selectedRepair.requestNumber || "");
+                            setMessage(`Copied ${selectedRepair.requestNumber}`);
+                          } catch {
+                            setError(`Copy failed. Request number: ${selectedRepair.requestNumber || "not available"}`);
+                          }
                         }}
                         className={classNames(
                           "inline-flex items-center justify-center gap-3 rounded-[24px] border border-white/10 bg-white/5 font-semibold text-white transition hover:bg-white/10",
@@ -2480,7 +2523,7 @@ export default function RepairWorkspacePage({ mode = "customer" }) {
                       sectionId="repair-schedule"
                       eyebrow="Schedule"
                       title={isCustomerMode ? "Choose your repair time" : "Scheduling and booking slots"}
-                      description={isCustomerMode ? "Once the estimate is approved, choose the available repair time that works best for you." : "Sellers or admin can offer, block, edit, or cancel time slots. Overlap protection is enforced on the server, and customers can book the exact slot that matches the approved repair flow."}
+                      description={isCustomerMode ? "Once the estimate is approved, choose the available repair time that works best for you." : "The shop can offer, block, edit, or cancel time slots. Overlap protection is enforced on the server, and customers can book the exact slot that matches the approved repair flow."}
                     >
                       {canManageSlots ? (
                         <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-4">
@@ -2497,7 +2540,7 @@ export default function RepairWorkspacePage({ mode = "customer" }) {
                           <div className="rounded-[22px] border border-amber-400/20 bg-amber-500/10 p-4">
                             <p className="text-xs uppercase tracking-[0.28em] text-amber-100/80">Blocked</p>
                             <p className="mt-3 text-2xl font-semibold text-white">{slotStatusSummary.unavailable}</p>
-                            <p className="mt-2 text-sm text-amber-50/90">Seller or admin unavailable windows.</p>
+                            <p className="mt-2 text-sm text-amber-50/90">Unavailable windows.</p>
                           </div>
                           <div className="rounded-[22px] border border-white/10 bg-white/5 p-4">
                             <p className="text-xs uppercase tracking-[0.28em] text-slate-400">Cancelled</p>
@@ -2509,7 +2552,7 @@ export default function RepairWorkspacePage({ mode = "customer" }) {
 
                       {canManageSlots ? (
                         <div className="mt-4 rounded-[22px] border border-cyan-400/20 bg-cyan-500/10 p-4 text-sm leading-7 text-cyan-100">
-                          Overlap protection is active. Conflicting seller slots and duplicate scheduled times are blocked automatically, so use unavailable slots when the desk is off-site, closed, or fully booked.
+                          Overlap protection is active. Conflicting slots and duplicate scheduled times are blocked automatically, so use unavailable slots when the desk is off-site, closed, or fully booked.
                         </div>
                       ) : null}
 
@@ -2561,7 +2604,7 @@ export default function RepairWorkspacePage({ mode = "customer" }) {
                             }
                           }}
                         >
-                          <p className="text-sm font-semibold text-white">Offer a slot or block seller availability</p>
+                          <p className="text-sm font-semibold text-white">Offer a slot or block availability</p>
                           <div className="flex flex-wrap gap-2">
                             {selectedRepair?.preferredScheduleAt ? (
                               <button
@@ -2901,7 +2944,7 @@ export default function RepairWorkspacePage({ mode = "customer" }) {
                   ) : null}
 
                   {selectedRepair.claim?.hasOtp || selectedRepair.claim?.otp ? (
-                    <SectionCard sectionId="repair-claim" eyebrow="Pickup" title={isCustomerMode ? "Claim your repaired device" : "Claim code and release verification"} description={isCustomerMode ? "When your device is ready, use this code to verify pickup quickly and securely." : "Use the claim code for secure pickup. Both the customer and the release desk can verify the code from this booking."}>
+                    <SectionCard sectionId="repair-claim" eyebrow="Pickup" title={isCustomerMode ? "Claim your repaired device" : "Claim code and release verification"} description={isCustomerMode ? "Show this code at the shop when you pick up your device. The shop verifies it to release your unit." : "Ask the customer for their claim code and verify it here to release the unit."}>
                       {selectedRepair.claim?.otp ? (
                       <div className="rounded-[24px] border border-cyan-400/20 bg-cyan-500/10 p-4">
                         <p className="text-xs uppercase tracking-[0.28em] text-cyan-100/80">Claim code</p>
@@ -2913,9 +2956,9 @@ export default function RepairWorkspacePage({ mode = "customer" }) {
                       ) : (
                         <p className="text-sm leading-6 text-slate-300">Ask the customer for their claim code and enter it below to verify release.</p>
                       )}
-                      {(isCustomerMode || canOperatorManage) && selectedRepair.status !== "completed" ? (
+                      {canOperatorManage && selectedRepair.status !== "completed" ? (
                         <div className="mt-4 space-y-4">
-                          <Field label={isCustomerMode ? "Enter claim code" : "Verify customer claim code"}>
+                          <Field label="Verify customer claim code">
                             <input value={claimCode} onChange={(event) => setClaimCode(event.target.value)} className={inputClassName()} placeholder="Enter the 6-digit pickup code" />
                           </Field>
                           <div className="flex justify-end">
@@ -2926,7 +2969,7 @@ export default function RepairWorkspacePage({ mode = "customer" }) {
                               className="inline-flex min-h-[56px] items-center gap-2 rounded-full bg-brand-500 px-6 py-3 text-base font-semibold text-white transition hover:bg-brand-600 disabled:cursor-not-allowed disabled:opacity-60"
                             >
                               {busyKey === "repair-claim" ? <LoaderCircle size={15} className="animate-spin" /> : <CheckCircle2 size={15} />}
-                              {isCustomerMode ? "Verify and claim my device" : "Verify release"}
+                              Verify release
                             </button>
                           </div>
                         </div>
@@ -2982,7 +3025,7 @@ export default function RepairWorkspacePage({ mode = "customer" }) {
                   ) : null}
 
                   {(canCustomerDispute || canSellerDispute || isAdminMode || selectedRepair.dispute?.status === "open" || selectedRepair.dispute?.status === "resolved") ? (
-                    <SectionCard sectionId="repair-dispute" eyebrow="Dispute desk" title="Repair dispute and admin intervention" description="Use this section when a quote, schedule, seller handling, or final outcome needs a formal review. Admin can close the dispute and leave a resolution note.">
+                    <SectionCard sectionId="repair-dispute" eyebrow="Dispute desk" title="Repair dispute and admin intervention" description="Use this section when a quote, schedule, repair handling, or final outcome needs a formal review. Admin can close the dispute and leave a resolution note.">
                       {selectedRepair.dispute?.status === "resolved" ? (
                         <div className="mb-4 rounded-[24px] border border-emerald-400/20 bg-emerald-500/10 p-4 text-sm text-emerald-100">
                           <p className="font-semibold text-white">Dispute resolved</p>
@@ -3060,6 +3103,7 @@ export default function RepairWorkspacePage({ mode = "customer" }) {
                   ) : null}
 
                   {isAdminMode ? (
+                    <Suspense fallback={null}>
                     <Phase3RepairPanel
                       key={selectedRepair._id}
                       repair={selectedRepair}
@@ -3067,6 +3111,7 @@ export default function RepairWorkspacePage({ mode = "customer" }) {
                         setRepairRequests((current) => upsertRepair(current, updated))
                       }
                     />
+                    </Suspense>
                   ) : null}
 
                   <SectionCard
@@ -3077,7 +3122,7 @@ export default function RepairWorkspacePage({ mode = "customer" }) {
                     className={isNativeApp ? "rounded-[28px] p-4" : ""}
                     actions={
                       <>
-                        <button type="button" onClick={() => openRepairChat(selectedRepair)} className="inline-flex items-center gap-2 rounded-full bg-brand-500 px-4 py-2 text-sm font-semibold text-white transition hover:bg-brand-600">
+                        <button type="button" onClick={() => handleOpenRepairChat(selectedRepair)} className="inline-flex items-center gap-2 rounded-full bg-brand-500 px-4 py-2 text-sm font-semibold text-white transition hover:bg-brand-600">
                           <MessageSquare size={15} />
                           {isCustomerMode ? "Open chat" : "Repair chat"}
                         </button>
@@ -3129,7 +3174,7 @@ export default function RepairWorkspacePage({ mode = "customer" }) {
                             : `Cancelled ${selectedRepair.cancelledAt ? formatRepairDateTime(selectedRepair.cancelledAt) : "recently"}.`}
                         </p>
                         <p className="mt-2 text-emerald-50/90">
-                          Parts used total: {peso(selectedRepair.invoice?.partsUsedTotal || 0)} • Payment {selectedRepair.invoice?.paymentStatus || "unpaid"}
+                          Payment {selectedRepair.invoice?.paymentStatus || "unpaid"}
                         </p>
                       </div>
                         ) : null}

@@ -1,6 +1,28 @@
 /** @type {import('tailwindcss').Config} */
 export default {
-  content: ["./index.html", "./src/**/*.{js,jsx}"],
+  // Only routed/reachable code is scanned. The unrouted marketplace/seller
+  // pages stay on disk (docs/phase2-repair-only.md) but their utility
+  // classes no longer inflate the shipped CSS.
+  content: [
+    "./index.html",
+    "./src/*.{js,jsx}",
+    "./src/api/**/*.{js,jsx}",
+    "./src/components/common/{ChatMessageAttachments,ChatPendingAttachments,FixHubLogo,InfoPageShell,LoadingScreen,PasswordInput}.jsx",
+    "./src/components/layout/{AdminSidebar,BrandingBackground,Footer,MobileBottomNav,NativeAppHeader,NativeAppUpdatePrompt,NativeBackButtonHandler,NativeNetworkBanner,NativePushManager,Navbar,NotificationBell,ThemePicker}.jsx",
+    "./src/components/repair/**/*.{js,jsx}",
+    "./src/components/auction/**/*.{js,jsx}",
+    "./src/context/{AuthContext,ChatContext,NetworkContext,NotificationContext,StoreSettingsContext,ThemeContext}.jsx",
+    "./src/layouts/{AdminLayout,StoreLayout,WebDownloadLayout}.jsx",
+    "./src/pages/admin/{ActivityLogPage,AdminBackupPage,AdminCostingPage,AdminEstimatePage,AdminInventoryPage,AdminBiddingPage,AdminQueuePage,AdminRepairsPage,CustomersPage,SettingsPage}.jsx",
+    "./src/pages/shared/**/*.{js,jsx}",
+    "./src/pages/store/{AuthPage,BiddingDetailPage,BiddingPage,BiddingRulesPage,ContactPage,EstimatePage,FacebookAuthCallbackPage,GoogleAuthCallbackPage,HomePage,NotificationsPage,PrivacyPolicyPage,ProfilePage,QueuePage,RepairsPage,ResetPasswordPage,TermsPage,TrackRepairPage}.jsx",
+    "./src/pages/web/**/*.{js,jsx}",
+    "./src/routes/**/*.{js,jsx}",
+    "./src/services/{authService,profileService,realtimeClient,repairService}.js",
+    "./src/theme/**/*.{js,jsx}",
+    "./src/utils/**/*.{js,jsx}",
+    "!./src/utils/{installments,nativeShare,orders,receipt,recentlyViewed}.js"
+  ],
   theme: {
     extend: {
       boxShadow: {

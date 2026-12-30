@@ -257,7 +257,7 @@ export default function MessagesPage() {
   }
 
   return (
-    <section className="space-y-6 pb-8">
+    <section className={`space-y-6 pb-8 ${location.pathname.startsWith("/admin") ? "" : "page-shell py-6 sm:py-10"}`}>
       <div className="flex flex-col gap-3 lg:flex-row lg:items-end lg:justify-between">
         <div>
           <p className="text-sm uppercase tracking-[0.3em] text-slate-400">{copy.eyebrow}</p>
@@ -349,7 +349,7 @@ export default function MessagesPage() {
                   key={option.key}
                   type="button"
                   onClick={() => setFilterKey(option.key)}
-                  className={`rounded-full border px-3 py-1.5 text-xs transition ${
+                  className={`rounded-full border px-3 py-2 text-xs transition ${
                     filterKey === option.key ? "border-brand-400/40 bg-brand-500/15 text-white" : "border-white/10 bg-white/5 text-slate-300 hover:bg-white/10"
                   }`}
                 >
@@ -542,7 +542,8 @@ export default function MessagesPage() {
                     type="button"
                     disabled={actionPending === "escalate"}
                     onClick={async () => {
-                      const reason = window.prompt("Reason for escalation", "Needs admin review") || "";
+                      const reason = window.prompt("Reason for escalation", "Needs admin review");
+                      if (reason === null) return;
                       setActionPending("escalate");
                       const result = await escalateConversation(activeConversation._id, reason);
                       setActionPending("");
@@ -559,7 +560,8 @@ export default function MessagesPage() {
                     type="button"
                     disabled={actionPending === "report"}
                     onClick={async () => {
-                      const reason = window.prompt("Report reason", "Suspicious behavior") || "Suspicious behavior";
+                      const reason = window.prompt("Report reason", "Suspicious behavior");
+                      if (reason === null) return;
                       setActionPending("report");
                       const result = await reportConversation(activeConversation._id, { reason });
                       setActionPending("");
@@ -576,7 +578,8 @@ export default function MessagesPage() {
                     type="button"
                     disabled={actionPending === "block"}
                     onClick={async () => {
-                      const reason = window.prompt("Block reason", "Unsafe conversation") || "Unsafe conversation";
+                      const reason = window.prompt("Block reason", "Unsafe conversation");
+                      if (reason === null) return;
                       setActionPending("block");
                       const result = await blockConversation(activeConversation._id, reason);
                       setActionPending("");
@@ -671,6 +674,7 @@ export default function MessagesPage() {
                             onClick={handleCaptureImage}
                             className="inline-flex h-12 w-12 items-center justify-center rounded-full border border-white/10 bg-white/5 text-slate-100 transition hover:bg-white/10"
                             title="Take photo"
+                            aria-label="Take photo"
                           >
                             <Camera size={16} />
                           </button>
@@ -679,6 +683,7 @@ export default function MessagesPage() {
                             onClick={handlePickImage}
                             className="inline-flex h-12 w-12 items-center justify-center rounded-full border border-white/10 bg-white/5 text-slate-100 transition hover:bg-white/10"
                             title="Choose from gallery"
+                            aria-label="Choose from gallery"
                           >
                             <ImagePlus size={16} />
                           </button>
@@ -689,6 +694,7 @@ export default function MessagesPage() {
                         onClick={() => fileInputRef.current?.click()}
                       className="inline-flex h-12 w-12 items-center justify-center rounded-full border border-white/10 bg-white/5 text-slate-100 transition hover:bg-white/10"
                       title="Attach image or video"
+                      aria-label="Attach image or video"
                     >
                       <Paperclip size={16} />
                     </button>

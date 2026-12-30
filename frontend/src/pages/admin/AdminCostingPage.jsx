@@ -27,15 +27,17 @@ export default function AdminCostingPage() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
 
+  async function load() {
+    const { data } = await api.get("/repairs/admin/costing-summary");
+    setSummary(data.summary);
+    setRepairs(data.repairs || []);
+  }
+
   useEffect(() => {
-    api
-      .get("/repairs/admin/costing-summary")
-      .then(({ data }) => {
-        setSummary(data.summary);
-        setRepairs(data.repairs || []);
-      })
+    load()
       .catch((e) => setError(opsError(e, "Could not load costing. Please tap Retry.")))
       .finally(() => setLoading(false));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   if (loading) return <LoadingScreen label="Loading job costing..." />;
@@ -46,11 +48,11 @@ export default function AdminCostingPage() {
         title="Job costing / profit"
         description="Profit = total paid - parts cost - other cost. Set costing on each repair (Repairs, Job costing section). Admin only."
       />
-      <OpsNotice error={error} />
+      <OpsNotice error={error} onRetry={() => { setError(""); load().catch((e) => setError(opsError(e, "Still could not load costing."))); }} />
       <div className="grid gap-4 sm:grid-cols-3">
         <SummaryCard title={`Today (${summary?.dateKey || ""})`} bucket={summary?.today} />
         <SummaryCard title={`This month (${summary?.monthKey || ""})`} bucket={summary?.month} />
-        <SummaryCard title="Lahat ng paid" bucket={summary?.all} />
+        <SummaryCard title="All paid repairs" bucket={summary?.all} />
       </div>
 
       {repairs.length ? (
@@ -75,7 +77,7 @@ export default function AdminCostingPage() {
                   <div><dt className="text-xs text-slate-500">Parts</dt><dd className="text-white">{peso(repair.costing?.partsCost || 0)}</dd></div>
                   <div><dt className="text-xs text-slate-500">Labor</dt><dd className="text-white">{peso(repair.costing?.laborCharge || 0)}</dd></div>
                   <div><dt className="text-xs text-slate-500">Paid</dt><dd className="text-white">{peso(repair.costing?.totalPaid || 0)}</dd></div>
-                  <div><dt className="text-xs text-slate-500">Profit</dt><dd className="font-semibold text-emerald-200">{peso(repair.costing?.profit || 0)}</dd></div>
+                  <div><dt className="text-xs text-slate-500">Profit</dt><dd className={`font-semibold ${(repair.costing?.profit || 0) < 0 ? "text-rose-200" : "text-emerald-200"}`}>{peso(repair.costing?.profit || 0)}</dd></div>
                 </dl>
               </div>
             </article>

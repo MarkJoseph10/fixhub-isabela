@@ -4,9 +4,26 @@ function toArray(value) {
   return Array.isArray(value) ? value : [];
 }
 
-export async function fetchRepairOptions() {
-  const { data } = await api.get("/repairs/options");
-  return data;
+let repairOptionsCache = null;
+let repairOptionsPromise = null;
+
+export async function fetchRepairOptions({ force = false } = {}) {
+  const now = Date.now();
+  if (!force && repairOptionsCache && now - repairOptionsCache.at < 60000) {
+    return repairOptionsCache.data;
+  }
+  if (!force && repairOptionsPromise) {
+    return repairOptionsPromise;
+  }
+  repairOptionsPromise = api.get("/repairs/options")
+    .then(({ data }) => {
+      repairOptionsCache = { at: Date.now(), data };
+      return data;
+    })
+    .finally(() => {
+      repairOptionsPromise = null;
+    });
+  return repairOptionsPromise;
 }
 
 export async function updateRepairServicePoints(payload = {}, sellerId = "") {

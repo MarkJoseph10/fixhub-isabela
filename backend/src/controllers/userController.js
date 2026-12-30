@@ -330,6 +330,7 @@ export const updateMyPassword = asyncHandler(async (req, res) => {
   validateAccountPassword(newPassword);
 
   user.password = newPassword;
+  user.tokenVersion = Number(user.tokenVersion || 0) + 1;
   await user.save();
 
   res.json({

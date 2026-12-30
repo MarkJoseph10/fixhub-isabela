@@ -1,11 +1,8 @@
 import { useEffect, useMemo, useState } from "react";
-import { Link } from "react-router-dom";
+import { Link, useLocation } from "react-router-dom";
 import {
-  BatteryCharging,
   Calculator,
   CircleCheck,
-  Cpu,
-  Keyboard,
   Laptop,
   LoaderCircle,
   MapPin,
@@ -22,29 +19,25 @@ import { useAuth } from "../../context/AuthContext";
 import { useStoreSettings } from "../../context/StoreSettingsContext";
 import { FixHubMark } from "../../components/common/FixHubLogo";
 import { apiErrorMessage } from "../../utils/apiError";
-import { FALLBACK_REPAIR_SERVICES, REPAIR_SCOPE_NOTE } from "../../utils/repairServices";
+import AuctionCard from "../../components/auction/AuctionCard";
+import { loadWatchlist, saveWatchlist, serverOffsetMs } from "../../utils/auctions";
+import {
+  FALLBACK_REPAIR_SERVICES,
+  REPAIR_SCOPE_NOTE,
+  groupRepairServices
+} from "../../utils/repairServices";
 
 // Phase 2 public repair page. No account needed to read services, book a
 // repair request, or track one. No fake social proof or invented
 // prices/warranty days: price range and final price are confirmed
 // after the unit is checked, warranty details before repair.
-const ICONS = {
-  computer_parts: Cpu,
+const CATEGORY_ICONS = {
+  phone: Smartphone,
+  laptop: Laptop,
+  computer: PcCase,
   software: MonitorSmartphone,
-  pc_build: PcCase,
-  phone_parts: Smartphone,
-  laptop_parts: Laptop,
-  lcd: Smartphone,
-  battery: BatteryCharging,
-  buttons: Wrench,
-  keyboard: Keyboard,
-  checkup: SearchCheck
+  other: Wrench
 };
-
-const FALLBACK_SERVICES = FALLBACK_REPAIR_SERVICES.map((service) => ({
-  ...service,
-  icon: ICONS[service.key] || Wrench
-}));
 
 const STEPS = [
   { title: "Book a repair", text: "Send your name, contact number, device model, and the problem. No account needed." },
@@ -58,9 +51,10 @@ const inputClass =
 const labelClass = "mb-1.5 block text-sm font-medium text-slate-200";
 
 export default function HomePage() {
+  const routerLocation = useLocation();
   const { user, isAdmin } = useAuth();
   const { settings } = useStoreSettings();
-  const [services, setServices] = useState(FALLBACK_SERVICES);
+  const [services, setServices] = useState(FALLBACK_REPAIR_SERVICES);
   const [shop, setShop] = useState(null);
   const [form, setForm] = useState({
     name: "",
@@ -73,6 +67,9 @@ export default function HomePage() {
     preferredDateTime: "",
     pickupMethod: "drop_off"
   });
+  const [endingSoon, setEndingSoon] = useState([]);
+  const [auctionOffsetMs, setAuctionOffsetMs] = useState(0);
+  const [watchlist, setWatchlist] = useState(() => loadWatchlist());
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState("");
   const [result, setResult] = useState(null);
@@ -84,7 +81,7 @@ export default function HomePage() {
       .then(({ data }) => {
         if (cancelled) return;
         if (Array.isArray(data.services) && data.services.length) {
-          setServices(data.services.map((service) => ({ ...service, icon: ICONS[service.key] || Wrench })));
+          setServices(data.services);
         }
         if (data.shop) setShop(data.shop);
       })
@@ -97,11 +94,41 @@ export default function HomePage() {
     };
   }, []);
 
+  // Featured ending-soon bidding listings (hidden when none are ending).
   useEffect(() => {
-    if (window.location.hash === "#book") {
+    let cancelled = false;
+    api
+      .get("/auctions", { params: { status: "ending_soon" } })
+      .then(({ data }) => {
+        if (cancelled) return;
+        setEndingSoon(Array.isArray(data.auctions) ? data.auctions.slice(0, 4) : []);
+        setAuctionOffsetMs(serverOffsetMs(data.serverNow));
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  function toggleWatch(auction) {
+    setWatchlist((current) => {
+      const watching = current.includes(String(auction._id));
+      const next = watching
+        ? current.filter((id) => id !== String(auction._id))
+        : [...current, String(auction._id)];
+      saveWatchlist(next);
+      api.post(`/auctions/${auction._id}/watch`, { watching: !watching }).catch(() => {});
+      return next;
+    });
+  }
+
+  // Book-repair links use /?book=1 (not /#book) so they also work in
+  // the APK, where the route itself lives in the hash.
+  useEffect(() => {
+    if (new URLSearchParams(routerLocation.search).get("book")) {
       document.getElementById("book")?.scrollIntoView({ behavior: "smooth" });
     }
-  }, []);
+  }, [routerLocation.search]);
 
   useEffect(() => {
     if (user?.name) {
@@ -117,7 +144,7 @@ export default function HomePage() {
   const warrantyNote = shop?.warrantyNote || "Warranty details are confirmed before repair.";
   const scopeNote = shop?.scopeNote || REPAIR_SCOPE_NOTE;
 
-  const serviceOptions = useMemo(() => services.map((service) => service.label), [services]);
+  const serviceGroups = useMemo(() => groupRepairServices(services), [services]);
 
   function update(field, value) {
     setForm((current) => ({ ...current, [field]: value }));
@@ -162,21 +189,25 @@ apiErrorMessage(requestError, "Your request was not sent. Please check your conn
             </p>
           </div>
           <h1 className="mt-5 text-4xl font-black leading-[1.05] tracking-tight sm:text-5xl">
-            Phone, laptop, and computer repair, checked first before you pay.
+            {settings.content?.heroTitle || "Phone, laptop, and computer repair, checked first before you pay."}
           </h1>
           <p className="mt-4 max-w-xl text-base leading-7 text-slate-300">
-            Any type of phone and laptop parts replacement, any computer part, OS installation
-            and software, and custom PC builds part by part, by one technician in {location}.
-            Send the model and the problem, get the price confirmed after check-up, and approve
-            before any work starts.
+            {settings.content?.heroDescription ||
+              `Phone parts, laptop parts and upgrades, desktop computer parts and custom PC builds, plus Windows/OS and software services, by one technician in ${location}. Send the model and the problem, get the price confirmed after check-up, and approve before any work starts.`}
           </p>
+          {settings.content?.announcement ? (
+            <p className="mt-4 inline-flex rounded-full border border-brand-500/30 bg-brand-500/10 px-4 py-2 text-sm font-semibold text-brand-50">
+              {settings.content.announcement}
+            </p>
+          ) : null}
           <div className="mt-6 flex flex-wrap gap-3">
-            <a
-              href="#book"
+            <button
+              type="button"
+              onClick={() => document.getElementById("book")?.scrollIntoView({ behavior: "smooth" })}
               className="fx-btn-primary"
             >
               <Wrench size={16} /> Book a repair
-            </a>
+            </button>
             <Link
               to="/track-repair"
               className="fx-btn-ghost"
@@ -282,8 +313,12 @@ apiErrorMessage(requestError, "Your request was not sent. Please check your conn
               <div>
                 <label htmlFor="repair-service" className={labelClass}>Service needed</label>
                 <select id="repair-service" value={form.serviceLabel} onChange={(e) => update("serviceLabel", e.target.value)} className={inputClass}>
-                  {serviceOptions.map((label) => (
-                    <option key={label} value={label}>{label}</option>
+                  {serviceGroups.map((group) => (
+                    <optgroup key={group.key} label={group.label}>
+                      {group.services.map((service) => (
+                        <option key={service.key || service.label} value={service.label}>{service.label}</option>
+                      ))}
+                    </optgroup>
                   ))}
                 </select>
               </div>
@@ -329,7 +364,7 @@ apiErrorMessage(requestError, "Your request was not sent. Please check your conn
 
       <section className="mt-6 grid grid-cols-2 gap-3 lg:grid-cols-4" aria-label="Quick actions">
         {[
-          { to: "/#book", label: "Book a repair", sub: "No account needed", icon: Wrench },
+          { to: "/?book=1", label: "Book a repair", sub: "No account needed", icon: Wrench },
           { to: "/track-repair", label: "Track repair", sub: "Request number + contact", icon: SearchCheck },
           { to: "/estimate", label: "Estimate", sub: "Price range calculator", icon: Calculator },
           { to: "/queue", label: "Walk-in queue", sub: "Live shop queue", icon: Ticket }
@@ -342,22 +377,67 @@ apiErrorMessage(requestError, "Your request was not sent. Please check your conn
         ))}
       </section>
 
-      <section className="mt-14">
+      {endingSoon.length ? (
+        <section className="mt-14" aria-label="Bidding ending soon">
+          <p className="text-xs uppercase tracking-[0.28em] text-slate-400">Bidding</p>
+          <h2 className="mt-2 text-3xl font-semibold text-white">Ending soon</h2>
+          <p className="mt-2 max-w-2xl text-sm leading-6 text-slate-400">
+            Tested units up for bidding. No account needed to bid, meetup and test before payment
+            in Aurora, Isabela.
+          </p>
+          <div className="mt-6 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+            {endingSoon.map((auction) => (
+              <AuctionCard
+                key={auction._id}
+                auction={auction}
+                offsetMs={auctionOffsetMs}
+                watched={watchlist.includes(String(auction._id))}
+                onToggleWatch={toggleWatch}
+              />
+            ))}
+          </div>
+          <Link to="/bidding" className="fx-btn-ghost mt-6">
+            See all bidding listings
+          </Link>
+        </section>
+      ) : null}
+
+      <section id="services" className="mt-14 scroll-mt-24">
         <p className="text-xs uppercase tracking-[0.28em] text-slate-400">Services</p>
         <h2 className="mt-2 text-3xl font-semibold text-white">What we do</h2>
-        <div className="mt-6 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-          {services.map((service) => {
-            const Icon = service.icon || Wrench;
+        <p className="mt-2 max-w-2xl text-sm leading-6 text-slate-400">
+          Four groups: phone, laptop, computer, and software. Price range after check-up;
+          final price confirmed before repair.
+        </p>
+        <div className="mt-6 grid items-start gap-4 lg:grid-cols-2">
+          {serviceGroups.map((group) => {
+            const Icon = CATEGORY_ICONS[group.key] || Wrench;
             return (
-              <article key={service.key || service.label} className="fx-card rounded-[24px] p-5 transition hover:-translate-y-0.5">
-                <span className="inline-flex h-11 w-11 items-center justify-center rounded-2xl border border-brand-500/30 bg-brand-500/10 text-brand-50">
-                  <Icon size={20} />
-                </span>
-                <h3 className="mt-4 font-semibold text-white">{service.label}</h3>
-                <p className="mt-1.5 text-sm leading-6 text-slate-400">{service.description}</p>
-                <p className="mt-3 text-sm text-slate-300">
-                  Price range after check-up; final price confirmed before repair.
-                </p>
+              <article key={group.key} className="fx-card rounded-[24px] p-5 sm:p-6">
+                <div className="flex items-start gap-3">
+                  <span className="inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl border border-brand-500/30 bg-brand-500/10 text-brand-50">
+                    <Icon size={20} />
+                  </span>
+                  <div>
+                    <h3 className="text-lg font-semibold text-white">{group.label}</h3>
+                    {group.description ? (
+                      <p className="mt-0.5 text-sm leading-6 text-slate-400">{group.description}</p>
+                    ) : null}
+                  </div>
+                </div>
+                <ul className="mt-4 divide-y divide-white/5">
+                  {group.services.map((service) => (
+                    <li key={service.key || service.label} className="flex gap-2.5 py-2.5">
+                      <CircleCheck size={16} className="mt-1 shrink-0 text-brand-50" />
+                      <div>
+                        <p className="text-sm font-semibold text-white">{service.label}</p>
+                        {service.description ? (
+                          <p className="text-sm leading-5 text-slate-400">{service.description}</p>
+                        ) : null}
+                      </div>
+                    </li>
+                  ))}
+                </ul>
               </article>
             );
           })}
@@ -379,9 +459,13 @@ apiErrorMessage(requestError, "Your request was not sent. Please check your conn
           ))}
         </ol>
         <div className="mt-6 flex flex-wrap gap-3">
-          <a href="#book" className="fx-btn-primary">
+          <button
+            type="button"
+            onClick={() => document.getElementById("book")?.scrollIntoView({ behavior: "smooth" })}
+            className="fx-btn-primary"
+          >
             <Wrench size={16} /> Book a repair
-          </a>
+          </button>
           <Link to="/contact" className="fx-btn-ghost">
             Contact / message us
           </Link>

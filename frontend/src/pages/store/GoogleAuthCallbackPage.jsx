@@ -1,5 +1,5 @@
-import { useEffect, useMemo, useState } from "react";
-import { useNavigate } from "react-router-dom";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { Link, useNavigate } from "react-router-dom";
 import { useAuth } from "../../context/AuthContext";
 import { resolvePostAuthRedirect } from "../../utils/authRedirect";
 
@@ -27,7 +27,13 @@ export default function GoogleAuthCallbackPage() {
   const [status, setStatus] = useState("Finishing Google sign-in...");
   const params = useMemo(() => parseGoogleHash(), []);
 
+  const startedRef = useRef(false);
+
   useEffect(() => {
+    // AuthContext identity changes after setUser; without this guard
+    // the effect reruns and posts the OAuth token twice.
+    if (startedRef.current) return undefined;
+    startedRef.current = true;
     let active = true;
 
     async function finishGoogleLogin() {
@@ -62,8 +68,6 @@ export default function GoogleAuthCallbackPage() {
         }
         setError(requestError.response?.data?.message || "Google sign-in failed.");
         setStatus("");
-      } finally {
-        window.history.replaceState({}, document.title, "/auth");
       }
     }
 
@@ -80,7 +84,10 @@ export default function GoogleAuthCallbackPage() {
         <h1 className="text-3xl font-semibold text-white">Google sign-in</h1>
         {status ? <p className="mt-4 text-sm text-slate-300">{status}</p> : null}
         {error ? (
-          <div className="mt-6 rounded-2xl bg-rose-500/10 px-4 py-3 text-sm text-rose-200">{error}</div>
+          <>
+            <div className="mt-6 rounded-2xl bg-rose-500/10 px-4 py-3 text-sm text-rose-200">{error}</div>
+            <Link to="/auth" className="fx-btn-primary mt-5">Back to sign in</Link>
+          </>
         ) : null}
       </div>
     </div>

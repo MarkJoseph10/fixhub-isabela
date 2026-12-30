@@ -116,7 +116,7 @@ export default function CustomersPage() {
         {phoneResult ? (
           <div className="mt-4">
             <p className="text-sm text-slate-300">
-              {phoneResult.count} repair(s) sa number na ito - total paid {peso(phoneResult.totalPaid || 0)}
+              {phoneResult.count} repair(s) on this number - total paid {peso(phoneResult.totalPaid || 0)}
             </p>
             {phoneResult.repairs?.length ? (
               <div className="mt-3 grid gap-2">
@@ -167,7 +167,7 @@ export default function CustomersPage() {
               <div className="text-right text-sm">
                 <p className="text-slate-200">{user.phone || "No phone on file"}</p>
                 <p className="text-xs uppercase tracking-[0.18em] text-slate-500">
-                  {user.role === "seller" ? "Old seller account" : "Customer"}
+                  {user.role === "seller" ? "Legacy account" : "Customer"}
                 </p>
               </div>
             </article>

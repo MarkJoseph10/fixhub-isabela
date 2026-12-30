@@ -47,7 +47,7 @@ export default function AdminBackupPage() {
       document.body.appendChild(link);
       link.click();
       link.remove();
-      URL.revokeObjectURL(url);
+      window.setTimeout(() => URL.revokeObjectURL(url), 1000);
       setMessage(`Downloaded ${filename}.`);
     } catch (e) {
       setError(opsError(e, "The CSV was not downloaded. Please try again."));

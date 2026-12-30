@@ -13,7 +13,7 @@ export default function TermsPage() {
           <h2 className="text-2xl font-semibold text-white">Booking and scope</h2>
           <div className="mt-4 space-y-3 text-slate-300">
             <p>Please give accurate contact details, device model, and problem description when booking.</p>
-            <p>Our services: computer parts replacement and service for any computer part, OS installation and software, custom PC builds part by part, and any type of phone and laptop parts replacement, including LCD, battery, buttons, and keyboard.</p>
+            <p>Our services are grouped into Phone Services (LCD/screen, battery, charging port, power/volume buttons, speaker/earpiece, camera, back cover, and any other phone part replacement), Laptop Services (LCD/screen, battery, keyboard, SSD/HDD and RAM upgrades, charger/charging port, fan cleaning/thermal paste, and any other laptop part replacement), Computer Services (any desktop computer part replacement, custom PC builds part by part, PC upgrades, cleaning/maintenance, and troubleshooting/check-up), and Software Services (Windows/OS installation, drivers/software installation, virus removal/cleanup, data backup/transfer, password/account help for your own device, and software troubleshooting).</p>
             <p>Back up your files before drop-off when possible.</p>
           </div>
         </section>

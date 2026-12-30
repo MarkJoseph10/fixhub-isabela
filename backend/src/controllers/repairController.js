@@ -53,8 +53,9 @@ const SELLER_WORKFLOW_STATUSES = new Set([
 ]);
 
 // Solo repair shop (MJ, Dec 30, 2026): one technician, Aurora, Isabela.
-// Capabilities: any computer part, OS/software installation, custom PC
-// builds part by part, and any type of phone/laptop parts replacement.
+// Capabilities: phone and laptop part replacement/upgrades, any desktop
+// computer part, custom PC builds part by part, and Windows/OS and
+// software services.
 export const REPAIR_SHOP = {
   name: "FixHub Isabela",
   location: "Aurora, Isabela",
@@ -62,20 +63,45 @@ export const REPAIR_SHOP = {
     "Price depends on the device model and the part needed. You get a price range after the unit is checked, and the final price is confirmed with you before any repair starts.",
   warrantyNote: "Warranty details are confirmed before repair.",
   scopeNote:
-    "Any type of replacement for phones and laptops, any computer part, OS installation and software, and custom PC builds part by part."
+    "Phone parts, laptop parts and upgrades, desktop computer parts and custom PC builds, plus Windows/OS and software services."
 };
 
+// Grouped service list (MJ-approved, Dec 30, 2026). category is
+// presentation only (Phone / Laptop / Computer / Software Services);
+// keys from the first list are kept and only relabeled device-specific
+// so saved estimate rates keep working.
 export const REPAIR_SERVICES = [
-  { key: "computer_parts", label: "Computer parts replacement / service", description: "Replacement or service for any part of a desktop computer." },
-  { key: "software", label: "OS installation and software", description: "Operating system installation, reformat, drivers, and software troubleshooting." },
-  { key: "pc_build", label: "Custom PC build, part by part", description: "A computer built part by part around the parts you choose." },
-  { key: "phone_parts", label: "Phone parts replacement", description: "Any type of replacement part for phones, including LCD, battery, and buttons." },
-  { key: "laptop_parts", label: "Laptop parts replacement", description: "Any type of replacement part for laptops, including LCD, battery, buttons, and keyboard." },
-  { key: "lcd", label: "LCD / screen replacement", description: "Cracked, black, flickering, or unresponsive phone and laptop screens." },
-  { key: "battery", label: "Battery replacement", description: "Swollen, fast-draining, or dead batteries for phones and laptops." },
-  { key: "buttons", label: "Buttons and small parts", description: "Power/volume buttons, charging port area parts, and other replaceable small parts." },
-  { key: "keyboard", label: "Laptop keyboard replacement", description: "Dead keys, stuck keys, or a full keyboard replacement." },
-  { key: "checkup", label: "Check-up / diagnosis", description: "Not sure what is broken? The unit is checked first and the price is confirmed before repair." }
+  // Phone Services
+  { key: "lcd", category: "phone", label: "Phone LCD / screen replacement", description: "Cracked, black, flickering, or unresponsive phone screen." },
+  { key: "battery", category: "phone", label: "Phone battery replacement", description: "Swollen, fast-draining, or dead phone battery." },
+  { key: "phone_charging_port", category: "phone", label: "Phone charging port replacement", description: "Phone does not charge, charges only at an angle, or has a loose charging port." },
+  { key: "buttons", category: "phone", label: "Phone power / volume buttons", description: "Power or volume buttons that are stuck, loose, or not responding." },
+  { key: "phone_speaker_earpiece", category: "phone", label: "Phone speaker / earpiece replacement", description: "No sound, weak sound, or distorted sound during calls or media playback." },
+  { key: "phone_camera", category: "phone", label: "Phone camera replacement", description: "Blurry, black, shaking, or non-working front or rear camera." },
+  { key: "phone_back_cover", category: "phone", label: "Phone back cover replacement", description: "Cracked or damaged phone back cover." },
+  { key: "phone_parts", category: "phone", label: "Any other phone part replacement", description: "Any other replaceable phone part. Tell us the model and the problem." },
+  // Laptop Services
+  { key: "laptop_lcd", category: "laptop", label: "Laptop LCD / screen replacement", description: "Cracked, black, flickering, or unresponsive laptop screen." },
+  { key: "laptop_battery", category: "laptop", label: "Laptop battery replacement", description: "Swollen, fast-draining, or dead laptop battery." },
+  { key: "keyboard", category: "laptop", label: "Laptop keyboard replacement", description: "Dead keys, stuck keys, or a full laptop keyboard replacement." },
+  { key: "laptop_storage", category: "laptop", label: "Laptop SSD / HDD upgrade or replacement", description: "Replace a failing drive, or upgrade your laptop storage." },
+  { key: "laptop_ram", category: "laptop", label: "Laptop RAM upgrade", description: "Add or replace laptop RAM. Compatibility is checked for your model first." },
+  { key: "laptop_charging", category: "laptop", label: "Laptop charger / charging port", description: "Laptop does not charge, or the charger or charging port is damaged." },
+  { key: "laptop_fan_cleaning", category: "laptop", label: "Laptop fan cleaning / thermal paste", description: "Fan cleaning and thermal paste replacement for a noisy or overheating laptop." },
+  { key: "laptop_parts", category: "laptop", label: "Any other laptop part replacement", description: "Any other replaceable laptop part. Tell us the model and the problem." },
+  // Computer Services
+  { key: "computer_parts", category: "computer", label: "Any desktop computer part replacement", description: "Replacement or service for any part of a desktop computer." },
+  { key: "pc_build", category: "computer", label: "Custom PC build, part by part", description: "A desktop computer built part by part around the parts you choose." },
+  { key: "pc_upgrade", category: "computer", label: "PC upgrade (RAM / SSD / GPU / PSU)", description: "Upgrade your desktop computer RAM, SSD, GPU, or PSU." },
+  { key: "pc_cleaning", category: "computer", label: "PC cleaning / maintenance", description: "Dust cleaning and basic maintenance for a desktop computer." },
+  { key: "checkup", category: "computer", label: "Computer troubleshooting / check-up", description: "Not sure what is wrong? The computer is checked first and the price is confirmed before repair." },
+  // Software Services
+  { key: "software", category: "software", label: "Windows / OS installation", description: "Windows or operating system installation, including reformat and basic setup when needed." },
+  { key: "drivers_software", category: "software", label: "Drivers / software installation", description: "Driver installation and software setup for your device." },
+  { key: "virus_removal", category: "software", label: "Virus removal / cleanup", description: "Virus and unwanted-software removal and cleanup." },
+  { key: "data_backup_transfer", category: "software", label: "Data backup / transfer", description: "Back up or transfer your files before repair, or to another device or drive." },
+  { key: "password_account_help", category: "software", label: "Password / account help (your own device)", description: "Help with password or account access for a device you own." },
+  { key: "software_troubleshooting", category: "software", label: "Software troubleshooting", description: "Help finding and fixing software problems and errors." }
 ];
 
 const CATEGORY_FIELD_MAP = {
@@ -233,13 +259,11 @@ async function assertNoSlotOverlap(repairRequest, startAt, endAt, excludeSlotId 
     throw new ApiError(400, "This slot overlaps with another slot already saved for the request");
   }
 
-  if (!repairRequest.seller) {
-    return;
-  }
-
+  // Solo shop: repairs have no seller, but there is still one
+  // technician, so overlap is checked against every active repair.
   const siblingRepairs = await RepairRequest.find({
     _id: { $ne: repairRequest._id },
-    seller: repairRequest.seller,
+    ...(repairRequest.seller ? { seller: repairRequest.seller } : {}),
     status: { $nin: ["completed", "cancelled"] }
   }).select("requestNumber availableSlots scheduledAt");
 
@@ -260,7 +284,7 @@ async function assertNoSlotOverlap(repairRequest, startAt, endAt, excludeSlotId 
   const overlapWindow = getOverlapWindow(startAt, endAt);
   const conflictingRepair = await RepairRequest.findOne({
     _id: { $ne: repairRequest._id },
-    seller: repairRequest.seller,
+    ...(repairRequest.seller ? { seller: repairRequest.seller } : {}),
     status: { $nin: ["completed", "cancelled"] },
     scheduledAt: {
       $gte: overlapWindow.startAt,
@@ -517,6 +541,7 @@ export function serializeRepairRequest(repairRequest, currentUser = null) {
   const canRate = currentUser?.role === "customer" && repairRequest.status === "completed" && !repairRequest.rating?.createdAt;
   const canSubmitDispute = currentUser?.role === "customer" && repairRequest.dispute?.status !== "open";
   const queueFlags = getRepairQueueFlags(repairRequest);
+  const isShopSide = ["admin", "seller"].includes(currentUser?.role);
 
   return {
     _id: repairRequest._id,
@@ -585,10 +610,12 @@ export function serializeRepairRequest(repairRequest, currentUser = null) {
       _id: part._id,
       name: part.name || "",
       quantity: Number(part.quantity || 0),
-      cost: Number(part.cost || 0),
-      note: part.note || "",
-      inventoryPartId: part.inventoryPartId || "",
-      stockDeducted: Boolean(part.stockDeducted),
+      // Internal part cost/inventory state is shop-only; the customer
+      // sees the part name and quantity on their service record.
+      cost: isShopSide ? Number(part.cost || 0) : 0,
+      note: isShopSide ? part.note || "" : "",
+      inventoryPartId: isShopSide ? part.inventoryPartId || "" : "",
+      stockDeducted: isShopSide ? Boolean(part.stockDeducted) : false,
       linkedProduct: part.linkedProduct
         ? {
             _id: part.linkedProduct._id,
@@ -615,7 +642,7 @@ export function serializeRepairRequest(repairRequest, currentUser = null) {
     },
     slaHours: Number(repairRequest.slaHours || 0),
     dueAt: repairRequest.dueAt || null,
-    technicianNotes: repairRequest.technicianNotes || "",
+    technicianNotes: isShopSide ? repairRequest.technicianNotes || "" : "",
     finalSummary: repairRequest.finalSummary || "",
     warranty: {
       durationDays: Number(repairRequest.warranty?.durationDays || 0),
@@ -663,7 +690,7 @@ export function serializeRepairRequest(repairRequest, currentUser = null) {
       actorRole: entry.actorRole || "system",
       createdAt: entry.createdAt
     })),
-    auditTrail: (repairRequest.auditTrail || []).map((entry) => ({
+    auditTrail: (currentUser?.role === "admin" ? repairRequest.auditTrail || [] : []).map((entry) => ({
       _id: entry._id,
       action: entry.action,
       title: entry.title,
@@ -681,7 +708,9 @@ export function serializeRepairRequest(repairRequest, currentUser = null) {
       paymentMethod: repairRequest.quote?.paymentMethod || "",
       paymentReference: repairRequest.quote?.paymentReference || "",
       summary: repairRequest.finalSummary || repairRequest.issueDescription || "",
-      partsUsedTotal: roundMoney((repairRequest.partsUsed || []).reduce((sum, part) => sum + Number(part.quantity || 0) * Number(part.cost || 0), 0)),
+      partsUsedTotal: isShopSide
+        ? roundMoney((repairRequest.partsUsed || []).reduce((sum, part) => sum + Number(part.quantity || 0) * Number(part.cost || 0), 0))
+        : 0,
       warrantyNote: repairRequest.warranty?.note || "",
       warrantyExpiresAt: repairRequest.warranty?.expiresAt || null
     },
@@ -992,7 +1021,9 @@ export const createPublicRepairRequest = asyncHandler(async (req, res) => {
 });
 
 function normalizePhone(value) {
-  return String(value || "").replace(/\D/g, "").replace(/^63/, "0");
+  const digits = String(value || "").replace(/\D/g, "").replace(/^63/, "0");
+  // Customers often type 917xxxxxxx without the leading 0.
+  return /^9\d{9}$/.test(digits) ? `0${digits}` : digits;
 }
 
 export function serializePublicRepairStatus(repairRequest) {
@@ -1253,7 +1284,7 @@ export const updateRepairStatus = asyncHandler(async (req, res) => {
     repairRequest.completedAt = new Date();
   }
 
-  if (nextStatus === "ready_for_pickup" && !repairRequest.claimOtp) {
+  if (nextStatus === "ready_for_pickup" && (!repairRequest.claimOtp || (repairRequest.claimOtpExpiresAt && new Date(repairRequest.claimOtpExpiresAt).getTime() < Date.now()))) {
     repairRequest.claimOtp = crypto.randomInt(100000, 999999).toString();
     repairRequest.claimOtpExpiresAt = new Date(Date.now() + 7 * 24 * 60 * 60 * 1000);
   }
@@ -1318,6 +1349,15 @@ export const submitRepairQuote = asyncHandler(async (req, res) => {
     throw new ApiError(409, "This quote was already approved by the customer and is locked");
   }
 
+  if (["completed", "cancelled"].includes(repairRequest.status)) {
+    throw new ApiError(400, "A quote cannot be prepared for a completed or cancelled repair");
+  }
+  for (const [field, value] of [["laborFee", req.body.laborFee], ["partsFee", req.body.partsFee], ["otherFee", req.body.otherFee]]) {
+    const amount = Number(value ?? 0);
+    if (!Number.isFinite(amount) || amount < 0) {
+      throw new ApiError(400, `${field} must be a non-negative amount`);
+    }
+  }
   const laborFee = roundMoney(req.body.laborFee);
   const partsFee = roundMoney(req.body.partsFee);
   const otherFee = roundMoney(req.body.otherFee);
@@ -1340,8 +1380,8 @@ export const submitRepairQuote = asyncHandler(async (req, res) => {
     customerRespondedAt: null,
     customerResponseNote: "",
     paymentStatus: trimText(req.body.paymentStatus) || repairRequest.quote?.paymentStatus || "unpaid",
-    paymentMethod: trimText(req.body.paymentMethod),
-    paymentReference: trimText(req.body.paymentReference),
+    paymentMethod: trimText(req.body.paymentMethod) || repairRequest.quote?.paymentMethod || "",
+    paymentReference: trimText(req.body.paymentReference) || repairRequest.quote?.paymentReference || "",
     paidAt: repairRequest.quote?.paidAt || null
   };
   repairRequest.status = "quoted";
@@ -1717,10 +1757,10 @@ export const updateRepairSchedule = asyncHandler(async (req, res) => {
     throw new ApiError(400, "A valid schedule is required");
   }
 
-  if (repairRequest.seller) {
+  {
     const scheduledConflict = await RepairRequest.findOne({
       _id: { $ne: repairRequest._id },
-      seller: repairRequest.seller,
+      ...(repairRequest.seller ? { seller: repairRequest.seller } : {}),
       status: { $nin: ["completed", "cancelled"] },
       scheduledAt
     }).select("requestNumber");
@@ -1836,17 +1876,33 @@ export const finalizeRepairRequest = asyncHandler(async (req, res) => {
   assertRepairAccess(req.user, repairRequest);
   assertSellerOrAdmin(req.user);
 
-  const partsUsed = Array.isArray(req.body.partsUsed) ? req.body.partsUsed : [];
   const previousParts = repairRequest.partsUsed || [];
-  repairRequest.partsUsed = partsUsed.map((part) => ({
-    name: trimText(part.name),
-    quantity: Number(part.quantity || 1),
-    cost: roundMoney(part.cost),
-    note: trimText(part.note),
-    linkedProduct: trimText(part.linkedProductId) || null,
-    inventoryPartId: trimText(part.inventoryPartId),
-    stockDeducted: Boolean(part.stockDeducted)
-  }));
+  // Absent partsUsed means "not editing parts" - never wipe them.
+  const partsUsed = Array.isArray(req.body.partsUsed) ? req.body.partsUsed : null;
+  if (partsUsed) {
+    repairRequest.partsUsed = partsUsed.map((part) => {
+      const quantity = Number(part.quantity ?? 1);
+      const cost = Number(part.cost ?? 0);
+      if (!Number.isFinite(quantity) || quantity < 0 || !Number.isFinite(cost) || cost < 0) {
+        throw new ApiError(400, "Part quantity and cost must be non-negative amounts");
+      }
+      const inventoryPartId = trimText(part.inventoryPartId);
+      // stockDeducted is server state from the inventory link flow; a
+      // client claiming it could invent stock on the next finalize.
+      const previous = previousParts.find(
+        (item) => inventoryPartId && item.inventoryPartId === inventoryPartId && item.stockDeducted
+      );
+      return {
+        name: trimText(part.name),
+        quantity,
+        cost: roundMoney(cost),
+        note: trimText(part.note),
+        linkedProduct: trimText(part.linkedProductId) || null,
+        inventoryPartId,
+        stockDeducted: Boolean(previous)
+      };
+    });
+  }
   // A stock-deducted inventory part dropped from the list goes back to
   // inventory, so finalize can never silently eat stock.
   for (const previous of previousParts) {
@@ -1866,9 +1922,14 @@ export const finalizeRepairRequest = asyncHandler(async (req, res) => {
   repairRequest.quote.paymentStatus = trimText(req.body.paymentStatus) || repairRequest.quote?.paymentStatus || "unpaid";
   repairRequest.quote.paymentMethod = trimText(req.body.paymentMethod) || repairRequest.quote?.paymentMethod || "";
   repairRequest.quote.paymentReference = trimText(req.body.paymentReference) || repairRequest.quote?.paymentReference || "";
-  repairRequest.quote.paidAt = repairRequest.quote.paymentStatus === "paid" ? new Date() : repairRequest.quote?.paidAt || null;
+  repairRequest.quote.paidAt = repairRequest.quote.paymentStatus === "paid"
+    ? repairRequest.quote?.paidAt || new Date()
+    : repairRequest.quote?.paidAt || null;
 
   const warrantyDurationDays = Number(req.body.warrantyDurationDays || 0);
+  if (!Number.isFinite(warrantyDurationDays) || warrantyDurationDays < 0 || warrantyDurationDays > 3650) {
+    throw new ApiError(400, "Warranty duration must be between 0 and 3650 days");
+  }
   const warrantyExpiresAt = warrantyDurationDays > 0
     ? new Date(Date.now() + warrantyDurationDays * 24 * 60 * 60 * 1000)
     : repairRequest.warranty?.expiresAt || null;
@@ -1883,13 +1944,13 @@ export const finalizeRepairRequest = asyncHandler(async (req, res) => {
     note: trimText(req.body.warrantyNote) || repairRequest.warranty?.note || ""
   };
   repairRequest.dueAt = toDateOrNull(req.body.dueAt) || repairRequest.dueAt || null;
-  repairRequest.status = trimText(req.body.status).toLowerCase() || repairRequest.status;
-
-  if (!REPAIR_STATUSES.has(repairRequest.status)) {
-    repairRequest.status = "ready_for_pickup";
+  const requestedStatus = trimText(req.body.status).toLowerCase();
+  if (requestedStatus && !REPAIR_STATUSES.has(requestedStatus)) {
+    throw new ApiError(400, "Invalid repair status");
   }
+  repairRequest.status = requestedStatus || repairRequest.status;
 
-  if (repairRequest.status === "ready_for_pickup" && !repairRequest.claimOtp) {
+  if (repairRequest.status === "ready_for_pickup" && (!repairRequest.claimOtp || (repairRequest.claimOtpExpiresAt && new Date(repairRequest.claimOtpExpiresAt).getTime() < Date.now()))) {
     repairRequest.claimOtp = crypto.randomInt(100000, 999999).toString();
     repairRequest.claimOtpExpiresAt = new Date(Date.now() + 7 * 24 * 60 * 60 * 1000);
   }
@@ -2041,6 +2102,13 @@ export const claimRepairRequest = asyncHandler(async (req, res) => {
   }
 
   assertRepairAccess(req.user, repairRequest);
+  // The customer owns the code; the shop verifies it at release. A
+  // customer verifying their own code would mark pickup without
+  // handing over the unit.
+  assertSellerOrAdmin(req.user);
+  if (repairRequest.status !== "ready_for_pickup") {
+    throw new ApiError(400, "This repair is not ready for pickup yet");
+  }
 
   const otp = trimText(req.body.otp);
   if (!otp) {

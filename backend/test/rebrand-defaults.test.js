@@ -50,7 +50,13 @@ test("CLIENT_URL env value wins over the brand fallback", () => {
     CLIENT_URL: "https://current-live-site.example.com,http://localhost:5173"
   });
   assert.equal(clientUrl, "https://current-live-site.example.com");
-  assert.deepEqual(clientUrls, ["https://current-live-site.example.com", "http://localhost:5173"]);
+  // Configured origins come first (clientUrl wins for links); the brand
+  // and local origins stay allowed so the website/APK never break.
+  assert.deepEqual(clientUrls, [
+    "https://current-live-site.example.com",
+    "http://localhost:5173",
+    "https://fixhub-isabela.onrender.com"
+  ]);
 });
 
 test("unset CLIENT_URL falls back to the brand website in production", () => {

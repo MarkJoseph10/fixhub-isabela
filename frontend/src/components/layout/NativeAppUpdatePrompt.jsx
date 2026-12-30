@@ -79,7 +79,7 @@ export default function NativeAppUpdatePrompt() {
 
   return (
     <div className="fixed inset-0 z-[120] flex items-end justify-center bg-slate-950/60 p-4">
-      <div className="w-full max-w-md overflow-hidden rounded-[30px] border border-white/10 bg-[#091225] shadow-2xl">
+      <div className="w-full max-w-md overflow-hidden rounded-[30px] border border-white/10 fx-card shadow-2xl">
         <div className="flex items-center justify-between border-b border-white/10 bg-white/5 px-5 py-4">
           <div className="flex items-center gap-3">
             <div className="rounded-2xl bg-brand-500/20 p-2 text-brand-100">

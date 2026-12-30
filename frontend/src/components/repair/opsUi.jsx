@@ -15,11 +15,14 @@ export function OpsPageHead({ eyebrow = "Admin", title, description }) {
   );
 }
 
-export function OpsNotice({ error, message }) {
+export function OpsNotice({ error, message, onRetry }) {
   if (error) {
     return (
-      <div className="rounded-2xl border border-rose-300/20 bg-rose-400/10 p-4 text-sm leading-6 text-rose-50">
-        {error}
+      <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-rose-300/20 bg-rose-400/10 p-4 text-sm leading-6 text-rose-50">
+        <span>{error}</span>
+        {onRetry ? (
+          <button type="button" onClick={onRetry} className="fx-btn-ghost !px-4 !py-2">Retry</button>
+        ) : null}
       </div>
     );
   }

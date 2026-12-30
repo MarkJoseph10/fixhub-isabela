@@ -28,7 +28,7 @@ export default function NativeNetworkBanner() {
         icon: AlertTriangle,
         tone: "border-amber-400/25 bg-amber-500/15 text-amber-50",
         title: "Weak connection detected",
-        description: "Uploads, chat, and checkout steps may take longer than usual."
+        description: "Uploads, chat, and booking may take longer than usual."
       };
     }
 
@@ -52,7 +52,7 @@ export default function NativeNetworkBanner() {
       </div>
       <button
         type="button"
-        onClick={() => navigate(`${location.pathname}${location.search}${location.hash}`, { replace: true })}
+        onClick={() => window.location.reload()}
         className="inline-flex items-center gap-1 rounded-full border border-white/15 bg-slate-950/20 px-3 py-1.5 text-[11px] font-medium text-white/95 transition hover:bg-slate-950/35"
       >
         <RefreshCcw size={12} />

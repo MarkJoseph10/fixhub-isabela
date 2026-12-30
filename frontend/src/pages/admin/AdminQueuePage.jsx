@@ -39,13 +39,18 @@ export default function AdminQueuePage() {
 
   async function create(event) {
     event.preventDefault();
+    if (busy) return;
+    if (!form.customerName.trim() && !form.contactNumber.trim() && !form.serviceLabel.trim() && !form.deviceType.trim()) {
+      setError("Add at least a name, contact number, service, or device before issuing a queue number.");
+      return;
+    }
     setBusy("create");
     setError("");
     try {
       const { data } = await api.post("/repairs/admin/queue", form);
       setMessage(data.message);
       setForm({ customerName: "", contactNumber: "", serviceLabel: "", deviceType: "", note: "" });
-      await load();
+      await load().catch(() => setError("Saved, but the list could not refresh. Tap Retry - do not save again."));
     } catch (e) {
       setError(opsError(e, "The queue number was not issued. Please try again."));
     } finally {
@@ -79,29 +84,29 @@ export default function AdminQueuePage() {
           <ExternalLink size={15} /> Public queue display
         </Link>
       </div>
-      <OpsNotice error={error} message={message} />
+      <OpsNotice error={error} message={message} onRetry={() => { setError(""); load().catch((e) => setError(opsError(e, "Still could not load. Please try again."))); }} />
 
       <form onSubmit={create} className={opsCardClass}>
-        <h2 className="text-lg font-semibold text-white">Bagong walk-in</h2>
+        <h2 className="text-lg font-semibold text-white">New walk-in</h2>
         <div className="mt-4 grid gap-4 sm:grid-cols-2">
           <div>
             <label className={opsLabelClass} htmlFor="q-name">Customer name (admin only)</label>
             <input id="q-name" value={form.customerName} onChange={(e) => setForm((c) => ({ ...c, customerName: e.target.value }))} className={opsInputClass} />
           </div>
           <div>
-            <label className={opsLabelClass} htmlFor="q-contact">Contact number (admin lang)</label>
+            <label className={opsLabelClass} htmlFor="q-contact">Contact number (admin only)</label>
             <input id="q-contact" value={form.contactNumber} onChange={(e) => setForm((c) => ({ ...c, contactNumber: e.target.value }))} className={opsInputClass} inputMode="tel" />
           </div>
           <div>
             <label className={opsLabelClass} htmlFor="q-service">Service (shown on the public display)</label>
-            <input id="q-service" value={form.serviceLabel} onChange={(e) => setForm((c) => ({ ...c, serviceLabel: e.target.value }))} className={opsInputClass} placeholder="e.g. LCD replacement, OS install, PC build" />
+            <input id="q-service" value={form.serviceLabel} onChange={(e) => setForm((c) => ({ ...c, serviceLabel: e.target.value }))} className={opsInputClass} placeholder="e.g. Phone LCD replacement, Windows installation, custom PC build" />
           </div>
           <div>
             <label className={opsLabelClass} htmlFor="q-device">Device type</label>
             <input id="q-device" value={form.deviceType} onChange={(e) => setForm((c) => ({ ...c, deviceType: e.target.value }))} className={opsInputClass} placeholder="phone / laptop / computer" />
           </div>
           <div className="sm:col-span-2">
-            <label className={opsLabelClass} htmlFor="q-note">Note (admin lang)</label>
+            <label className={opsLabelClass} htmlFor="q-note">Note (admin only)</label>
             <input id="q-note" value={form.note} onChange={(e) => setForm((c) => ({ ...c, note: e.target.value }))} className={opsInputClass} />
           </div>
         </div>
@@ -148,7 +153,7 @@ export default function AdminQueuePage() {
                   ) : null}
                   {entry.status === "done" || entry.status === "cancelled" ? (
                     <button type="button" disabled={busy === entry._id} onClick={() => setStatus(entry, "waiting")} className={opsGhostBtn}>
-                      Balik sa waiting
+                      Back to waiting
                     </button>
                   ) : null}
                 </div>

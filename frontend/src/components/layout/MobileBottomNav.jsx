@@ -1,5 +1,6 @@
 import { Link, useLocation } from "react-router-dom";
-import { Bell, CircleHelp, Home, SearchCheck, UserRound, Wrench } from "lucide-react";
+import { Capacitor } from "@capacitor/core";
+import { Bell, CircleHelp, Gavel, Home, SearchCheck, UserRound, Wrench } from "lucide-react";
 import { useAuth } from "../../context/AuthContext";
 import { useNotifications } from "../../context/NotificationContext";
 
@@ -12,22 +13,23 @@ export default function MobileBottomNav() {
   const tabs = isAdmin
     ? [
         { label: "Repairs", to: "/admin/repairs", icon: Wrench },
+        { label: "Bidding", to: "/admin/bidding", icon: Gavel },
         { label: "Messages", to: "/admin/messages", icon: CircleHelp },
         { label: "Alerts", to: "/notifications", icon: Bell, badge: unreadCount },
         { label: "Profile", to: "/profile", icon: UserRound }
       ]
     : [
         { label: "Home", to: "/", icon: Home },
+        { label: "Bidding", to: "/bidding", icon: Gavel },
         { label: "Track", to: "/track-repair", icon: SearchCheck },
-        { label: "Repair", to: user ? "/repairs" : "/#book", icon: Wrench },
         user
           ? { label: "Alerts", to: "/notifications", icon: Bell, badge: unreadCount }
-          : { label: "Contact", to: "/contact", icon: CircleHelp },
+          : { label: "Repair", to: "/?book=1", icon: Wrench },
         { label: "Profile", to: user ? "/profile" : "/auth", icon: UserRound }
       ];
 
   return (
-    <nav aria-label="Mobile" className="fx-bottomnav md:hidden">
+    <nav aria-label="Mobile" className={`fx-bottomnav${Capacitor.isNativePlatform() ? "" : " md:hidden"}`}>
       <div className="fx-bottom-inner" style={{ gridTemplateColumns: `repeat(${tabs.length}, minmax(0, 1fr))` }}>
         {tabs.map(({ label, to, icon: Icon, badge }) => {
           const active =

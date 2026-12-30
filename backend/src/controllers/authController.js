@@ -98,6 +98,16 @@ async function verifyGoogleCredential({ credential, accessToken }) {
   }
 
   if (accessToken) {
+    // The access token must have been issued for this app, not any
+    // other Google client that happens to have userinfo scope.
+    const tokenInfo = await fetch(
+      `https://oauth2.googleapis.com/tokeninfo?access_token=${encodeURIComponent(accessToken)}`
+    );
+    const tokenPayload = await tokenInfo.json().catch(() => ({}));
+    const audience = tokenPayload.aud || tokenPayload.azp || "";
+    if (!tokenInfo.ok || audience !== env.googleClientId) {
+      throw new ApiError(401, "Unable to verify Google account");
+    }
     const response = await fetch("https://www.googleapis.com/oauth2/v3/userinfo", {
       headers: {
         Authorization: `Bearer ${accessToken}`
@@ -107,6 +117,9 @@ async function verifyGoogleCredential({ credential, accessToken }) {
 
     if (!response.ok || !payload?.email || !payload?.sub) {
       throw new ApiError(401, payload?.error_description || payload?.message || "Unable to verify Google account");
+    }
+    if (payload.email_verified !== true && payload.email_verified !== "true") {
+      throw new ApiError(401, "Google email is not verified");
     }
 
     return payload;
@@ -120,6 +133,9 @@ async function verifyGoogleCredential({ credential, accessToken }) {
 
   if (!payload?.email || !payload?.sub) {
     throw new ApiError(401, "Unable to verify Google account");
+  }
+  if (payload.email_verified !== true && payload.email_verified !== "true") {
+    throw new ApiError(401, "Google email is not verified");
   }
 
   return payload;
@@ -247,7 +263,7 @@ export const registerUser = asyncHandler(async (req, res) => {
     role: "customer"
   });
 
-  const token = createToken(user._id, user.role, env.jwtSecret);
+  const token = createToken(user._id, user.role, env.jwtSecret, user.tokenVersion || 0);
 
   res.status(201).json({
     message: "Account created successfully",
@@ -287,8 +303,16 @@ export const loginWithGoogle = asyncHandler(async (req, res) => {
     user.firstName = user.firstName || nextParts.firstName;
     user.lastName = user.lastName || nextParts.lastName;
     user.avatar = nextAvatar;
+    // First-time Google link to a password account: clear the old
+    // password so a pre-registered account (someone else registered
+    // this email first) cannot be entered with that password. The
+    // owner can set a new password via reset if they want one.
+    if (!user.googleId && user.password) {
+      user.password = "";
+      user.tokenVersion = Number(user.tokenVersion || 0) + 1;
+    }
     user.googleId = payload.sub;
-    user.authProvider = user.authProvider === "local" && user.password ? "local" : "google";
+    user.authProvider = "google";
     user.lastLoginAt = new Date();
     await user.save();
   }
@@ -298,7 +322,7 @@ export const loginWithGoogle = asyncHandler(async (req, res) => {
     await user.save();
   }
 
-  const token = createToken(user._id, user.role, env.jwtSecret);
+  const token = createToken(user._id, user.role, env.jwtSecret, user.tokenVersion || 0);
 
   res.json({
     message: "Google login successful",
@@ -357,7 +381,7 @@ export const loginWithFacebook = asyncHandler(async (req, res) => {
     await user.save();
   }
 
-  const token = createToken(user._id, user.role, env.jwtSecret);
+  const token = createToken(user._id, user.role, env.jwtSecret, user.tokenVersion || 0);
 
   res.json({
     message: "Facebook login successful",
@@ -404,7 +428,7 @@ export const loginUser = asyncHandler(async (req, res) => {
   user.lastLoginAt = new Date();
   await user.save();
 
-  const token = createToken(user._id, user.role, env.jwtSecret);
+  const token = createToken(user._id, user.role, env.jwtSecret, user.tokenVersion || 0);
 
   res.json({
     message: "Login successful",
@@ -499,6 +523,7 @@ export const resetPassword = asyncHandler(async (req, res) => {
   }
 
   user.password = password;
+  user.tokenVersion = Number(user.tokenVersion || 0) + 1;
   user.passwordResetToken = "";
   user.passwordResetExpiresAt = null;
   await user.save();
@@ -548,6 +573,7 @@ export const updateAdminCredentials = asyncHandler(async (req, res) => {
   if (newPassword) {
     validatePassword(newPassword);
     admin.password = newPassword;
+    admin.tokenVersion = Number(admin.tokenVersion || 0) + 1;
   }
 
   await admin.save();

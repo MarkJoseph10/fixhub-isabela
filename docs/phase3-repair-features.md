@@ -22,11 +22,19 @@ same as every other FixHub table).
    Range comes only from admin rates (`/admin/estimate`,
    `repair_estimate_rates` table; service + device type + issue keyword,
    most specific match wins). No rate = no price shown. Final-price-after-
-   check disclaimer always shown. Service keys (backend `REPAIR_SERVICES`,
-   mirrored by frontend `src/utils/repairServices.js` fallback):
-   `computer_parts`, `software` (OS installation and software), `pc_build`,
-   `phone_parts`, `laptop_parts`, `lcd`, `battery`, `buttons`, `keyboard`,
-   `checkup`. Device types include `phone`, `laptop`, and `computer`.
+   check disclaimer always shown. Service keys (backend `REPAIR_SERVICES`, mirrored by frontend
+   `src/utils/repairServices.js` fallback) are grouped by `category`:
+   Phone Services (`lcd`, `battery`, `phone_charging_port`, `buttons`,
+   `phone_speaker_earpiece`, `phone_camera`, `phone_back_cover`,
+   `phone_parts`), Laptop Services (`laptop_lcd`, `laptop_battery`,
+   `keyboard`, `laptop_storage`, `laptop_ram`, `laptop_charging`,
+   `laptop_fan_cleaning`, `laptop_parts`), Computer Services
+   (`computer_parts`, `pc_build`, `pc_upgrade`, `pc_cleaning`, `checkup`),
+   and Software Services (`software`, `drivers_software`, `virus_removal`,
+   `data_backup_transfer`, `password_account_help`,
+   `software_troubleshooting`). Keys from the first list are kept (only
+   relabeled device-specific) so saved estimate rates keep working.
+   Device types include `phone`, `laptop`, and `computer`.
 4. **Parts inventory** - `/admin/inventory` (`parts_inventory` table):
    name, compatible models, stock, cost, supplier note, low-stock flag.
    Linking a part to a repair deducts stock and snapshots cost; removing

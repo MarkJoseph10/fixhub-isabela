@@ -11,13 +11,27 @@ export default function ResetPasswordPage() {
   const passwordRef = useRef(null);
   const confirmPasswordRef = useRef(null);
   const [loading, setLoading] = useState(false);
+  const [done, setDone] = useState(false);
   const [error, setError] = useState("");
   const [message, setMessage] = useState("");
+  const submitInFlightRef = useRef(false);
 
   const hasToken = useMemo(() => Boolean(token.trim()), [token]);
 
   async function handleSubmit(event) {
     event.preventDefault();
+    if (submitInFlightRef.current || done) return;
+    const nextPassword = passwordRef.current?.value || "";
+    const confirmPassword = confirmPasswordRef.current?.value || "";
+    if (nextPassword.length < 8) {
+      setError("Password must be at least 8 characters.");
+      return;
+    }
+    if (nextPassword !== confirmPassword) {
+      setError("Passwords do not match.");
+      return;
+    }
+    submitInFlightRef.current = true;
     setLoading(true);
     setError("");
     setMessage("");
@@ -30,6 +44,7 @@ export default function ResetPasswordPage() {
       });
       if (passwordRef.current) passwordRef.current.value = "";
       if (confirmPasswordRef.current) confirmPasswordRef.current.value = "";
+      setDone(true);
       setMessage(data?.message || "Password reset successful.");
       window.setTimeout(() => {
         navigate("/auth", {
@@ -40,6 +55,7 @@ export default function ResetPasswordPage() {
     } catch (requestError) {
       setError(requestError.response?.data?.message || "Unable to reset password right now.");
     } finally {
+      submitInFlightRef.current = false;
       setLoading(false);
     }
   }
@@ -90,11 +106,11 @@ export default function ResetPasswordPage() {
 
             <button
               type="submit"
-              disabled={loading}
+              disabled={loading || done}
               className="inline-flex w-full items-center justify-center gap-2 rounded-2xl bg-brand-500 px-5 py-3 font-semibold text-white transition hover:bg-brand-600 disabled:opacity-60"
             >
               {loading ? <LoaderCircle size={16} className="animate-spin" /> : <CheckCircle2 size={16} />}
-              {loading ? "Updating password..." : "Reset password"}
+              {loading ? "Updating password..." : done ? "Password updated" : "Reset password"}
             </button>
           </form>
         )}

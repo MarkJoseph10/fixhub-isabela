@@ -149,10 +149,14 @@ export function publishRealtimeEvent({ userId = null, role = null, event, data =
   const roleString = role ? String(role).trim().toLowerCase() : "";
 
   for (const [connectionId, connection] of clients.entries()) {
-    const matchesUser = userIdString && connection.userId === userIdString;
-    const matchesRole = roleString && connection.role === roleString;
+    // A recipient with a userId is that one person only. Matching the
+    // role too would broadcast one customer's chat to every customer.
+    // Role matching is only for role-only recipients (e.g. all admins).
+    const matches = userIdString
+      ? connection.userId === userIdString
+      : roleString && connection.role === roleString;
 
-    if (!matchesUser && !matchesRole) {
+    if (!matches) {
       continue;
     }
 

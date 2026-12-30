@@ -1,0 +1,81 @@
+import { Link } from "react-router-dom";
+import { Gavel } from "lucide-react";
+
+// Bidding rules page (English). Mirrors the server-side rules exactly:
+// long-term bidding, no buy now, PHP 1,000 starting minimum, +PHP 100
+// minimum increment, anti-snipe, winner deadline, bogus bidder ban.
+const RULES = [
+  {
+    title: "How bidding works",
+    items: [
+      "Bidding is long-term, not a short live auction. Each listing shows its own start and end date set by FixHub.",
+      "There is no buy now option. The highest valid bid at the end time wins.",
+      "The starting bid is at least ₱1,000. Every next bid must be at least ₱100 higher than the current highest bid.",
+      "A bid placed in the last 2 minutes extends the bidding by 2 minutes, so nobody wins by last-second sniping.",
+      "Some listings have a hidden reserve price. If the reserve is not reached, FixHub may relist the unit or offer it to the highest bidder."
+    ]
+  },
+  {
+    title: "Who can bid",
+    items: [
+      "No account is needed. You only need your name and a working Philippine mobile number. A Messenger name is optional but helps.",
+      "Your contact number is never shown publicly. Bid history only shows a masked name, the amount, and the time.",
+      "Bidding is a commitment to buy at your bid amount if you win. Bid only if you are sure and have the money ready."
+    ]
+  },
+  {
+    title: "Winning and payment",
+    items: [
+      "FixHub messages the winner using the contact number or Messenger name provided. The winner must reply within the deadline shown on the listing (usually 24 hours).",
+      "If the winner does not reply in time, the unit is offered to the next highest bidder.",
+      "There is no online payment. Meetup is in Aurora, Isabela. You test the actual unit first, then pay.",
+      "Check the photos, repair history, test results, and honest defects on the listing before bidding. What is written there is what you get."
+    ]
+  },
+  {
+    title: "Bogus bids",
+    items: [
+      "Fake bids, unreachable numbers, and winners who disappear are banned from future bidding.",
+      "FixHub can void a bogus bid, cancel a listing, or relist a unit when needed to keep bidding fair."
+    ]
+  },
+  {
+    title: "Meetup safety",
+    items: [
+      "Meet in a public place in Aurora, Isabela during shop hours.",
+      "Test the unit fully before paying: screen, buttons, camera, charging, and anything listed in the test results.",
+      "Never send a deposit to anyone claiming to sell a FixHub bidding unit. FixHub does not ask for deposits for bidding."
+    ]
+  }
+];
+
+export default function BiddingRulesPage() {
+  return (
+    <main className="page-shell py-8 sm:py-12">
+      <p className="fx-eyebrow">FixHub Isabela bidding</p>
+      <h1 className="mt-2 text-3xl font-bold text-white sm:text-4xl">Bidding rules</h1>
+      <p className="mt-2 max-w-2xl text-sm leading-6 text-slate-400">
+        Fair and simple: tested units, honest condition, real photos, and meetup test before
+        payment in Aurora, Isabela.
+      </p>
+      <div className="mt-8 grid gap-4 lg:grid-cols-2">
+        {RULES.map((section) => (
+          <section key={section.title} className="fx-card rounded-[24px] p-5 sm:p-6">
+            <h2 className="font-bold text-white">{section.title}</h2>
+            <ul className="mt-3 space-y-2.5 text-sm leading-6 text-slate-300">
+              {section.items.map((item) => (
+                <li key={item} className="flex gap-2">
+                  <Gavel size={14} className="fx-acctext mt-1 shrink-0" />
+                  <span>{item}</span>
+                </li>
+              ))}
+            </ul>
+          </section>
+        ))}
+      </div>
+      <Link to="/bidding" className="fx-btn-primary mt-8">
+        <Gavel size={16} /> See live bidding listings
+      </Link>
+    </main>
+  );
+}

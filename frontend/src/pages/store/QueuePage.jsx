@@ -26,7 +26,7 @@ export default function QueuePage() {
 
   useEffect(() => {
     load();
-    const timer = window.setInterval(load, 30000);
+    const timer = window.setInterval(() => { if (!document.hidden) load(); }, 30000);
     return () => window.clearInterval(timer);
   }, []);
 
@@ -43,7 +43,7 @@ export default function QueuePage() {
           Only numbers and status are shown here. When your number is being served, please go to the counter.
         </p>
         <div className="mt-4">
-          <OpsNotice error={error} />
+          <OpsNotice error={error} onRetry={load} />
         </div>
 
         <section className="mt-6 rounded-[28px] border border-white/10 bg-white/5 p-5 sm:p-6">
@@ -58,7 +58,7 @@ export default function QueuePage() {
               ))}
             </div>
           ) : (
-            <p className="mt-3 text-sm text-slate-300">No one is being served right now.</p>
+            <p className="mt-3 text-sm text-slate-300">{error && !queue ? "Queue status is unavailable right now." : "No one is being served right now."}</p>
           )}
         </section>
 
@@ -74,11 +74,11 @@ export default function QueuePage() {
               ))}
             </ol>
           ) : (
-            <p className="mt-3 text-sm text-slate-300">No one is in line. You can go straight to the shop.</p>
+            <p className="mt-3 text-sm text-slate-300">{error && !queue ? "Please check again in a moment." : "No one is in line. You can go straight to the shop."}</p>
           )}
           {done.length ? (
             <p className="mt-4 text-sm text-slate-500">
-              Tapos na: {done.map((entry) => `#${entry.queueNumber}`).join(", ")}
+              Done: {done.map((entry) => `#${entry.queueNumber}`).join(", ")}
             </p>
           ) : null}
         </section>
@@ -87,7 +87,7 @@ export default function QueuePage() {
           <button type="button" onClick={load} disabled={refreshing} className={opsGhostBtn}>
             <RefreshCcw size={15} className={refreshing ? "animate-spin" : ""} /> Refresh
           </button>
-          <Link to="/#book" className={opsGhostBtn}><Wrench size={15} /> Book a repair</Link>
+          <Link to="/?book=1" className={opsGhostBtn}><Wrench size={15} /> Book a repair</Link>
           <Link to="/estimate" className={opsGhostBtn}>Estimate</Link>
         </div>
       </div>

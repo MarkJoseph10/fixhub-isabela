@@ -9,6 +9,7 @@ const AuthContext = createContext(null);
 export function AuthProvider({ children }) {
   const [user, setUser] = useState(null);
   const [loading, setLoading] = useState(true);
+  const [sessionCheckFailed, setSessionCheckFailed] = useState(false);
 
   useEffect(() => {
     async function loadCurrentUser() {
@@ -22,12 +23,16 @@ export function AuthProvider({ children }) {
       try {
         const { data } = await api.get("/auth/me", { timeout: 12000 });
         setUser(data);
+        setSessionCheckFailed(false);
       } catch (error) {
         // A sleeping server or lost connection must not log the user out.
         // Only a real 401/403 means the saved session is no longer valid.
         const status = error?.response?.status;
         if (status === 401 || status === 403) {
           await clearStoredAuthToken();
+          setSessionCheckFailed(false);
+        } else {
+          setSessionCheckFailed(true);
         }
       } finally {
         setLoading(false);
@@ -42,15 +47,32 @@ export function AuthProvider({ children }) {
   }, []);
 
   async function refreshUser() {
-    const { data } = await api.get("/auth/me");
-    setUser(data);
-    return data;
+    setLoading(true);
+    try {
+      const { data } = await api.get("/auth/me", { timeout: 20000 });
+      setUser(data);
+      setSessionCheckFailed(false);
+      return data;
+    } catch (error) {
+      const status = error?.response?.status;
+      if (status === 401 || status === 403) {
+        await clearStoredAuthToken();
+        setUser(null);
+        setSessionCheckFailed(false);
+      } else {
+        setSessionCheckFailed(true);
+      }
+      throw error;
+    } finally {
+      setLoading(false);
+    }
   }
 
   const value = useMemo(
     () => ({
       user,
       loading,
+      sessionCheckFailed,
       isAuthenticated: Boolean(user),
       isAdmin: user?.role === "admin",
       isSellerAccount: user?.role === "seller",
@@ -63,6 +85,7 @@ export function AuthProvider({ children }) {
         const { data } = await api.post("/auth/login", { ...credentials, email: String(credentials?.email || "").trim() });
         await persistAuthToken(data.token);
         setUser(data.user);
+        setSessionCheckFailed(false);
         return data;
       },
       async register(payload) {
@@ -102,9 +125,10 @@ export function AuthProvider({ children }) {
 
         await clearStoredAuthToken();
         setUser(null);
+        setSessionCheckFailed(false);
       }
     }),
-    [loading, user]
+    [loading, sessionCheckFailed, user]
   );
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;

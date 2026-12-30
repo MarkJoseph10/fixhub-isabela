@@ -38,7 +38,16 @@ api.interceptors.response.use(
         // route lives in the hash, so check both before redirecting.
         const currentRoute = `${window.location.pathname}${window.location.hash}`;
         const onAuthPage = currentRoute.includes("/auth");
-        if (!onAuthPage) {
+        // Background polls on public pages must not yank a guest (or a
+        // customer reading the home page) to login. Only bounce when
+        // the current screen actually requires a session.
+        const routePath = window.location.hash.startsWith("#/")
+          ? window.location.hash.slice(1).split("?")[0]
+          : window.location.pathname;
+        const onProtectedPage = ["/admin", "/repairs", "/messages", "/notifications", "/profile"].some(
+          (prefix) => routePath === prefix || routePath.startsWith(`${prefix}/`)
+        );
+        if (!onAuthPage && onProtectedPage) {
           if (window.location.hash.startsWith("#/")) {
             window.location.hash = "#/auth?session=expired";
           } else {

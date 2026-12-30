@@ -4,6 +4,8 @@ import { useAuth } from "../context/AuthContext";
 import { useStoreSettings } from "../context/StoreSettingsContext";
 import { resolveMediaUrl } from "../utils/media";
 import { resolveAndroidDownloadUrl } from "../utils/androidDownload";
+import FixHubLogo from "../components/common/FixHubLogo";
+import ThemePicker from "../components/layout/ThemePicker";
 import { getRoleHomePath } from "../utils/authRedirect";
 
 const portalLinks = [
@@ -19,11 +21,7 @@ function PortalLink({ to, label }) {
   return (
     <NavLink
       to={to}
-      className={({ isActive }) =>
-        `rounded-full px-4 py-2 text-sm font-medium transition ${
-          isActive ? "bg-white text-slate-950" : "text-slate-200 hover:bg-white/10"
-        }`
-      }
+      className={({ isActive }) => `fx-nav-pill${isActive ? " is-active" : ""}`}
     >
       {label}
     </NavLink>
@@ -45,17 +43,21 @@ export default function WebDownloadLayout() {
         <div className="glass-panel rounded-[28px] border border-white/10 px-4 py-4 shadow-ambient sm:px-5">
           <div className="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
             <div className="flex items-center gap-3">
-              <div className="flex h-12 w-12 items-center justify-center overflow-hidden rounded-2xl border border-white/10 bg-white/10">
-                {logoUrl ? (
-                  <img src={logoUrl} alt={`${storeName} logo`} className="h-full w-full object-cover" />
-                ) : (
-                  <span className="text-sm font-semibold tracking-[0.24em] text-white">FH</span>
-                )}
-              </div>
-              <div>
-                <p className="text-xs uppercase tracking-[0.3em] text-cyan-200/80">Android app</p>
-                <h1 className="text-lg font-semibold text-white sm:text-xl">{storeName} download portal</h1>
-              </div>
+              {logoUrl ? (
+                <span className="flex items-center gap-3">
+                  <img src={logoUrl} alt={`${storeName} logo`} className="h-12 w-12 rounded-2xl object-cover" />
+                  <span>
+                    <span className="fx-eyebrow block">Android app</span>
+                    <span className="block text-lg font-semibold text-white sm:text-xl">{storeName} download portal</span>
+                  </span>
+                </span>
+              ) : (
+                <span>
+                  <FixHubLogo size={46} subtitle="Android app download" />
+                  <span className="sr-only">{storeName} download portal</span>
+                </span>
+              )}
+              <span className="ml-auto lg:ml-0"><ThemePicker /></span>
             </div>
 
             <div className="flex flex-col gap-3 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between lg:justify-end">
@@ -69,7 +71,7 @@ export default function WebDownloadLayout() {
                 href={downloadUrl}
                 target="_blank"
                 rel="noreferrer"
-                className="inline-flex items-center justify-center gap-2 rounded-full bg-white px-4 py-2.5 text-sm font-semibold text-slate-950 transition hover:bg-cyan-100"
+                className="fx-btn-primary !px-4 !py-2.5"
               >
                 <Download size={16} />
                 Download APK
@@ -77,7 +79,7 @@ export default function WebDownloadLayout() {
               {isAuthenticated ? (
                 <NavLink
                   to={accountPath}
-                  className="inline-flex items-center justify-center gap-2 rounded-full border border-white/10 bg-white/5 px-4 py-2.5 text-sm font-semibold text-white transition hover:bg-white/10"
+                  className="fx-btn-ghost !px-4 !py-2.5"
                 >
                   <LayoutDashboard size={16} />
                   {accountLabel}
@@ -85,7 +87,7 @@ export default function WebDownloadLayout() {
               ) : (
                 <NavLink
                   to="/auth"
-                  className="inline-flex items-center justify-center gap-2 rounded-full border border-white/10 bg-white/5 px-4 py-2.5 text-sm font-semibold text-white transition hover:bg-white/10"
+                  className="fx-btn-ghost !px-4 !py-2.5"
                 >
                   <LogIn size={16} />
                   Login / Sign up

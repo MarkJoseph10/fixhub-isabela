@@ -892,3 +892,58 @@ table td, table th { border-color: var(--fx-line); }
 }
 .fx-acctext-hover { transition: color 0.2s ease; }
 .fx-acctext-hover:hover { color: var(--fx-acctext); }
+
+/* ---------- audit fixes Dec 30: drawer, contrast, perf ---------- */
+@keyframes fx-drawer-in {
+  from { transform: translateX(-320px); opacity: 0; }
+  to { transform: translateX(0); opacity: 1; }
+}
+@keyframes fx-fade-in {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+.fx-drawer { animation: fx-drawer-in 0.28s cubic-bezier(0.22, 1, 0.36, 1); }
+.fx-drawer-backdrop { animation: fx-fade-in 0.2s ease; }
+
+/* white label stays white on accent gradients in light themes too */
+.bg-gradient-to-br.text-white,
+.bg-gradient-to-r.text-white,
+.bg-gradient-to-b.text-white { color: #fff; }
+
+/* filter chips are tap targets on phone */
+.fx-chip-btn { min-height: 2.25rem; }
+
+/* desktop nav fits at lg without overflowing the shell (Bidding link
+   added Dec 30, 2026, so compact pills now run up to wide screens) */
+@media (min-width: 1024px) and (max-width: 1439px) {
+  .fx-nav-pill { padding: 0.45rem 0.5rem; font-size: 0.8rem; }
+  .fx-logo-sub { display: none; }
+}
+
+/* live background is cheaper on phones: smaller, less blur */
+@media (max-width: 767px) {
+  .fx-live-bg .fx-blob { filter: blur(46px); }
+  .fx-live-bg .fx-blob-a { width: 340px; height: 340px; }
+  .fx-live-bg .fx-blob-b { width: 320px; height: 320px; }
+  .fx-live-bg .fx-blob-c { display: none; }
+  .fx-live-bg .fx-grid { animation: none; }
+  .fx-hero-glow { width: 240px; height: 240px; filter: blur(44px); }
+}
+.fx-live-bg.fx-paused .fx-blob,
+.fx-live-bg.fx-paused .fx-grid { animation-play-state: paused; }
+.text-fuchsia-100 { color: var(--fx-acctext); }
+
+/* legacy section classes still used by Notifications/ActivityLog */
+.section-eyebrow {
+  font-size: 11px; font-weight: 800; letter-spacing: 0.22em;
+  text-transform: uppercase; color: var(--fx-acctext);
+}
+.section-title {
+  font-size: clamp(1.65rem, 5vw, 2.25rem); font-weight: 800;
+  letter-spacing: -0.02em; line-height: 1.12; color: var(--fx-text);
+}
+.section-description { font-size: 0.9rem; line-height: 1.65; color: var(--fx-dim); max-width: 42rem; }
+.text-fuchsia-100\/90, .text-fuchsia-100\/80 { color: var(--fx-acctext); }
+.text-cyan-100\/90, .text-cyan-100\/80 { color: var(--fx-info); }
+.hover\:text-brand-100:hover { color: var(--fx-acctext); }
+.bg-white\/\[0\.04\] { background: var(--fx-chip); }

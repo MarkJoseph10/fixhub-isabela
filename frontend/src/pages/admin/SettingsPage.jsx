@@ -18,6 +18,7 @@ export default function SettingsPage() {
   const { setSettings } = useStoreSettings();
   const { theme, isDark, toggleMode } = useTheme();
   const [loading, setLoading] = useState(true);
+  const [loadFailed, setLoadFailed] = useState(false);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
   const [message, setMessage] = useState("");
@@ -53,6 +54,7 @@ export default function SettingsPage() {
       })
       .catch((requestError) => {
         if (!cancelled) {
+          setLoadFailed(true);
           setError(requestError.response?.data?.message || "Unable to load settings.");
         }
       })
@@ -112,7 +114,12 @@ export default function SettingsPage() {
       </div>
 
       {error ? (
-        <div className="rounded-2xl border border-rose-300/20 bg-rose-400/10 p-4 text-sm text-rose-50">{error}</div>
+        <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-rose-300/20 bg-rose-400/10 p-4 text-sm text-rose-50">
+          <span>{error}{loadFailed ? " Saving is disabled so blank fields cannot overwrite your settings." : ""}</span>
+          {loadFailed ? (
+            <button type="button" onClick={() => window.location.reload()} className="fx-btn-ghost !px-4 !py-2">Retry</button>
+          ) : null}
+        </div>
       ) : null}
       {message ? (
         <div className="rounded-2xl border border-emerald-300/20 bg-emerald-400/10 p-4 text-sm text-emerald-50">{message}</div>
@@ -159,7 +166,7 @@ export default function SettingsPage() {
         </div>
         <div className="grid gap-4 md:grid-cols-2">
           <div>
-            <label htmlFor="settings-gcash-name" className={labelClass}>GCash account name (repair payment)</label>
+            <label htmlFor="settings-gcash-name" className={labelClass}>GCash account name (admin record, not shown publicly)</label>
             <input id="settings-gcash-name" value={form.gcashAccountName} onChange={(e) => update("gcashAccountName", e.target.value)} className={inputClass} autoComplete="off" />
           </div>
           <div>
@@ -180,7 +187,7 @@ export default function SettingsPage() {
         <div className="flex justify-end">
           <button
             type="submit"
-            disabled={saving}
+            disabled={saving || loadFailed}
             className="inline-flex items-center gap-2 rounded-full bg-brand-500 px-6 py-3 text-sm font-semibold text-white transition hover:bg-brand-600 disabled:cursor-not-allowed disabled:opacity-60"
           >
             {saving ? <LoaderCircle size={16} className="animate-spin" /> : <Save size={16} />}

@@ -1,14 +1,20 @@
 import { Component, lazy, Suspense } from "react";
 import { Navigate, Route, Routes } from "react-router-dom";
+import { Capacitor } from "@capacitor/core";
 import LoadingScreen from "./components/common/LoadingScreen";
-import NativeAppUpdatePrompt from "./components/layout/NativeAppUpdatePrompt";
-import NativeBackButtonHandler from "./components/layout/NativeBackButtonHandler";
-import NativeNetworkBanner from "./components/layout/NativeNetworkBanner";
-import NativePushManager from "./components/layout/NativePushManager";
+
+// Native-only managers (push, back button, update prompt, network
+// banner) are lazy chunks mounted only inside the APK, so website
+// visitors never download Capacitor plugin code they cannot use.
+const NativeAppUpdatePrompt = lazy(() => import("./components/layout/NativeAppUpdatePrompt"));
+const NativeBackButtonHandler = lazy(() => import("./components/layout/NativeBackButtonHandler"));
+const NativeNetworkBanner = lazy(() => import("./components/layout/NativeNetworkBanner"));
+const NativePushManager = lazy(() => import("./components/layout/NativePushManager"));
 import ProtectedRoute from "./routes/ProtectedRoute";
 import BrandingBackground from "./components/layout/BrandingBackground";
 
-// Phase 2 (Dec 30, 2026): FixHub Isabela is a solo repair shop.
+// Phase 2 (Dec 30, 2026): FixHub Isabela is a solo repair shop, plus
+// long-term bidding for tested units (MJ go Dec 30, 2026).
 // Marketplace, seller, dropshipping, and installment pages are not routed
 // anymore; their old URLs redirect to the repair pages so saved links and
 // old app builds land somewhere useful instead of a blank screen. The page
@@ -25,6 +31,7 @@ const AdminQueuePage = lazy(() => import("./pages/admin/AdminQueuePage"));
 const AdminEstimatePage = lazy(() => import("./pages/admin/AdminEstimatePage"));
 const AdminCostingPage = lazy(() => import("./pages/admin/AdminCostingPage"));
 const AdminBackupPage = lazy(() => import("./pages/admin/AdminBackupPage"));
+const AdminBiddingPage = lazy(() => import("./pages/admin/AdminBiddingPage"));
 const AuthPage = lazy(() => import("./pages/store/AuthPage"));
 const FacebookAuthCallbackPage = lazy(() => import("./pages/store/FacebookAuthCallbackPage"));
 const GoogleAuthCallbackPage = lazy(() => import("./pages/store/GoogleAuthCallbackPage"));
@@ -33,6 +40,9 @@ const HomePage = lazy(() => import("./pages/store/HomePage"));
 const TrackRepairPage = lazy(() => import("./pages/store/TrackRepairPage"));
 const EstimatePage = lazy(() => import("./pages/store/EstimatePage"));
 const QueuePage = lazy(() => import("./pages/store/QueuePage"));
+const BiddingPage = lazy(() => import("./pages/store/BiddingPage"));
+const BiddingDetailPage = lazy(() => import("./pages/store/BiddingDetailPage"));
+const BiddingRulesPage = lazy(() => import("./pages/store/BiddingRulesPage"));
 const AndroidDownloadPage = lazy(() => import("./pages/web/AndroidDownloadPage"));
 const NotificationsPage = lazy(() => import("./pages/store/NotificationsPage"));
 const ProfilePage = lazy(() => import("./pages/store/ProfilePage"));
@@ -95,18 +105,25 @@ export default function App() {
     <div className="relative isolate min-h-screen">
       <BrandingBackground />
       <div className="relative z-10">
-        <NativeBackButtonHandler />
-        <NativePushManager />
-        <NativeAppUpdatePrompt />
-        <NativeNetworkBanner />
+        {Capacitor.isNativePlatform() ? (
+          <Suspense fallback={null}>
+            <NativeBackButtonHandler />
+            <NativePushManager />
+            <NativeAppUpdatePrompt />
+            <NativeNetworkBanner />
+          </Suspense>
+        ) : null}
         <ErrorBoundary>
           <Routes>
             <Route element={<LazyBoundary label="Loading FixHub Isabela..."><StoreLayout /></LazyBoundary>}>
               <Route path="/" element={<LazyBoundary label="Loading repair page..."><HomePage /></LazyBoundary>} />
-              <Route path="/book-repair" element={redirect("/#book")} />
+              <Route path="/book-repair" element={redirect("/?book=1")} />
               <Route path="/track-repair" element={<LazyBoundary label="Loading repair tracker..."><TrackRepairPage /></LazyBoundary>} />
               <Route path="/estimate" element={<LazyBoundary label="Loading estimate calculator..."><EstimatePage /></LazyBoundary>} />
               <Route path="/queue" element={<LazyBoundary label="Loading walk-in queue..."><QueuePage /></LazyBoundary>} />
+              <Route path="/bidding" element={<LazyBoundary label="Loading bidding listings..."><BiddingPage /></LazyBoundary>} />
+              <Route path="/bidding/:id" element={<LazyBoundary label="Loading bidding listing..."><BiddingDetailPage /></LazyBoundary>} />
+              <Route path="/bidding-rules" element={<LazyBoundary label="Loading bidding rules..."><BiddingRulesPage /></LazyBoundary>} />
               <Route path="/contact" element={<LazyBoundary label="Loading contact page..."><ContactPage /></LazyBoundary>} />
               <Route path="/privacy-policy" element={<LazyBoundary label="Loading privacy policy..."><PrivacyPolicyPage /></LazyBoundary>} />
               <Route path="/terms" element={<LazyBoundary label="Loading terms..."><TermsPage /></LazyBoundary>} />
@@ -184,6 +201,7 @@ export default function App() {
               <Route path="/admin/estimate" element={<LazyBoundary label="Loading estimate rates..."><AdminEstimatePage /></LazyBoundary>} />
               <Route path="/admin/costing" element={<LazyBoundary label="Loading job costing..."><AdminCostingPage /></LazyBoundary>} />
               <Route path="/admin/backup" element={<LazyBoundary label="Loading CSV backup..."><AdminBackupPage /></LazyBoundary>} />
+              <Route path="/admin/bidding" element={<LazyBoundary label="Loading admin bidding..."><AdminBiddingPage /></LazyBoundary>} />
               <Route path="/admin/reports" element={redirect("/admin/costing")} />
               <Route path="/admin/products" element={redirect("/admin/repairs")} />
               <Route path="/admin/orders" element={redirect("/admin/repairs")} />

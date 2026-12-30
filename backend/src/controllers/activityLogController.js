@@ -2,7 +2,9 @@ import { ActivityLog } from "../models/ActivityLog.js";
 import { asyncHandler } from "../utils/asyncHandler.js";
 
 function csvEscape(value) {
-  const text = String(value ?? "");
+  let text = String(value ?? "");
+  // Neutralize spreadsheet formula injection from customer-typed text.
+  if (/^[=+\-@\t\r]/.test(text)) text = `'${text}`;
   return `"${text.replace(/"/g, '""')}"`;
 }
 

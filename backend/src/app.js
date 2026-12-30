@@ -14,6 +14,7 @@ import repairRoutes from "./routes/repairRoutes.js";
 import realtimeRoutes from "./routes/realtimeRoutes.js";
 import storeSettingsRoutes from "./routes/storeSettingsRoutes.js";
 import uploadRoutes from "./routes/uploadRoutes.js";
+import auctionRoutes from "./routes/auctionRoutes.js";
 import userRoutes from "./routes/userRoutes.js";
 
 const __filename = fileURLToPath(import.meta.url);
@@ -28,6 +29,17 @@ export function createApp() {
     !origin || allowedOrigins.has(origin) || isSafeLocalOrigin(origin) || isSafeNativeOrigin(origin);
 
   app.disable("x-powered-by");
+  // Collapse duplicate slashes in the path before routing: otherwise
+  // /api/users//seller/apply skips the repair-only 410 prefix blocks
+  // below while still matching the seller router.
+  app.use((req, _res, next) => {
+    const [pathname, query] = req.url.split("?");
+    const collapsed = pathname.replace(/\/{2,}/g, "/");
+    if (collapsed !== pathname) {
+      req.url = query ? `${collapsed}?${query}` : collapsed;
+    }
+    next();
+  });
   // Behind Render's proxy (1 hop in production) req.ip must come from the
   // trusted hop only, otherwise X-Forwarded-For could be spoofed to
   // bypass rate limits.
@@ -140,6 +152,8 @@ export function createApp() {
   app.use("/api/users", userRoutes);
   app.use("/api/settings", storeSettingsRoutes);
   app.use("/api/uploads", uploadRoutes);
+  // Bidding (Dec 30, 2026, MJ go): long-term auctions, no buy now.
+  app.use("/api/auctions", auctionRoutes);
 
   app.use(notFound);
   app.use(errorHandler);

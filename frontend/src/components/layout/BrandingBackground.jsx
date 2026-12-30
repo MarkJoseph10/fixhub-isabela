@@ -1,3 +1,4 @@
+import { useEffect, useState } from "react";
 import { useStoreSettings } from "../../context/StoreSettingsContext";
 import { resolveMediaUrl } from "../../utils/media";
 
@@ -9,12 +10,20 @@ import { resolveMediaUrl } from "../../utils/media";
 // text contrast never depends on the photo.
 export default function BrandingBackground() {
   const { settings, loading } = useStoreSettings();
+  const [paused, setPaused] = useState(false);
+
+  // The drifting blobs cost GPU/battery; freeze them in a hidden tab.
+  useEffect(() => {
+    const onVisibility = () => setPaused(document.hidden);
+    document.addEventListener("visibilitychange", onVisibility);
+    return () => document.removeEventListener("visibilitychange", onVisibility);
+  }, []);
   const customUrl = !loading ? settings.backgroundImage?.url || "" : "";
   const isCustomPhoto = customUrl && !customUrl.includes("default-background");
   const photoUrl = isCustomPhoto ? resolveMediaUrl(customUrl) : "";
 
   return (
-    <div aria-hidden className="fx-live-bg">
+    <div aria-hidden className={`fx-live-bg${paused ? " fx-paused" : ""}`}>
       {photoUrl ? (
         <div className="fx-custom-photo" style={{ backgroundImage: `url("${photoUrl}")` }} />
       ) : null}

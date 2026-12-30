@@ -147,7 +147,7 @@ export default function TrackRepairPage() {
             ) : null}
             {repair.publicNote ? (
               <p className="mt-4 rounded-2xl border border-cyan-300/20 bg-cyan-400/10 p-4 text-sm leading-6 text-cyan-50">
-                Update ng shop: {repair.publicNote}
+                Shop update: {repair.publicNote}
               </p>
             ) : null}
             {repair.etaAt && !["completed", "cancelled", "ready_for_pickup"].includes(repair.status) ? (
@@ -203,7 +203,7 @@ export default function TrackRepairPage() {
         ) : null}
 
         <div className="mt-6 flex flex-wrap gap-3">
-          <Link to="/#book" className="inline-flex items-center gap-2 rounded-full border border-white/15 bg-white/5 px-5 py-2.5 text-sm font-semibold text-white transition hover:bg-white/10">
+          <Link to="/?book=1" className="inline-flex items-center gap-2 rounded-full border border-white/15 bg-white/5 px-5 py-2.5 text-sm font-semibold text-white transition hover:bg-white/10">
             <Wrench size={15} /> Book a repair
           </Link>
           <Link to="/estimate" className="inline-flex items-center gap-2 rounded-full border border-white/15 bg-white/5 px-5 py-2.5 text-sm font-semibold text-white transition hover:bg-white/10">

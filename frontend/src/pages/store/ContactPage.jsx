@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { Link } from "react-router-dom";
 import api from "../../api/client";
 import InfoPageShell from "../../components/common/InfoPageShell";
 import { useAuth } from "../../context/AuthContext";
@@ -20,6 +21,7 @@ export default function ContactPage() {
 
   async function handleSubmit(event) {
     event.preventDefault();
+    if (submitting) return;
     setSubmitting(true);
     setError("");
     setStatus("");
@@ -53,9 +55,9 @@ export default function ContactPage() {
           </div>
           <div className="rounded-[28px] border border-white/10 bg-white/5 p-5">
             <p className="text-sm uppercase tracking-[0.28em] text-slate-400">Track a repair</p>
-            <a href="/track-repair" className="mt-3 block text-lg font-semibold text-white hover:text-brand-100">
+            <Link to="/track-repair" className="mt-3 block text-lg font-semibold text-white hover:text-brand-100">
               Check repair status
-            </a>
+            </Link>
             <p className="mt-1 text-sm text-slate-400">Request number plus contact number, no account needed.</p>
           </div>
           <div className="rounded-[28px] border border-white/10 bg-white/5 p-5 text-sm text-slate-300">

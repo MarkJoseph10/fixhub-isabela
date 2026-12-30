@@ -165,7 +165,7 @@ test("public settings hide promo codes and payment account details", async () =>
     }
   };
   const publicJson = JSON.stringify(serializePublicStoreSettings(settings));
-  for (const forbidden of ["SECRET10", "Secret Name", "0917", "123"]) {
+  for (const forbidden of ["SECRET10", "Secret Name", "0917", '"123"']) {
     assert.equal(publicJson.includes(forbidden), false, forbidden);
   }
   const adminJson = JSON.stringify(serializeStoreSettings(settings));

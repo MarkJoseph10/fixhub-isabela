@@ -8,7 +8,7 @@ const featureCards = [
   {
     icon: Smartphone,
     title: "Native Android experience",
-    description: "Install the actual FixHub app on your phone instead of using the browser storefront."
+    description: "Install the actual FixHub app on your phone instead of using the browser."
   },
   {
     icon: Bell,
@@ -48,7 +48,7 @@ export default function AndroidDownloadPage() {
   const mobileApp = settings.mobileApp || {};
   const downloadUrl = resolveAndroidDownloadUrl(settings);
   const heroImageUrl = resolveMediaUrl(settings.heroImage?.url || settings.banner?.url || settings.logo?.url || "");
-  const latestVersion = String(mobileApp.androidLatestVersion || "").trim() || "1.0";
+  const latestVersion = String(mobileApp.androidLatestVersion || "").trim() || "1.1.0";
   const updateMessage = String(mobileApp.androidUpdateMessage || "").trim()
     || "Install the latest Android build to keep login, uploads, repair tracking, and notifications working smoothly.";
   const isAndroidDevice = typeof navigator !== "undefined" && /android/i.test(navigator.userAgent || "");
@@ -82,7 +82,7 @@ export default function AndroidDownloadPage() {
               href={downloadUrl}
               target="_blank"
               rel="noreferrer"
-              className="inline-flex items-center justify-center gap-2 rounded-full bg-white px-6 py-3.5 text-sm font-semibold text-slate-950 transition hover:bg-cyan-100"
+              className="fx-btn-primary !px-6 !py-3.5"
             >
               <Download size={17} />
               {isAndroidDevice ? "Download Android APK" : "Get the Android app"}
@@ -114,14 +114,14 @@ export default function AndroidDownloadPage() {
           </div>
         </div>
 
-        <aside className="overflow-hidden rounded-[34px] border border-white/10 bg-slate-950/40 shadow-ambient">
+        <aside className="fx-hero overflow-hidden rounded-[34px] shadow-ambient">
           <div className="relative min-h-[320px] overflow-hidden">
             {heroImageUrl ? (
-              <img src={heroImageUrl} alt={`${storeName} Android app preview`} className="absolute inset-0 h-full w-full object-cover" />
+              <img src={heroImageUrl} alt={`${storeName} Android app preview`} loading="lazy" decoding="async" className="absolute inset-0 h-full w-full object-cover" />
             ) : (
-              <div className="absolute inset-0 bg-[radial-gradient(circle_at_top,_rgba(56,189,248,0.24),_transparent_34%),linear-gradient(180deg,#081120_0%,#111827_100%)]" />
+              <div className="fx-hero-glow" aria-hidden />
             )}
-            <div className="absolute inset-0 bg-gradient-to-b from-slate-950/10 via-slate-950/40 to-slate-950/90" />
+            <div className="absolute inset-0" style={{ background: "linear-gradient(180deg, transparent, color-mix(in srgb, var(--fx-win) 72%, transparent))" }} />
             <div className="relative z-10 flex h-full flex-col justify-end p-6">
               <p className="text-xs uppercase tracking-[0.28em] text-cyan-100/80">Official install notes</p>
               <h3 className="mt-3 text-2xl font-semibold text-white">Customers should install only from this portal.</h3>
@@ -158,7 +158,7 @@ export default function AndroidDownloadPage() {
             <h3 className="mt-2 text-3xl font-semibold text-white">Three quick steps for customers</h3>
           </div>
           <p className="max-w-xl text-sm leading-6 text-slate-300">
-            Keep this page public so buyers can always return here for the newest Android build and support links.
+            Keep this page public so customers can always return here for the newest Android build and support links.
           </p>
         </div>
 

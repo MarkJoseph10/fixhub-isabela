@@ -265,6 +265,7 @@ const userSchema = new Schema(
       default: null
     },
     lastLoginAt: Date,
+    tokenVersion: { type: Number, default: 0 },
     sellerProfile: {
       storeName: String,
       displayName: String,

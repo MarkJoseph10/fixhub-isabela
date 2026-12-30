@@ -152,7 +152,7 @@ export default function Phase3RepairPanel({ repair, onUpdated }) {
               value={publicForm.messengerContact}
               onChange={(e) => setPublicForm((c) => ({ ...c, messengerContact: e.target.value }))}
               className={opsInputClass}
-              placeholder="username o m.me/username"
+              placeholder="username or m.me/username"
               autoComplete="off"
             />
           </div>
@@ -317,7 +317,7 @@ export default function Phase3RepairPanel({ repair, onUpdated }) {
         <div className="mt-4 grid gap-4 sm:grid-cols-2">
           {[
             ["laborCharge", "Labor charge"],
-            ["otherCost", "Other cost (pamasahe, etc.)"],
+            ["otherCost", "Other cost (transport, etc.)"],
             ["totalPaid", "Total paid by customer"]
           ].map(([field, label]) => (
             <div key={field}>
@@ -475,7 +475,7 @@ export default function Phase3RepairPanel({ repair, onUpdated }) {
             </span>
           </label>
           <div className="mt-3">
-            <label className={opsLabelClass} htmlFor="p3-consent-note">Consent note (admin lang)</label>
+            <label className={opsLabelClass} htmlFor="p3-consent-note">Consent note (admin only)</label>
             <input id="p3-consent-note" value={consentForm.note} onChange={(e) => setConsentForm((c) => ({ ...c, note: e.target.value }))} className={opsInputClass} placeholder="e.g. Agreed at the shop, Dec 30" />
           </div>
           <button

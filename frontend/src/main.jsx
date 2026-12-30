@@ -41,6 +41,15 @@ if (typeof document !== "undefined") {
   }
 
   const apiBaseUrl = resolveApiOrigin();
+
+  // Render free tier sleeps; warm the API while the customer reads the
+  // page so booking/login does not eat the whole cold start. One
+  // fire-and-forget health ping, idle-time, never on localhost.
+  if (apiBaseUrl && !/localhost|127\.0\.0\.1/.test(apiBaseUrl)) {
+    const warmUp = () => { fetch(`${apiBaseUrl}/api/health`, { method: "GET" }).catch(() => {}); };
+    if ("requestIdleCallback" in window) window.requestIdleCallback(warmUp, { timeout: 4000 });
+    else window.setTimeout(warmUp, 1500);
+  }
   const hintOrigins = [window.location.origin, apiBaseUrl, "https://res.cloudinary.com"].filter(Boolean);
 
   hintOrigins.forEach((origin) => {

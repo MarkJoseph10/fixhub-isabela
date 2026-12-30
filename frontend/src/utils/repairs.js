@@ -66,7 +66,7 @@ export function getRepairTitle(repairRequest) {
 }
 
 export function formatRepairDateTime(value, options = {}) {
-  if (!value) {
+  if (!value || Number.isNaN(new Date(value).getTime())) {
     return "Not set";
   }
 

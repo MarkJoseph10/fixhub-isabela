@@ -169,6 +169,20 @@ export function ChatProvider({ children }) {
     activeConversationRef.current = activeConversation;
   }, [activeConversation]);
 
+  // Logout (or account switch) must not leave the previous user's
+  // threads on screen for the next person using this tab/device.
+  useEffect(() => {
+    if (!isAuthenticated) {
+      setConversations([]);
+      setActiveConversation(null);
+      setSelectedRepairRequest(null);
+      setSelectedOrder(null);
+      setSelectedProduct(null);
+      setIsOpen(false);
+      setError("");
+    }
+  }, [isAuthenticated]);
+
   useEffect(() => {
     if (!isAuthenticated) {
       setRealtimeConnected(false);
@@ -431,7 +445,6 @@ export function ChatProvider({ children }) {
     setSelectedRepairRequest(nextRepairRequest);
     setSelectedOrder(null);
     setSelectedProduct(null);
-    setIsOpen(true);
 
     if (!isAuthenticated) {
       return { requiresAuth: true };
@@ -605,7 +618,7 @@ export function ChatProvider({ children }) {
 
     api.post("/conversations/presence/heartbeat").catch(() => {});
     const interval = window.setInterval(() => {
-      api.post("/conversations/presence/heartbeat").catch(() => {});
+      if (!document.hidden) api.post("/conversations/presence/heartbeat").catch(() => {});
     }, 45000);
 
     return () => window.clearInterval(interval);
@@ -619,7 +632,7 @@ export function ChatProvider({ children }) {
     let running = false;
 
     const tick = async () => {
-      if (running) {
+      if (running || document.hidden) {
         return;
       }
 

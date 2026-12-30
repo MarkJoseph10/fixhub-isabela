@@ -3,7 +3,7 @@ import { Link } from "react-router-dom";
 import { Calculator, LoaderCircle, Wrench } from "lucide-react";
 import api from "../../api/client";
 import { peso } from "../../utils/commerce";
-import { FALLBACK_REPAIR_SERVICES } from "../../utils/repairServices";
+import { FALLBACK_REPAIR_SERVICES, groupRepairServices } from "../../utils/repairServices";
 import {
   OpsNotice,
   opsError,
@@ -57,8 +57,12 @@ export default function EstimatePage() {
           <div>
             <label className={opsLabelClass} htmlFor="est-service">Service</label>
             <select id="est-service" value={form.serviceKey} onChange={(e) => setForm((c) => ({ ...c, serviceKey: e.target.value }))} className={opsInputClass}>
-              {(services.length ? services : FALLBACK_REPAIR_SERVICES).map((service) => (
-                <option key={service.key} value={service.key}>{service.label}</option>
+              {groupRepairServices(services.length ? services : FALLBACK_REPAIR_SERVICES).map((group) => (
+                <optgroup key={group.key} label={group.label}>
+                  {group.services.map((service) => (
+                    <option key={service.key} value={service.key}>{service.label}</option>
+                  ))}
+                </optgroup>
               ))}
             </select>
           </div>
@@ -73,7 +77,7 @@ export default function EstimatePage() {
             </select>
           </div>
           <div>
-            <label className={opsLabelClass} htmlFor="est-issue">Issue (e.g. cracked LCD, OS install, PC build parts)</label>
+            <label className={opsLabelClass} htmlFor="est-issue">Issue (e.g. cracked phone LCD, Windows install, PC build parts)</label>
             <input id="est-issue" value={form.issue} onChange={(e) => setForm((c) => ({ ...c, issue: e.target.value }))} className={opsInputClass} placeholder="What is the problem?" />
           </div>
           <OpsNotice error={error} />
@@ -103,7 +107,7 @@ export default function EstimatePage() {
         ) : null}
 
         <div className="mt-6 flex flex-wrap gap-3">
-          <Link to="/#book" className={opsGhostBtn}><Wrench size={15} /> Book a repair</Link>
+          <Link to="/?book=1" className={opsGhostBtn}><Wrench size={15} /> Book a repair</Link>
           <Link to="/track-repair" className={opsGhostBtn}>Track my repair</Link>
           <Link to="/queue" className={opsGhostBtn}>Walk-in queue</Link>
         </div>

@@ -35,6 +35,12 @@ export async function protect(req, _, next) {
       return;
     }
 
+    // Password change/reset bumps tokenVersion, killing old sessions.
+    if (Number(payload.tv || 0) !== Number(user.tokenVersion || 0)) {
+      next(new ApiError(401, "Session expired. Please sign in again."));
+      return;
+    }
+
     if (normalizeSellerSuspensionState(user)) {
       await user.save();
     }
@@ -58,7 +64,7 @@ export async function optionalAuth(req, _, next) {
     const payload = jwt.verify(token, env.jwtSecret);
     const user = await User.findById(payload.userId).select("-password");
 
-    if (user) {
+    if (user && Number(payload.tv || 0) === Number(user.tokenVersion || 0)) {
       if (normalizeSellerSuspensionState(user)) {
         await user.save();
       }

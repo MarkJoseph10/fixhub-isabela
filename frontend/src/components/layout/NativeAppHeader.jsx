@@ -32,7 +32,7 @@ export default function NativeAppHeader() {
   const messagesRoute = isAdmin ? "/admin/messages" : "/messages";
 
   return (
-    <header className="fx-topbar md:hidden">
+    <header className="fx-topbar">
       <div className="flex items-center gap-2 px-3 py-2.5">
         {showBack ? (
           <button

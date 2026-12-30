@@ -99,8 +99,11 @@ export function NotificationProvider({ children }) {
         notification._id === readId ? { ...notification, readAt: notification.readAt || new Date().toISOString() } : notification
       )
     );
-    setUnreadCount((current) => Math.max(0, current - 1));
-  }, []);
+    setUnreadCount((current) => {
+      const target = notifications.find((notification) => notification._id === notificationId);
+      return target && !target.readAt ? Math.max(0, current - 1) : current;
+    });
+  }, [notifications]);
 
   const markAllNotificationsRead = useCallback(async () => {
     if (!user) {
@@ -140,6 +143,8 @@ export function NotificationProvider({ children }) {
     if (!user) {
       setNotifications([]);
       setUnreadCount(0);
+      knownNotificationIdsRef.current = new Set();
+      initializedRef.current = false;
       return;
     }
 
@@ -204,7 +209,7 @@ export function NotificationProvider({ children }) {
     }
 
     const interval = window.setInterval(() => {
-      refreshNotifications().catch(() => {});
+      if (!document.hidden) refreshNotifications().catch(() => {});
     }, 45000);
 
     return () => window.clearInterval(interval);

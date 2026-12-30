@@ -29,6 +29,18 @@ import {
 import { ApiError } from "../utils/ApiError.js";
 import { asyncHandler } from "../utils/asyncHandler.js";
 
+// Stock link/unlink and queue numbering are read-modify-write; on the
+// single Render instance a simple chain lock prevents double-deduct,
+// double-restock, and duplicate queue numbers from concurrent taps.
+// (Multi-instance would need a DB transaction/unique index instead.)
+let opsChain = Promise.resolve();
+function withOpsLock(handler) {
+  return (req, res, next) => {
+    const run = () => handler(req, res, next);
+    opsChain = opsChain.then(run, run);
+  };
+}
+
 function trimText(value = "") {
   return String(value || "").trim();
 }
@@ -147,7 +159,7 @@ function readRateBody(body, existing = {}) {
     minPrice,
     maxPrice,
     note: trimText(body.note ?? existing.note),
-    active: body.active === undefined ? existing.active !== false : Boolean(body.active)
+    active: body.active === undefined ? existing.active !== false : body.active === true || body.active === "true"
   };
 }
 
@@ -192,7 +204,7 @@ function readPartBody(body, existing = {}) {
     lowStockThreshold: Math.floor(
       nonNegative(body.lowStockThreshold ?? existing.lowStockThreshold ?? 1, "Low stock threshold")
     ),
-    active: body.active === undefined ? existing.active !== false : Boolean(body.active)
+    active: body.active === undefined ? existing.active !== false : body.active === true || body.active === "true"
   };
 }
 
@@ -232,7 +244,7 @@ export const deleteInventoryPart = asyncHandler(async (req, res) => {
   res.json({ message: "Inventory part deleted. Repairs that used it keep their cost record." });
 });
 
-export const linkInventoryPartToRepair = asyncHandler(async (req, res) => {
+export const linkInventoryPartToRepair = withOpsLock(asyncHandler(async (req, res) => {
   const repair = await loadRepair(req.params.id);
   const part = await PartInventory.findById(trimText(req.body.inventoryPartId));
   if (!part) throw new ApiError(404, "Inventory part not found");
@@ -262,9 +274,9 @@ export const linkInventoryPartToRepair = asyncHandler(async (req, res) => {
     repairRequest: serializeRepairRequest(repair, req.user),
     part: serializeInventoryPart(part)
   });
-});
+}));
 
-export const unlinkRepairPart = asyncHandler(async (req, res) => {
+export const unlinkRepairPart = withOpsLock(asyncHandler(async (req, res) => {
   const repair = await loadRepair(req.params.id);
   const partEntryId = trimText(req.params.partEntryId);
   const entry = (repair.partsUsed || []).find((part) => String(part._id) === partEntryId);
@@ -280,9 +292,9 @@ export const unlinkRepairPart = asyncHandler(async (req, res) => {
   appendTimeline(repair, req.user, "Part removed", `${entry.name} removed; stock restored if it was deducted.`);
   await repair.save();
   res.json({ message: "Part removed from repair.", repairRequest: serializeRepairRequest(repair, req.user) });
-});
+}));
 
-// --- 5. Job costing / kita ---
+// --- 5. Job costing / profit ---
 export const updateRepairCosting = asyncHandler(async (req, res) => {
   const repair = await loadRepair(req.params.id);
   const current = repair.costing || {};
@@ -397,7 +409,7 @@ export const addRepairPhotoLink = asyncHandler(async (req, res) => {
 export const updateRepairPhotoConsent = asyncHandler(async (req, res) => {
   const repair = await loadRepair(req.params.id);
   repair.photoConsent = {
-    granted: Boolean(req.body.granted),
+    granted: req.body.granted === true || req.body.granted === "true",
     note: trimText(req.body.note),
     updatedAt: new Date()
   };
@@ -429,7 +441,7 @@ export const listAdminQueue = asyncHandler(async (req, res) => {
   res.json({ dateKey, entries: entries.map(serializeQueueEntryAdmin) });
 });
 
-export const createQueueEntry = asyncHandler(async (req, res) => {
+export const createQueueEntry = withOpsLock(asyncHandler(async (req, res) => {
   const dateKey = manilaDateKey();
   const todays = await WalkInQueueEntry.find({ dateKey });
   const queueNumber = todays.reduce((max, entry) => Math.max(max, Number(entry.queueNumber || 0)), 0) + 1;
@@ -445,7 +457,7 @@ export const createQueueEntry = asyncHandler(async (req, res) => {
     repairRequest: trimText(req.body.repairRequestId) || null
   });
   res.status(201).json({ message: `Queue number ${queueNumber} issued.`, entry: serializeQueueEntryAdmin(entry) });
-});
+}));
 
 export const updateQueueEntry = asyncHandler(async (req, res) => {
   const entry = await WalkInQueueEntry.findById(req.params.entryId);

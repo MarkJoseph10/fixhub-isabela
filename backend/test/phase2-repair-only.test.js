@@ -82,17 +82,40 @@ test("public repair options need no account and carry true scope/pricing/warrant
   const result = await request("GET", "/repairs/options");
   assert.equal(result.status, 200, result.text);
   assert.equal(result.json.shop.location, "Aurora, Isabela");
-  assert.match(result.json.shop.scopeNote, /Any type of replacement for phones and laptops/);
-  assert.match(result.json.shop.scopeNote, /any computer part, OS installation and software, and custom PC builds part by part/);
+  assert.match(result.json.shop.scopeNote, /Phone parts, laptop parts and upgrades/);
+  assert.match(result.json.shop.scopeNote, /desktop computer parts and custom PC builds, plus Windows\/OS and software services/);
   assert.doesNotMatch(result.json.shop.scopeNote, /only|not offered/i);
   assert.match(result.json.shop.pricingNote, /price range after the unit is checked/);
   assert.match(result.json.shop.pricingNote, /final price is confirmed/);
   assert.equal(result.json.shop.warrantyNote, "Warranty details are confirmed before repair.");
   assert.deepEqual(result.json.sellers, []);
+  // MJ-approved grouped list: Phone 8, Laptop 8, Computer 5, Software 6.
+  // Keys from the first list are kept so saved estimate rates still work.
   assert.deepEqual(
-    result.json.services.map((service) => service.key),
-    ["computer_parts", "software", "pc_build", "phone_parts", "laptop_parts", "lcd", "battery", "buttons", "keyboard", "checkup"]
+    result.json.services.map((service) => `${service.category}:${service.key}`),
+    [
+      "phone:lcd", "phone:battery", "phone:phone_charging_port", "phone:buttons",
+      "phone:phone_speaker_earpiece", "phone:phone_camera", "phone:phone_back_cover",
+      "phone:phone_parts",
+      "laptop:laptop_lcd", "laptop:laptop_battery", "laptop:keyboard",
+      "laptop:laptop_storage", "laptop:laptop_ram", "laptop:laptop_charging",
+      "laptop:laptop_fan_cleaning", "laptop:laptop_parts",
+      "computer:computer_parts", "computer:pc_build", "computer:pc_upgrade",
+      "computer:pc_cleaning", "computer:checkup",
+      "software:software", "software:drivers_software", "software:virus_removal",
+      "software:data_backup_transfer", "software:password_account_help",
+      "software:software_troubleshooting"
+    ]
   );
+  for (const label of [
+    "Phone LCD / screen replacement", "Any other phone part replacement",
+    "Laptop SSD / HDD upgrade or replacement", "Laptop fan cleaning / thermal paste",
+    "Any other laptop part replacement", "Any desktop computer part replacement",
+    "Custom PC build, part by part", "PC upgrade (RAM / SSD / GPU / PSU)",
+    "Windows / OS installation", "Password / account help (your own device)"
+  ]) {
+    assert.ok(result.json.services.some((service) => service.label === label), label);
+  }
   // No invented exact prices or warranty days anywhere in the payload.
   assert.doesNotMatch(JSON.stringify(result.json), /₱\s?\d|\d+\s*days?\s*warranty/i);
 });
@@ -250,10 +273,32 @@ test("frontend routes and nav expose repair only; old shop URLs redirect", () =>
   const home = read("frontend/src/pages/store/HomePage.jsx");
   assert.match(home, /Aurora, Isabela|location/);
   assert.doesNotMatch(home, /board-level|Replacement parts only/i);
-  assert.match(home, /custom PC builds part by part/);
+  assert.match(home, /custom PC\s+builds/);
+  // Grouped presentation: category sections on home, optgroups in the
+  // booking, estimate, and admin estimate selects.
+  assert.match(home, /groupRepairServices/);
+  assert.match(home, /<optgroup/);
+  for (const file of [
+    "frontend/src/pages/store/EstimatePage.jsx",
+    "frontend/src/pages/admin/AdminEstimatePage.jsx"
+  ]) {
+    const source = read(file);
+    assert.match(source, /groupRepairServices/, file);
+    assert.match(source, /<optgroup/, file);
+  }
   // Frontend fallback service keys/labels stay in sync with the backend list.
   const fallback = read("frontend/src/utils/repairServices.js");
-  for (const key of ["computer_parts", "software", "pc_build", "phone_parts", "laptop_parts", "lcd", "battery", "buttons", "keyboard", "checkup"]) {
+  for (const label of ["Phone Services", "Laptop Services", "Computer Services", "Software Services"]) {
+    assert.match(fallback, new RegExp(label), label);
+  }
+  for (const key of [
+    "lcd", "battery", "phone_charging_port", "buttons", "phone_speaker_earpiece",
+    "phone_camera", "phone_back_cover", "phone_parts", "laptop_lcd", "laptop_battery",
+    "keyboard", "laptop_storage", "laptop_ram", "laptop_charging",
+    "laptop_fan_cleaning", "laptop_parts", "computer_parts", "pc_build", "pc_upgrade",
+    "pc_cleaning", "checkup", "software", "drivers_software", "virus_removal",
+    "data_backup_transfer", "password_account_help", "software_troubleshooting"
+  ]) {
     assert.match(fallback, new RegExp(`key: "${key}"`), key);
   }
   assert.match(home, /Warranty details are confirmed before repair/);

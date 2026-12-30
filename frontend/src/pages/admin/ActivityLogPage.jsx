@@ -104,7 +104,7 @@ export default function ActivityLogPage() {
       document.body.appendChild(link);
       link.click();
       link.remove();
-      window.URL.revokeObjectURL(url);
+      window.setTimeout(() => window.URL.revokeObjectURL(url), 1000);
     } finally {
       setExporting(false);
     }
@@ -129,7 +129,7 @@ export default function ActivityLogPage() {
   }, [categoryFilter, loadLogs, querySearch]);
 
   return (
-    <section className="section-card space-y-6">
+    <section className="space-y-6">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
           <p className="section-eyebrow">Admin activity</p>
@@ -155,7 +155,7 @@ export default function ActivityLogPage() {
         </div>
       </div>
 
-      <div className="grid gap-4 md:grid-cols-2">
+      <div className="grid grid-cols-2 gap-3 sm:gap-4">
         <div className="rounded-[24px] border border-white/10 bg-white/5 p-4">
           <p className="text-xs uppercase tracking-[0.28em] text-slate-400">Total</p>
           <p className="mt-2 text-3xl font-semibold text-white">{summary.all || 0}</p>

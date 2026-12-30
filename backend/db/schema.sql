@@ -138,6 +138,32 @@ create table if not exists fixhub.repair_estimate_rates (
   seq bigint generated always as identity
 );
 
+-- Bidding (Dec 30, 2026, MJ go): long-term auctions for phones, laptops,
+-- computers, PC parts, and repaired units. Contact numbers live only in
+-- bids/bidder_bans and are never serialized publicly; reserve price lives
+-- only in auctions.data and is stripped from public responses.
+create table if not exists fixhub.auctions (
+  id text primary key,
+  data jsonb not null,
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now(),
+  seq bigint generated always as identity
+);
+create table if not exists fixhub.bids (
+  id text primary key,
+  data jsonb not null,
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now(),
+  seq bigint generated always as identity
+);
+create table if not exists fixhub.bidder_bans (
+  id text primary key,
+  data jsonb not null,
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now(),
+  seq bigint generated always as identity
+);
+
 -- Full-document search/containment support per table.
 create index if not exists users_data_gin on fixhub.users using gin (data);
 create index if not exists products_data_gin on fixhub.products using gin (data);
@@ -153,6 +179,9 @@ create index if not exists newsletter_subscribers_data_gin on fixhub.newsletter_
 create index if not exists parts_inventory_data_gin on fixhub.parts_inventory using gin (data);
 create index if not exists walk_in_queue_data_gin on fixhub.walk_in_queue using gin (data);
 create index if not exists repair_estimate_rates_data_gin on fixhub.repair_estimate_rates using gin (data);
+create index if not exists auctions_data_gin on fixhub.auctions using gin (data);
+create index if not exists bids_data_gin on fixhub.bids using gin (data);
+create index if not exists bidder_bans_data_gin on fixhub.bidder_bans using gin (data);
 
 -- Unique fields (sparse: empty/missing values never collide, matching the
 -- old sparse unique indexes). Email uniqueness is case-insensitive.
@@ -210,6 +239,14 @@ create index if not exists walk_in_queue_date_idx on fixhub.walk_in_queue ((data
 create index if not exists repair_estimate_rates_service_idx on fixhub.repair_estimate_rates ((data->>'serviceKey'));
 create index if not exists repair_requests_contact_idx on fixhub.repair_requests ((data->>'contactNumber'));
 create index if not exists contact_messages_created_at_idx on fixhub.contact_messages (created_at desc);
+create index if not exists auctions_status_idx on fixhub.auctions ((data->>'status'));
+create index if not exists auctions_category_idx on fixhub.auctions ((data->>'category'));
+create index if not exists auctions_ends_at_idx on fixhub.auctions ((data->>'endsAt'));
+create index if not exists bids_auction_idx on fixhub.bids ((data->>'auctionId'));
+create index if not exists bids_contact_idx on fixhub.bids ((data->>'contact'));
+create unique index if not exists bidder_bans_contact_unique
+  on fixhub.bidder_bans ((data->>'contact'))
+  where data->>'contact' is not null and data->>'contact' <> '';
 
 -- BEGIN SUPABASE RLS (backend-only access; stripped only for the pg-mem
 -- in-memory test/dev double, which cannot parse RLS statements)
@@ -227,15 +264,21 @@ alter table fixhub.newsletter_subscribers enable row level security;
 alter table fixhub.parts_inventory enable row level security;
 alter table fixhub.walk_in_queue enable row level security;
 alter table fixhub.repair_estimate_rates enable row level security;
+alter table fixhub.auctions enable row level security;
+alter table fixhub.bids enable row level security;
+alter table fixhub.bidder_bans enable row level security;
 revoke all on table fixhub.users, fixhub.products, fixhub.orders, fixhub.repair_requests, fixhub.conversations,
   fixhub.notifications, fixhub.reviews, fixhub.store_settings, fixhub.activity_logs, fixhub.contact_messages,
-  fixhub.newsletter_subscribers, fixhub.parts_inventory, fixhub.walk_in_queue, fixhub.repair_estimate_rates from anon;
+  fixhub.newsletter_subscribers, fixhub.parts_inventory, fixhub.walk_in_queue, fixhub.repair_estimate_rates,
+  fixhub.auctions, fixhub.bids, fixhub.bidder_bans from anon;
 revoke all on table fixhub.users, fixhub.products, fixhub.orders, fixhub.repair_requests, fixhub.conversations,
   fixhub.notifications, fixhub.reviews, fixhub.store_settings, fixhub.activity_logs, fixhub.contact_messages,
-  fixhub.newsletter_subscribers, fixhub.parts_inventory, fixhub.walk_in_queue, fixhub.repair_estimate_rates from authenticated;
+  fixhub.newsletter_subscribers, fixhub.parts_inventory, fixhub.walk_in_queue, fixhub.repair_estimate_rates,
+  fixhub.auctions, fixhub.bids, fixhub.bidder_bans from authenticated;
 revoke all on table fixhub.users, fixhub.products, fixhub.orders, fixhub.repair_requests, fixhub.conversations,
   fixhub.notifications, fixhub.reviews, fixhub.store_settings, fixhub.activity_logs, fixhub.contact_messages,
-  fixhub.newsletter_subscribers, fixhub.parts_inventory, fixhub.walk_in_queue, fixhub.repair_estimate_rates from public;
+  fixhub.newsletter_subscribers, fixhub.parts_inventory, fixhub.walk_in_queue, fixhub.repair_estimate_rates,
+  fixhub.auctions, fixhub.bids, fixhub.bidder_bans from public;
 revoke all on schema fixhub from anon;
 revoke all on schema fixhub from authenticated;
 revoke all on schema fixhub from public;

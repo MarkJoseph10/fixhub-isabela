@@ -71,6 +71,11 @@ const trackLimit = createRateLimiter({
   maxAttempts: 20,
   message: "Too many tracking attempts. Please try again in a few minutes."
 });
+const estimateLimit = createRateLimiter({
+  windowMs: 10 * 60 * 1000,
+  maxAttempts: 40,
+  message: "Too many estimate requests. Please try again in a few minutes."
+});
 
 // Phase 2 solo repair shop: seller queue, seller assignment, and service
 // points are disabled. Controllers stay on disk; these routes answer 410.
@@ -89,7 +94,7 @@ router.post("/public", repairCreateLimit, uploadChatMedia.array("attachments", 4
 router.post("/track", trackLimit, trackPublicRepairRequest);
 // Phase 3 public: estimate calculator and walk-in queue display
 // (queue shows numbers/status only, never personal data).
-router.post("/estimate", trackLimit, getPublicEstimate);
+router.post("/estimate", estimateLimit, getPublicEstimate);
 router.get("/queue/public", getPublicQueue);
 
 // Phase 3 admin-only operations. Declared before "/:id" so "admin" is

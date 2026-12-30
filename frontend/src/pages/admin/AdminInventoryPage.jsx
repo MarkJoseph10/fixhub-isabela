@@ -61,7 +61,7 @@ export default function AdminInventoryPage() {
       setMessage(data.message);
       setForm(emptyForm);
       setEditingId("");
-      await load();
+      await load().catch(() => setError("Saved, but the list could not refresh. Tap Retry - do not save again."));
     } catch (e) {
       setError(opsError(e, "The part was not saved. Please try again."));
     } finally {
@@ -84,7 +84,7 @@ export default function AdminInventoryPage() {
   }
 
   async function remove(part) {
-    if (!window.confirm(`Delete ${part.name} sa inventory?`)) return;
+    if (!window.confirm(`Delete ${part.name} from inventory?`)) return;
     setError("");
     try {
       const { data } = await api.delete(`/repairs/admin/inventory/${part._id}`);
@@ -103,7 +103,7 @@ export default function AdminInventoryPage() {
         title="Parts inventory"
         description={`Parts, stock, cost, and supplier notes. Admin only; customers never see this.${lowStockCount ? ` ${lowStockCount} item(s) are low on stock.` : ""}`}
       />
-      <OpsNotice error={error} message={message} />
+      <OpsNotice error={error} message={message} onRetry={() => { setError(""); load().catch((e) => setError(opsError(e, "Still could not load. Please try again."))); }} />
 
       <form onSubmit={submit} className={opsCardClass}>
         <h2 className="text-lg font-semibold text-white">{editingId ? "Edit part" : "Add part"}</h2>
@@ -121,7 +121,7 @@ export default function AdminInventoryPage() {
             <input id="inv-stock" type="number" min="0" value={form.stock} onChange={(e) => setForm((c) => ({ ...c, stock: e.target.value }))} className={opsInputClass} />
           </div>
           <div>
-            <label className={opsLabelClass} htmlFor="inv-cost">Cost (puhunan)</label>
+            <label className={opsLabelClass} htmlFor="inv-cost">Cost price</label>
             <input id="inv-cost" type="number" min="0" value={form.cost} onChange={(e) => setForm((c) => ({ ...c, cost: e.target.value }))} className={opsInputClass} />
           </div>
           <div>
@@ -172,7 +172,7 @@ export default function AdminInventoryPage() {
                   </p>
                   <p className="mt-1 text-sm text-slate-400">
                     Stock {part.stock} - Cost {peso(part.cost)}
-                    {part.compatibleModels?.length ? ` - Kasya: ${part.compatibleModels.join(", ")}` : ""}
+                    {part.compatibleModels?.length ? ` - Fits: ${part.compatibleModels.join(", ")}` : ""}
                   </p>
                   {part.supplierNote ? <p className="mt-1 text-sm text-slate-500">Supplier: {part.supplierNote}</p> : null}
                 </div>

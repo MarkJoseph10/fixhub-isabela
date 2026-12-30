@@ -4,7 +4,11 @@ import { ExternalLink, LoaderCircle, Pencil, Plus, Trash2 } from "lucide-react";
 import api from "../../api/client";
 import LoadingScreen from "../../components/common/LoadingScreen";
 import { peso } from "../../utils/commerce";
-import { FALLBACK_REPAIR_SERVICES } from "../../utils/repairServices";
+import {
+  FALLBACK_REPAIR_SERVICES,
+  groupRepairServices,
+  repairServiceCategoryLabel
+} from "../../utils/repairServices";
 import {
   OpsNotice,
   OpsPageHead,
@@ -46,6 +50,11 @@ export default function AdminEstimatePage() {
     setError("");
     setMessage("");
     const body = { ...form, minPrice: Number(form.minPrice), maxPrice: Number(form.maxPrice) };
+    if (!Number.isFinite(body.minPrice) || !Number.isFinite(body.maxPrice) || body.minPrice < 0 || body.maxPrice < body.minPrice) {
+      setError("Enter a valid price range. Maximum must be at least the minimum.");
+      setBusy(false);
+      return;
+    }
     try {
       const { data } = editingId
         ? await api.patch(`/repairs/admin/estimate-rates/${editingId}`, body)
@@ -53,7 +62,7 @@ export default function AdminEstimatePage() {
       setMessage(data.message);
       setForm(emptyForm);
       setEditingId("");
-      await load();
+      await load().catch(() => setError("Saved, but the list could not refresh. Tap Retry - do not save again."));
     } catch (e) {
       setError(opsError(e, "The rate was not saved. Please try again."));
     } finally {
@@ -86,7 +95,11 @@ export default function AdminEstimatePage() {
     }
   }
 
-  const serviceLabel = (key) => services.find((s) => s.key === key)?.label || key;
+  const serviceLabel = (key) => {
+    const label = services.find((s) => s.key === key)?.label || key;
+    const category = repairServiceCategoryLabel(key, services);
+    return category ? `${category} - ${label}` : label;
+  };
 
   if (loading) return <LoadingScreen label="Loading estimate rates..." />;
 
@@ -101,7 +114,7 @@ export default function AdminEstimatePage() {
           <ExternalLink size={15} /> Public estimate calculator
         </Link>
       </div>
-      <OpsNotice error={error} message={message} />
+      <OpsNotice error={error} message={message} onRetry={() => { setError(""); load().catch((e) => setError(opsError(e, "Still could not load. Please try again."))); }} />
 
       <form onSubmit={submit} className={opsCardClass}>
         <h2 className="text-lg font-semibold text-white">{editingId ? "Edit rate" : "Add rate"}</h2>
@@ -109,8 +122,12 @@ export default function AdminEstimatePage() {
           <div>
             <label className={opsLabelClass} htmlFor="rate-service">Service</label>
             <select id="rate-service" value={form.serviceKey} onChange={(e) => setForm((c) => ({ ...c, serviceKey: e.target.value }))} className={opsInputClass}>
-              {services.map((service) => (
-                <option key={service.key} value={service.key}>{service.label}</option>
+              {groupRepairServices(services).map((group) => (
+                <optgroup key={group.key} label={group.label}>
+                  {group.services.map((service) => (
+                    <option key={service.key} value={service.key}>{service.label}</option>
+                  ))}
+                </optgroup>
               ))}
             </select>
           </div>

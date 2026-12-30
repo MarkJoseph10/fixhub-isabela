@@ -3,11 +3,27 @@ import LoadingScreen from "../components/common/LoadingScreen";
 import { useAuth } from "../context/AuthContext";
 
 export default function ProtectedRoute({ children, adminOnly = false, sellerOnly = false, sellerAccountOnly = false, redirectTo = "/auth", message = "" }) {
-  const { loading, isAuthenticated, isAdmin, isSeller, isSellerAccount } = useAuth();
+  const { loading, isAuthenticated, isAdmin, isSeller, isSellerAccount, sessionCheckFailed, refreshUser } = useAuth();
   const location = useLocation();
 
   if (loading) {
     return <LoadingScreen label="Checking your session..." />;
+  }
+
+  if (!isAuthenticated && sessionCheckFailed) {
+    return (
+      <div className="page-shell py-16">
+        <div className="fx-card mx-auto max-w-lg rounded-[28px] p-6 text-center">
+          <h1 className="text-xl font-bold">Still checking your session</h1>
+          <p className="fx-dim mt-2 text-sm leading-6">
+            The server may be waking up, so your saved sign-in was not cleared. Try again in a moment.
+          </p>
+          <button type="button" onClick={() => refreshUser().catch(() => {})} className="fx-btn-primary mt-5">
+            Retry
+          </button>
+        </div>
+      </div>
+    );
   }
 
   if (!isAuthenticated) {

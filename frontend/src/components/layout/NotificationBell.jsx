@@ -83,6 +83,8 @@ export default function NotificationBell() {
         onClick={() => setOpen((current) => !current)}
         className="glass-panel relative inline-flex h-9 min-w-[2.8rem] items-center justify-center rounded-full px-2.5 text-sm text-white sm:h-10 sm:min-w-[3rem] sm:px-3"
         aria-label="Notifications"
+        aria-haspopup="true"
+        aria-expanded={open}
       >
         <Bell size={16} />
         {unreadCount > 0 ? (

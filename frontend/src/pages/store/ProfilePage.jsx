@@ -259,6 +259,18 @@ export default function ProfilePage() {
     }
   }
 
+  if (!loading && !profile && error) {
+    return (
+      <div className="page-shell py-12">
+        <div className="fx-card mx-auto max-w-lg rounded-[28px] p-6 text-center">
+          <h1 className="text-xl font-bold">Profile could not load</h1>
+          <p className="fx-dim mt-2 text-sm leading-6">{error}</p>
+          <button type="button" onClick={() => window.location.reload()} className="fx-btn-primary mt-5">Retry</button>
+        </div>
+      </div>
+    );
+  }
+
   if (loading) {
     return (
       <div className={`page-shell ${isNativeApp ? "py-4" : "py-12"}`}>
@@ -449,7 +461,7 @@ export default function ProfilePage() {
                   Save profile changes
                 </button>
                 <p className="text-sm text-slate-400">
-                  This updates the {profile?.role !== "admin" ? "name, email, number, birthday, and photo" : "name, email, number, and photo"} you use across the store.
+                  This updates the {profile?.role !== "admin" ? "name, email, number, birthday, and photo" : "name, email, number, and photo"} you use across FixHub.
                 </p>
               </div>
             </form>

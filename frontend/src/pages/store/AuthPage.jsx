@@ -77,7 +77,7 @@ function resolveAuthError(requestError, mode) {
 export default function AuthPage() {
   const location = useLocation();
   const navigate = useNavigate();
-  const { login, register } = useAuth();
+  const { login, register, user, loading: authLoading } = useAuth();
   const isNativeApp = Capacitor.isNativePlatform();
   const [mode, setMode] = useState("login");
   const [form, setForm] = useState(initialForm);
@@ -94,6 +94,8 @@ export default function AuthPage() {
   const [forgotMessage, setForgotMessage] = useState("");
   const passwordInputRef = useRef(null);
   const contactInputRef = useRef(null);
+  const submitInFlightRef = useRef(false);
+  const forgotInFlightRef = useRef(false);
   const redirectedMessage = location.state?.message || "";
   const redirectTo = location.state?.from || new URLSearchParams(location.search).get("from") || "";
   const sessionExpired = new URLSearchParams(location.search).get("session") === "expired";
@@ -105,18 +107,24 @@ export default function AuthPage() {
   }, []);
 
   useEffect(() => {
+    // Switching Login/Register keeps the typed contact and profile
+    // fields; only the password and transient messages are cleared.
+    // It must not reset an in-flight request's loading state.
     setError("");
-    setFormLoading(false);
-    setSocialLoading("");
-    setForm(initialForm);
+    setErrorRetryable(false);
     setForgotOpen(false);
-    setForgotContact("");
     setForgotError("");
     setForgotMessage("");
     if (passwordInputRef.current) {
       passwordInputRef.current.value = "";
     }
   }, [mode]);
+
+  useEffect(() => {
+    if (!authLoading && user) {
+      navigate(resolvePostAuthRedirect(user, redirectTo), { replace: true });
+    }
+  }, [authLoading, navigate, redirectTo, user]);
 
   useEffect(() => {
     if (!formLoading) {
@@ -132,6 +140,7 @@ export default function AuthPage() {
   }
 
   function handleGoogleLogin() {
+    if (formLoading || socialLoading) return;
     if (!googleClientId) {
       setError("Google login is not configured yet.");
       return;
@@ -153,6 +162,7 @@ export default function AuthPage() {
   }
 
   function handleFacebookLogin() {
+    if (formLoading || socialLoading) return;
     if (!facebookAppId) {
       setError("Facebook login is not configured yet.");
       return;
@@ -173,6 +183,33 @@ export default function AuthPage() {
 
   async function handleSubmit(event) {
     event.preventDefault();
+    if (submitInFlightRef.current) return;
+
+    const passwordValue = passwordInputRef.current?.value || "";
+    if (mode === "register") {
+      if (passwordValue.length < 8) {
+        setError("Password must be at least 8 characters.");
+        setErrorRetryable(false);
+        return;
+      }
+      const birthParts = [form.birthMonth, form.birthDay, form.birthYear].filter(Boolean);
+      if (birthParts.length) {
+        const birthDate = buildBirthDate(form.birthMonth, form.birthDay, form.birthYear);
+        const parsed = birthDate ? new Date(`${birthDate}T00:00:00`) : null;
+        const valid = birthParts.length === 3 && parsed && !Number.isNaN(parsed.getTime())
+          && parsed.getFullYear() === Number(form.birthYear)
+          && parsed.getMonth() + 1 === Number(form.birthMonth)
+          && parsed.getDate() === Number(form.birthDay)
+          && parsed <= new Date();
+        if (!valid) {
+          setError("Please enter a valid birthday, or leave all birthday fields blank.");
+          setErrorRetryable(false);
+          return;
+        }
+      }
+    }
+
+    submitInFlightRef.current = true;
     setSocialLoading("");
     setFormLoading(true);
     setError("");
@@ -180,8 +217,6 @@ export default function AuthPage() {
 
     try {
       let response;
-      const passwordValue = passwordInputRef.current?.value || "";
-
       const contactValue = (form.contact || contactInputRef.current?.value || "").trim();
       if (mode === "login") {
         response = await login({ email: contactValue, password: passwordValue });
@@ -207,12 +242,15 @@ export default function AuthPage() {
         passwordInputRef.current.value = "";
       }
     } finally {
+      submitInFlightRef.current = false;
       setFormLoading(false);
     }
   }
 
   async function handleForgotPassword(event) {
     event.preventDefault();
+    if (forgotInFlightRef.current) return;
+    forgotInFlightRef.current = true;
     setForgotLoading(true);
     setForgotError("");
     setForgotMessage("");
@@ -223,6 +261,7 @@ export default function AuthPage() {
     } catch (requestError) {
       setForgotError(apiErrorMessage(requestError, "Unable to start password reset right now."));
     } finally {
+      forgotInFlightRef.current = false;
       setForgotLoading(false);
     }
   }
@@ -230,17 +269,23 @@ export default function AuthPage() {
   return (
     <div className="page-shell py-10">
       <div className="fx-card mx-auto max-w-xl rounded-[2rem] p-6 sm:p-8">
-        <div className="mb-6 flex justify-center">
-          <FixHubLogo size={52} subtitle="Phone, laptop & PC services" />
-        </div>
+        {isNativeApp ? (
+          <div className="mb-6 flex justify-center">
+            <FixHubLogo size={52} subtitle="Phone, laptop & PC services" />
+          </div>
+        ) : null}
         <div className="flex rounded-full bg-white/5 p-1">
           <button
+            type="button"
+            disabled={formLoading || Boolean(socialLoading)}
             onClick={() => setMode("login")}
             className={`flex-1 rounded-full px-4 py-2 text-sm ${mode === "login" ? "bg-brand-500 text-white" : "text-slate-300"}`}
           >
             Login
           </button>
           <button
+            type="button"
+            disabled={formLoading || Boolean(socialLoading)}
             onClick={() => setMode("register")}
             className={`flex-1 rounded-full px-4 py-2 text-sm ${mode === "register" ? "bg-brand-500 text-white" : "text-slate-300"}`}
           >
@@ -468,6 +513,12 @@ export default function AuthPage() {
                 ) : null}
               </form>
             ) : null}
+            {isNativeApp ? (
+              <div className="rounded-2xl border border-white/10 bg-white/5 px-4 py-3 text-sm text-slate-300">
+                Google and Facebook sign-in open on the website. In the app, sign in with your email or mobile number and password.
+              </div>
+            ) : (
+              <>
             <div className="flex items-center gap-3 text-xs uppercase tracking-[0.24em] text-slate-500">
               <span className="h-px flex-1 bg-white/10" />
               <span>Or continue with</span>
@@ -493,12 +544,14 @@ export default function AuthPage() {
                 type="button"
                 onClick={handleFacebookLogin}
                 disabled={Boolean(formLoading) || Boolean(socialLoading)}
-                className="mt-4 flex w-full items-center justify-center gap-3 rounded-2xl border border-[#1877F2]/30 bg-[#1877F2]/10 px-5 py-3 font-semibold text-[#E8F1FF] transition hover:bg-[#1877F2]/20 disabled:opacity-60"
+                className="mt-4 flex w-full items-center justify-center gap-3 rounded-2xl border border-[#1877F2]/40 bg-[#1877F2]/10 px-5 py-3 font-semibold text-[var(--fx-text)] transition hover:bg-[#1877F2]/20 disabled:opacity-60"
               >
                 <Facebook size={18} className="text-[#1877F2]" />
                 <span>{socialLoading === "facebook" ? "Redirecting to Facebook..." : "Continue with Facebook"}</span>
               </button>
             ) : null}
+              </>
+            )}
           </div>
         ) : null}
 
@@ -506,7 +559,7 @@ export default function AuthPage() {
           <p className="text-center text-sm font-semibold">Continue as guest, no account needed</p>
           <div className="mt-3 grid grid-cols-2 gap-2 sm:grid-cols-4">
             {[
-              { to: "/#book", label: "Book repair", icon: Wrench },
+              { to: "/?book=1", label: "Book repair", icon: Wrench },
               { to: "/track-repair", label: "Track repair", icon: SearchCheck },
               { to: "/estimate", label: "Estimate", icon: Calculator },
               { to: "/queue", label: "Queue", icon: Ticket }

@@ -18,8 +18,8 @@ export default function Footer() {
             <p className="text-xs uppercase tracking-[0.28em] text-slate-500">About</p>
             <p>
               {settings.storeName} is a solo phone, laptop, and computer service shop in Aurora,
-              Isabela. Any type of phone and laptop parts replacement, any computer part, OS
-              installation and software, and custom PC builds part by part.
+              Isabela. Phone and laptop parts and upgrades, desktop computer parts and custom PC
+              builds, plus Windows/OS and software services.
             </p>
             <p className="inline-flex items-center gap-1.5">
               <MapPin size={14} /> Aurora, Isabela
@@ -29,7 +29,7 @@ export default function Footer() {
           <div className="space-y-3">
             <p className="text-xs uppercase tracking-[0.28em] text-slate-500">Repair</p>
             <div className="flex flex-col gap-2">
-              <Link to="/#book" className="transition fx-acctext-hover">Book a repair</Link>
+              <Link to="/?book=1" className="transition fx-acctext-hover">Book a repair</Link>
               <Link to="/track-repair" className="transition fx-acctext-hover">Track my repair</Link>
               <Link to="/estimate" className="transition fx-acctext-hover">Estimate calculator</Link>
               <Link to="/queue" className="transition fx-acctext-hover">Walk-in queue</Link>
