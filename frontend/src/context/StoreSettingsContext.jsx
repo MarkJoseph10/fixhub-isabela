@@ -181,10 +181,13 @@ export function StoreSettingsProvider({ children }) {
   }, []);
 
   useEffect(() => {
-    const faviconHref = resolveMediaUrl(settings.favicon?.url || fallbackSettings.favicon.url);
-    const faviconType = faviconHref.endsWith(".ico")
+    const rawFaviconUrl = settings.favicon?.url || fallbackSettings.favicon.url;
+    const versionedFaviconUrl =
+      rawFaviconUrl === "/favicon.svg" ? "/favicon.svg?v=20261230" : rawFaviconUrl;
+    const faviconHref = resolveMediaUrl(versionedFaviconUrl);
+    const faviconType = faviconHref.includes(".ico")
       ? "image/x-icon"
-      : faviconHref.endsWith(".svg")
+      : faviconHref.includes(".svg")
         ? "image/svg+xml"
         : "image/png";
 
