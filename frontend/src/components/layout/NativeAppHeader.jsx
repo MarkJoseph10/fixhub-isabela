@@ -8,7 +8,7 @@ import { useStoreSettings } from "../../context/StoreSettingsContext";
 import { optimizeImageUrl } from "../../utils/media";
 import { canNativeNavigateBack, getNativeHomeRoute, isNativeTabRootRoute } from "../../utils/nativeNavigation";
 
-const CATALOG_SEARCH_PENDING_KEY = "shopverse-native-catalog-search-pending";
+const CATALOG_SEARCH_PENDING_KEY = "fixhub-native-catalog-search-pending";
 
 function getRouteMeta(pathname, { isAdmin, isSeller, isRepairTechnician, storeName }) {
   if (pathname === "/") {
@@ -135,7 +135,7 @@ function getRouteMeta(pathname, { isAdmin, isSeller, isRepairTechnician, storeNa
   }
 
   return {
-    title: isAdmin ? "Admin workspace" : isSeller ? "Seller workspace" : storeName || "Mighty Couple",
+    title: isAdmin ? "Admin workspace" : isSeller ? "Seller workspace" : storeName || "FixHub Isabela",
     subtitle: isAdmin ? "Store operations" : isSeller ? "Manage your store" : "Mobile shopping app"
   };
 }
@@ -224,7 +224,7 @@ export default function NativeAppHeader() {
                 className="h-full w-full object-cover"
               />
             ) : (
-              logoInitials || "MC"
+              logoInitials || "FH"
             )}
           </Link>
         )}

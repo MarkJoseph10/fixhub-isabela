@@ -1,8 +1,8 @@
 import { CapacitorConfig } from "@capacitor/cli";
 
 const config: CapacitorConfig = {
-  appId: "com.mightycouple.commerce",
-  appName: "Mighty Couple Commerce",
+  appId: "com.fixhub.app",
+  appName: "FixHub",
   webDir: "dist",
   bundledWebRuntime: false,
   android: {

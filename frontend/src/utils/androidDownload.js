@@ -1,6 +1,6 @@
 import { resolveApiOrigin } from "../api/baseUrl";
 
-export const DEFAULT_ANDROID_DOWNLOAD_FILENAME = "mightycouple-release.apk";
+export const DEFAULT_ANDROID_DOWNLOAD_FILENAME = "fixhub-release.apk";
 
 export function resolveAndroidDownloadUrl(settings) {
   const configuredUrl = String(settings?.mobileApp?.androidUpdateUrl || "").trim();

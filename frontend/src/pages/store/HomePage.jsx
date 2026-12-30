@@ -27,8 +27,8 @@ import { optimizeImageUrl, resolveMediaUrl } from "../../utils/media";
 import { readRecentlyViewed } from "../../utils/recentlyViewed";
 import { getSiteUrl } from "../../utils/site";
 
-const HOME_PRODUCTS_CACHE_KEY = "shopverse-home-products-cache";
-const CATALOG_SEARCH_PENDING_KEY = "shopverse-native-catalog-search-pending";
+const HOME_PRODUCTS_CACHE_KEY = "fixhub-home-products-cache";
+const CATALOG_SEARCH_PENDING_KEY = "fixhub-native-catalog-search-pending";
 
 export default function HomePage() {
   const location = useLocation();

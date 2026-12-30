@@ -4,7 +4,7 @@ export default function TermsPage() {
   return (
     <InfoPageShell
       eyebrow="Terms of Service"
-      title="Terms for using Mighty Couple"
+      title="Terms for using FixHub Isabela"
       description="These terms explain how customers can browse, order, pay, and request support on the store."
     >
       <div className="grid gap-6 lg:grid-cols-2">

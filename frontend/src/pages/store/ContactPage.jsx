@@ -38,7 +38,7 @@ export default function ContactPage() {
   return (
     <InfoPageShell
       eyebrow="Contact"
-      title="Talk to Mighty Couple support"
+      title="Talk to FixHub Isabela support"
       description="Reach us for order concerns, shipping questions, payment verification, or gadget inquiries."
     >
       <div className="grid gap-6 xl:grid-cols-[380px_minmax(0,1fr)]">
@@ -48,13 +48,13 @@ export default function ContactPage() {
           </div>
           <div className="rounded-[28px] border border-white/10 bg-white/5 p-5">
             <p className="text-sm uppercase tracking-[0.28em] text-slate-400">Support email</p>
-            <a href="mailto:supportmightycouple@gmail.com" className="mt-3 block text-lg font-semibold text-white hover:text-brand-100">
-              supportmightycouple@gmail.com
+            <a href="mailto:support@fixhub-isabela.example" className="mt-3 block text-lg font-semibold text-white hover:text-brand-100">
+              support@fixhub-isabela.example
             </a>
           </div>
           <div className="rounded-[28px] border border-white/10 bg-white/5 p-5">
             <p className="text-sm uppercase tracking-[0.28em] text-slate-400">Facebook</p>
-            <p className="mt-3 text-lg font-semibold text-white">Mighty Couple support page</p>
+            <p className="mt-3 text-lg font-semibold text-white">FixHub Isabela support page</p>
           </div>
           <div className="rounded-[28px] border border-white/10 bg-white/5 p-5">
             <p className="text-sm uppercase tracking-[0.28em] text-slate-400">WhatsApp</p>

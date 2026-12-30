@@ -1,7 +1,7 @@
 import { Capacitor } from "@capacitor/core";
 import { Preferences } from "@capacitor/preferences";
 
-export const AUTH_TOKEN_KEY = "shopverse-token";
+export const AUTH_TOKEN_KEY = "fixhub-token";
 
 function canUseWindow() {
   return typeof window !== "undefined";

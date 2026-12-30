@@ -1,7 +1,7 @@
 import { Download, Smartphone, X } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 
-const DISMISS_KEY = "shopverse-install-banner-dismissed";
+const DISMISS_KEY = "fixhub-install-banner-dismissed";
 
 function isIosDevice() {
   if (typeof navigator === "undefined") {
@@ -66,7 +66,7 @@ export default function InstallAppPrompt() {
     () => [
       "Tap the Share button in your browser.",
       "Choose Add to Home Screen.",
-      "Open Mighty Couple from your home screen for the app view."
+      "Open FixHub from your home screen for the app view."
     ],
     []
   );
@@ -105,7 +105,7 @@ export default function InstallAppPrompt() {
             <Smartphone size={20} />
           </div>
           <div className="min-w-0 flex-1">
-            <p className="text-sm font-semibold text-white">Install the Mighty Couple app</p>
+            <p className="text-sm font-semibold text-white">Install the FixHub app</p>
             <p className="mt-1 text-xs leading-5 text-slate-300">
               {deferredPrompt
                 ? "Add it to your home screen for faster access and a smoother app-like experience."

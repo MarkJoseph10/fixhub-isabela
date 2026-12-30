@@ -99,7 +99,7 @@ export default function ProfilePage() {
     return "";
   }, [avatarPreview, profile?.avatar, removeAvatar]);
 
-  const initials = useMemo(() => buildInitials(profileForm.name || profile?.name || "MC"), [profile?.name, profileForm.name]);
+  const initials = useMemo(() => buildInitials(profileForm.name || profile?.name || "FH"), [profile?.name, profileForm.name]);
   const profileSummaryItems = useMemo(() => {
     const items = [
       profile?.email ? { label: "Email", value: profile.email } : null,
@@ -285,7 +285,7 @@ export default function ProfilePage() {
                 {effectiveAvatar ? (
                   <img src={effectiveAvatar} alt={profile?.name || "Profile"} className="h-full w-full object-cover" />
                 ) : (
-                  initials || "MC"
+                  initials || "FH"
                 )}
               </div>
               <p className={`text-lg font-semibold text-white ${isNativeApp ? "mt-3 text-base" : "mt-4"}`}>{profile?.name}</p>

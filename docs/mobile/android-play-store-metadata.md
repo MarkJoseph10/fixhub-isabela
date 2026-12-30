@@ -1,8 +1,8 @@
 # Android Play Store Metadata
 
 ## App Identity
-- App name: Mighty Couple
-- Package name: `com.mightycouple.commerce`
+- App name: FixHub
+- Package name: `com.fixhub.app`
 - Version name: `1.0`
 - Version code: `1`
 - Storefront type: Shopping / Marketplace
@@ -11,7 +11,7 @@
 Affordable gadgets with secure checkout, installment buying, and live order tracking.
 
 ## Full Description
-Mighty Couple Commerce Platform is a modern shopping app for browsing gadgets, checking order progress, paying in installments, and tracking deliveries in real time.
+FixHub Isabela is a modern shopping app for browsing gadgets, checking order progress, paying in installments, and tracking deliveries in real time.
 
 Features:
 - Browse featured gadgets and product categories
@@ -31,7 +31,7 @@ Features:
 - Promo video: optional
 
 ## Support and Policy Links
-- Support email: `supportmightycouple@gmail.com`
+- Support email: `support@fixhub-isabela.example` (placeholder; replace with the real support inbox before submission)
 - Privacy Policy: live site policy page
 - Terms: live site terms page
 - Return Policy: live site return policy page

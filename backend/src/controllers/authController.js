@@ -449,11 +449,11 @@ export const requestPasswordReset = asyncHandler(async (req, res) => {
 
   await sendEmailAlert({
     to: recipientEmail,
-    subject: "Reset your Mighty Couple password",
+    subject: "Reset your FixHub Isabela password",
     text: `Use this link to reset your password: ${resetLink}. This link expires in 30 minutes.`,
     html: `
       <div style="font-family: Arial, sans-serif; line-height: 1.6; color: #111827;">
-        <h2 style="margin-bottom: 12px;">Reset your Mighty Couple password</h2>
+        <h2 style="margin-bottom: 12px;">Reset your FixHub Isabela password</h2>
         <p>You requested a password reset for your account.</p>
         <p>
           <a href="${resetLink}" style="display:inline-block;padding:12px 18px;background:#2563eb;color:#ffffff;text-decoration:none;border-radius:999px;font-weight:600;">

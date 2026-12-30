@@ -11,7 +11,9 @@ Open this folder in Android Studio:
   - `C:\Users\MJ\AppData\Local\Android\Sdk`
 - Signing config:
   - `frontend/android/key.properties`
-  - `frontend/android/keystore/mightycouple-release.jks`
+  - `frontend/android/keystore/fixhub-release.jks` (rename the existing
+    keystore file to this name, or create it in Phase 4; keep the same
+    signing key so future updates install over previous FixHub builds)
 
 ## Signed Build Outputs
 - Signed AAB:

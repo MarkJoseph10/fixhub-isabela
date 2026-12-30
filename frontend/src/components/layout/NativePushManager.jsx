@@ -31,7 +31,7 @@ export default function NativePushManager() {
           await PushNotifications.createChannel({
             id: "default",
             name: "General",
-            description: "General Shopverse alerts",
+            description: "General FixHub alerts",
             importance: 5,
             visibility: 1
           }).catch(() => {});

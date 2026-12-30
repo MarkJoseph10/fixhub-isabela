@@ -317,7 +317,7 @@ export default function ReportsPage() {
         viewedProducts,
         lowStockProducts
       });
-      downloadCsv(`shopverse-report-${reportRange}.csv`, rows);
+      downloadCsv(`fixhub-report-${reportRange}.csv`, rows);
     } finally {
       setExporting(false);
     }

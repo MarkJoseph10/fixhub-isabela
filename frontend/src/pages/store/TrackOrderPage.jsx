@@ -94,7 +94,7 @@ export default function TrackOrderPage() {
     const previousDescription = descriptionMetaElement?.getAttribute("content");
     const previousCanonical = canonicalElement?.getAttribute("href");
     const previousOgUrl = ogUrlElement?.getAttribute("content");
-    document.title = "Track Order | Mighty Couple";
+    document.title = "Track Order | FixHub Isabela";
 
     const activeDescriptionMeta = descriptionMetaElement || document.createElement("meta");
     const activeCanonicalElement = canonicalElement || document.createElement("link");
@@ -105,7 +105,7 @@ export default function TrackOrderPage() {
       document.head.appendChild(activeDescriptionMeta);
     }
 
-    activeDescriptionMeta.setAttribute("content", "Track your Mighty Couple order status, payment proof, shipping progress, and delivery timeline.");
+    activeDescriptionMeta.setAttribute("content", "Track your FixHub Isabela order status, payment proof, shipping progress, and delivery timeline.");
 
     if (!canonicalElement) {
       activeCanonicalElement.setAttribute("rel", "canonical");

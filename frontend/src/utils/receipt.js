@@ -17,7 +17,7 @@ function escapeHtml(value = "") {
     .replaceAll("'", "&#39;");
 }
 
-export function printOrderReceipt(order, storeName = "Mighty Couple") {
+export function printOrderReceipt(order, storeName = "FixHub Isabela") {
   if (!order || typeof window === "undefined") {
     return false;
   }

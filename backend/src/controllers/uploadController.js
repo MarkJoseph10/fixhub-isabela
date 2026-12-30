@@ -35,7 +35,7 @@ export function uploadBufferToCloudinary(file, type, options = {}) {
   file.mimetype = detected.mimeType;
 
   const resourceType = options.resourceType || (type === "video" ? "video" : "image");
-  const folder = options.folder || (type === "video" ? "shopverse/videos" : "shopverse/images");
+  const folder = options.folder || (type === "video" ? "fixhub/videos" : "fixhub/images");
 
   return new Promise((resolve, reject) => {
     const uploadStream = cloudinary.uploader.upload_stream(

@@ -596,7 +596,7 @@ async function uploadConversationAttachments(files = []) {
     files.map(async (file) => {
       const type = file.mimetype.startsWith("video/") ? "video" : "image";
       const result = await uploadBufferToCloudinary(file, type, {
-        folder: type === "video" ? "shopverse/chat/videos" : "shopverse/chat/images"
+        folder: type === "video" ? "fixhub/chat/videos" : "fixhub/chat/images"
       });
 
       return {

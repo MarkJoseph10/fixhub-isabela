@@ -86,7 +86,7 @@ export default function Navbar() {
     .toUpperCase();
   const messagesRoute = isAdmin ? "/admin/messages" : isSeller ? "/seller/messages" : "/messages";
   const userLabel = user?.sellerProfile?.displayName || user?.name || settings.storeName;
-  const userInitials = (user?.name || settings.storeName || "MC")
+  const userInitials = (user?.name || settings.storeName || "FH")
     .split(" ")
     .slice(0, 2)
     .map((part) => part[0] || "")
@@ -360,12 +360,12 @@ export default function Navbar() {
                   fetchpriority="high"
                 />
               ) : (
-                initials || "MC"
+                initials || "FH"
               )}
             </div>
             <div className="min-w-0">
               <p className="truncate text-[9px] uppercase tracking-[0.16em] text-slate-400 sm:text-[11px]">{settings.storeName}</p>
-              <p className="text-[13px] font-semibold leading-tight text-white sm:text-[0.95rem]">Commerce Platform</p>
+              <p className="text-[13px] font-semibold leading-tight text-white sm:text-[0.95rem]">Gadgets &amp; Repair</p>
             </div>
           </Link>
 
@@ -415,7 +415,7 @@ export default function Navbar() {
                         className="h-full w-full object-cover"
                       />
                     ) : (
-                      userInitials || "MC"
+                      userInitials || "FH"
                     )}
                   </span>
                 ) : (
@@ -445,7 +445,7 @@ export default function Navbar() {
                             className="h-full w-full object-cover"
                           />
                         ) : (
-                          user ? userInitials || "MC" : "MC"
+                          user ? userInitials || "FH" : "FH"
                         )}
                       </span>
                       <div className="min-w-0">

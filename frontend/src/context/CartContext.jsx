@@ -17,10 +17,10 @@ function resolveProductStock(product, variant = null) {
 }
 
 export function CartProvider({ children }) {
-  const storedSelectionRaw = localStorage.getItem("shopverse-cart-selected");
+  const storedSelectionRaw = localStorage.getItem("fixhub-cart-selected");
   const { isAuthenticated } = useAuth();
   const [items, setItems] = useState(() => {
-    const saved = localStorage.getItem("shopverse-cart");
+    const saved = localStorage.getItem("fixhub-cart");
     const parsed = saved ? JSON.parse(saved) : [];
 
     return parsed.map((item) => ({
@@ -38,7 +38,7 @@ export function CartProvider({ children }) {
   const [selectionInitialized, setSelectionInitialized] = useState(() => Boolean(storedSelectionRaw));
 
   useEffect(() => {
-    localStorage.setItem("shopverse-cart", JSON.stringify(items));
+    localStorage.setItem("fixhub-cart", JSON.stringify(items));
   }, [items]);
 
   useEffect(() => {
@@ -57,7 +57,7 @@ export function CartProvider({ children }) {
   }, [items, selectedCartKeys, selectionInitialized]);
 
   useEffect(() => {
-    localStorage.setItem("shopverse-cart-selected", JSON.stringify(selectedCartKeys));
+    localStorage.setItem("fixhub-cart-selected", JSON.stringify(selectedCartKeys));
   }, [selectedCartKeys]);
 
   const value = useMemo(

@@ -1,10 +1,11 @@
 import { useEffect, useMemo, useState } from "react";
 import { Capacitor } from "@capacitor/core";
 import api from "../../api/client";
+import { resolveApiOrigin } from "../../api/baseUrl";
 import { peso } from "../../utils/commerce";
 import { resolveMediaUrl } from "../../utils/media";
 
-const mediaBaseUrl = (import.meta.env.VITE_API_URL || "http://localhost:5000/api").replace("/api", "");
+const mediaBaseUrl = resolveApiOrigin();
 
 function withAbsoluteUrl(url = "") {
   return resolveMediaUrl(url);

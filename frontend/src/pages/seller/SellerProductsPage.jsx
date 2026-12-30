@@ -19,11 +19,12 @@ import {
 } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 import api from "../../api/client";
+import { resolveApiOrigin } from "../../api/baseUrl";
 import TagInput from "../../components/admin/TagInput";
 import { peso } from "../../utils/commerce";
 import { resolveMediaUrl } from "../../utils/media";
 
-const mediaBaseUrl = (import.meta.env.VITE_API_URL || "http://localhost:5000/api").replace("/api", "");
+const mediaBaseUrl = resolveApiOrigin();
 const maxVideoSizeBytes = 20 * 1024 * 1024;
 const maxVideoDurationSeconds = 30;
 

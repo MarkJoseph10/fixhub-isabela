@@ -10,10 +10,10 @@ if (hasReleaseKeystore) {
 }
 
 android {
-    namespace = "com.mightycouple.commerce"
+    namespace = "com.fixhub.app"
     compileSdk = rootProject.ext.compileSdkVersion
     defaultConfig {
-        applicationId "com.mightycouple.commerce"
+        applicationId "com.fixhub.app"
         minSdkVersion rootProject.ext.minSdkVersion
         targetSdkVersion rootProject.ext.targetSdkVersion
         versionCode 1

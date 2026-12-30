@@ -1,12 +1,13 @@
-﻿import { AnimatePresence, motion } from "framer-motion";
+import { AnimatePresence, motion } from "framer-motion";
 import { ArrowLeft, ArrowRight, Boxes, CheckCircle2, ImagePlus, PackageSearch, Plus, Sparkles, Tag, Trash2, Video } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 import TagInput from "../../components/admin/TagInput";
 import api from "../../api/client";
+import { resolveApiOrigin } from "../../api/baseUrl";
 import { peso } from "../../utils/commerce";
 import { resolveMediaUrl } from "../../utils/media";
 
-const mediaBaseUrl = (import.meta.env.VITE_API_URL || "http://localhost:5000/api").replace("/api", "");
+const mediaBaseUrl = resolveApiOrigin();
 const maxVideoSizeBytes = 20 * 1024 * 1024;
 const maxVideoDurationSeconds = 30;
 

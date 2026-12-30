@@ -1,4 +1,6 @@
-const mediaBaseUrl = (import.meta.env.VITE_API_URL || "http://localhost:5000/api").replace("/api", "");
+import { resolveApiOrigin } from "../api/baseUrl";
+
+const mediaBaseUrl = resolveApiOrigin();
 
 function buildCloudinaryTransformString(options = {}) {
   const transforms = ["f_auto", "q_auto", "dpr_auto", "fl_progressive"];

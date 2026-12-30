@@ -4,11 +4,24 @@ import { validateDatabaseSchema } from "../db/schema.js";
 
 dotenv.config();
 
-const defaultClientUrl = "http://localhost:5173";
-const clientUrls = (process.env.CLIENT_URL || defaultClientUrl)
-  .split(",")
-  .map((value) => value.trim())
-  .filter(Boolean);
+// CLIENT_URL (comma-separated) always wins when set, so the currently
+// deployed service keeps working with its existing Render env value until
+// the service rename is done and CLIENT_URL is updated there. Only when it
+// is unset do these brand defaults apply: the FixHub Isabela website first
+// in production (it is also the base for password-reset links), local dev
+// first otherwise. Both origins stay allowed either way.
+const brandClientUrl = "https://fixhub-isabela.onrender.com";
+const localClientUrl = "http://localhost:5173";
+const defaultClientUrls =
+  process.env.NODE_ENV === "production"
+    ? [brandClientUrl, localClientUrl]
+    : [localClientUrl, brandClientUrl];
+const defaultClientUrl = defaultClientUrls[0];
+const clientUrls = process.env.CLIENT_URL
+  ? process.env.CLIENT_URL.split(",")
+      .map((value) => value.trim())
+      .filter(Boolean)
+  : defaultClientUrls;
 
 const nodeEnv = process.env.NODE_ENV || "development";
 const isProduction = nodeEnv === "production";

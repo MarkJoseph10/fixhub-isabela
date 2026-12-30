@@ -462,7 +462,7 @@ function printRepairReceipt(repairRequest) {
         </table>
         <div class="certificate">
           <h3>Repair completion certificate</h3>
-          <p>This document confirms that ${title} under request ${escapeHtml(repairRequest.requestNumber)} was processed through the Mighty Couple repair workflow.</p>
+          <p>This document confirms that ${title} under request ${escapeHtml(repairRequest.requestNumber)} was processed through the FixHub Isabela repair workflow.</p>
           <p>Status: ${escapeHtml(getRepairStatusLabel(repairRequest.status))}</p>
           <p>Customer: ${escapeHtml(repairRequest.customer?.name || repairRequest.customer?.email || "Customer")}</p>
         </div>

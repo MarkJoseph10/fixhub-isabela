@@ -8,7 +8,7 @@ const featureCards = [
   {
     icon: Smartphone,
     title: "Native Android experience",
-    description: "Install the actual Mighty Couple app on your phone instead of using the browser storefront."
+    description: "Install the actual FixHub app on your phone instead of using the browser storefront."
   },
   {
     icon: Bell,
@@ -37,14 +37,14 @@ const installSteps = [
     description: "If Android prompts you, allow installs from your browser or file manager for this one source."
   },
   {
-    title: "Open Mighty Couple",
+    title: "Open FixHub",
     description: "Install the package, launch the app, and sign in to start shopping, tracking orders, and receiving updates."
   }
 ];
 
 export default function AndroidDownloadPage() {
   const { settings } = useStoreSettings();
-  const storeName = settings.storeName || "Mighty Couple";
+  const storeName = settings.storeName || "FixHub Isabela";
   const mobileApp = settings.mobileApp || {};
   const downloadUrl = resolveAndroidDownloadUrl(settings);
   const heroImageUrl = resolveMediaUrl(settings.heroImage?.url || settings.banner?.url || settings.logo?.url || "");

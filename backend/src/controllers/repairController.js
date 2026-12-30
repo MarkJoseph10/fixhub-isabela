@@ -708,7 +708,7 @@ async function uploadRepairFiles(files = [], folder) {
     files.map(async (file) => {
       const type = file.mimetype.startsWith("video/") ? "video" : "image";
       const result = await uploadBufferToCloudinary(file, type, {
-        folder: `shopverse/repairs/${folder}`
+        folder: `fixhub/repairs/${folder}`
       });
 
       return {

@@ -31,7 +31,7 @@ export default function ShippingPolicyPage() {
   return (
     <InfoPageShell
       eyebrow="Shipping Policy"
-      title="How Mighty Couple ships your orders"
+      title="How FixHub Isabela ships your orders"
       description="We ship gadgets nationwide in the Philippines with transparent fees, delivery estimates, and tracking updates."
     >
       <div className="grid gap-4 md:grid-cols-3">

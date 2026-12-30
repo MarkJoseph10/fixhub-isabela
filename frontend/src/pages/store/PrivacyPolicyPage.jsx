@@ -4,7 +4,7 @@ export default function PrivacyPolicyPage() {
   return (
     <InfoPageShell
       eyebrow="Privacy Policy"
-      title="How Mighty Couple handles customer data"
+      title="How FixHub Isabela handles customer data"
       description="We only collect the information needed to process orders, support customers, and keep the store operating smoothly."
     >
       <div className="grid gap-6 lg:grid-cols-2">
@@ -30,7 +30,7 @@ export default function PrivacyPolicyPage() {
         <div className="mt-4 space-y-3 text-slate-300">
           <p>We do not sell your personal data to other companies.</p>
           <p>We only share information when it is necessary to complete your order, verify payments, or comply with legal obligations.</p>
-            <p>If you have privacy questions, contact us at <a href="mailto:supportmightycouple@gmail.com" className="text-slate-100 hover:text-white">supportmightycouple@gmail.com</a>.</p>
+            <p>If you have privacy questions, contact us at <a href="mailto:support@fixhub-isabela.example" className="text-slate-100 hover:text-white">support@fixhub-isabela.example</a>.</p>
         </div>
       </section>
     </InfoPageShell>

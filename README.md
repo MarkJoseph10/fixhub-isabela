@@ -1,4 +1,13 @@
-# ShopVerse Commerce
+# FixHub Isabela
+
+Website brand: **FixHub Isabela** (https://fixhub-isabela.onrender.com).
+Android app name: **FixHub** (package `com.fixhub.app`, APK file
+`fixhub-release.apk`). Backend API:
+https://fixhub-isabela-api.onrender.com.
+
+> Support email in code/docs is the placeholder
+> `support@fixhub-isabela.example`. Replace it with the real support inbox
+> before public launch; `.example` addresses do not receive mail.
 
 A beginner-friendly but scalable full-stack eCommerce starter inspired by modern Shopify-style workflows.
 
@@ -14,7 +23,7 @@ It includes:
 ## Folder structure
 
 ```text
-shopverse-commerce/
+fixhub-isabela/
 |-- backend/
 |   |-- uploads/
 |   |-- .env.example
@@ -218,7 +227,7 @@ npm -v
 
 Project location:
 
-`D:\VS Code Files\shopverse-commerce`
+`D:\VS Code Files\fixhub-isabela`
 
 ### 3. Install dependencies
 
@@ -312,6 +321,60 @@ This repo now uses a native-first deployment flow:
   `fixhub` schema (no new Supabase project)
 - Client app: Android build from the Capacitor project in `frontend/android`
 
+### Renaming the live Render services (one-time)
+
+The code and `render.yaml` already use the brand names
+(`fixhub-isabela` website, `fixhub-isabela-api` backend), and every URL in
+code is env-driven with the brand URL only as fallback, so the currently
+deployed services keep working on their existing env values until this
+rename is done. Do **not** apply/sync the Blueprint before renaming:
+a Blueprint whose service names differ from the existing services can
+create new services instead of renaming the existing ones.
+
+1. In the Render dashboard, open the existing backend service and check
+   its current `CLIENT_URL`. Add the new website origin to it (keep the
+   current origin too, comma-separated) so CORS accepts both during the
+   transition, e.g.
+   `CLIENT_URL=<current-website-url>,https://fixhub-isabela.onrender.com`.
+   The first entry is the base for password-reset links.
+2. Rename the existing backend service to `fixhub-isabela-api`
+   (service **Settings** > **Name**). Confirm the resulting URL is
+   https://fixhub-isabela-api.onrender.com (if Render shows a suffixed
+   URL because the name was taken, use that actual URL everywhere below
+   instead) and that `https://fixhub-isabela-api.onrender.com/api/health`
+   returns ok.
+3. On the existing website service, set
+   `VITE_API_URL=https://fixhub-isabela-api.onrender.com/api` and
+   redeploy it (Vite env values are baked in at build time, so an env
+   change without a rebuild does nothing).
+4. Rename the existing website service to `fixhub-isabela` and confirm
+   https://fixhub-isabela.onrender.com loads and its API calls succeed.
+   The old `onrender.com` URLs stop working after a rename; there is no
+   automatic redirect.
+5. Set the backend `CLIENT_URL` to its final value, new origin first:
+   `CLIENT_URL=https://fixhub-isabela.onrender.com,http://localhost:5173`
+   (drop the old origin once the new site is verified).
+6. Update live data that code defaults do not overwrite: in the admin
+   Settings page set store name `FixHub Isabela`, logo/banner/hero alt
+   text, SEO title/description, social links, and
+   `mobileApp.androidUpdateUrl` if it still points at the old backend or
+   old APK filename (the fallback download is now
+   `https://fixhub-isabela-api.onrender.com/downloads/fixhub-release.apk`).
+   Also update `ALERT_FROM_EMAIL` / `ALERT_REPLY_TO_EMAIL` in Render if
+   they still carry the old brand/support address.
+7. Update external links: the website link on the FixHub Isabela
+   Facebook Page, and any Google/Facebook OAuth allowed origins or
+   redirect URIs, to https://fixhub-isabela.onrender.com.
+8. Android (Phase 4 APK): rebuild with package `com.fixhub.app` and app
+   name `FixHub`, with `VITE_NATIVE_API_URL` unset (brand API fallback)
+   or set to the new API URL, publish the build as `fixhub-release.apk`,
+   and replace `backend/public/downloads/fixhub-release.apk`. The new
+   package id installs as a new app; installs of the old package will
+   not auto-update to it.
+9. Verify end to end: health check, website load, login, public store
+   settings show `FixHub Isabela`, APK download link, and a password
+   reset email link pointing at the new website URL.
+
 ### 1. Push the project to GitHub
 
 Render imports directly from GitHub, so make sure the latest version of this project is pushed to the repository you want to deploy.
@@ -364,12 +427,12 @@ In Render:
 
 That Blueprint creates:
 
-- `shopverse-api` for the Express backend
-- `shopverse-web` for the Android download portal website
+- `fixhub-isabela-api` for the Express backend
+- `fixhub-isabela` for the Android download portal website
 
 ### 4. Set backend environment variables in Render
 
-Add these values to `shopverse-api` (the Blueprint in `render.yaml`
+Add these values to `fixhub-isabela-api` (the Blueprint in `render.yaml`
 already sets `NODE_ENV=production` and `DATABASE_SCHEMA=fixhub`; confirm
 they are present). If an old `MONGO_URI` env var still exists on the
 service, **delete it** -- FixHub no longer uses MongoDB.
@@ -379,14 +442,14 @@ NODE_ENV=production
 DATABASE_SCHEMA=fixhub
 DATABASE_URL=postgresql://postgres.<project-ref>:<database-password>@aws-0-ap-southeast-1.pooler.supabase.com:6543/postgres
 JWT_SECRET=replace-this-with-a-long-secret
-CLIENT_URL=http://localhost:5173,https://shopverse-web.onrender.com
-ADMIN_NAME=ShopVerse Admin
+CLIENT_URL=http://localhost:5173,https://fixhub-isabela.onrender.com
+ADMIN_NAME=FixHub Isabela Admin
 ADMIN_EMAIL=your-admin-email@example.com
 ADMIN_PASSWORD=replace-this-with-a-strong-password
 STRIPE_SECRET_KEY=
 RESEND_API_KEY=re_xxxxxxxxx
-ALERT_FROM_EMAIL=Mighty Couple <alerts@your-domain.com>
-ALERT_REPLY_TO_EMAIL=supportmightycouple@gmail.com
+ALERT_FROM_EMAIL=FixHub Isabela <alerts@your-domain.com>
+ALERT_REPLY_TO_EMAIL=support@fixhub-isabela.example
 CJ_API_KEY=
 ALIEXPRESS_APP_KEY=
 SPOCKET_API_KEY=
@@ -410,8 +473,8 @@ Example:
 
 ```env
 RESEND_API_KEY=re_xxxxxxxxx
-ALERT_FROM_EMAIL=Mighty Couple <alerts@your-domain.com>
-ALERT_REPLY_TO_EMAIL=supportmightycouple@gmail.com
+ALERT_FROM_EMAIL=FixHub Isabela <alerts@your-domain.com>
+ALERT_REPLY_TO_EMAIL=support@fixhub-isabela.example
 ```
 
 For local browser development plus the live website portal, keep `CLIENT_URL` pointed at both the local frontend and the deployed download site. Native Android requests are already allowed by the backend CORS rules for Capacitor origins.
@@ -425,7 +488,7 @@ The browser site is now a native app download portal, not the storefront itself.
 If that field is left blank, the website and native update prompt both fall back to:
 
 ```text
-https://your-backend.onrender.com/downloads/mightycouple-release.apk
+https://fixhub-isabela-api.onrender.com/downloads/fixhub-release.apk
 ```
 
 That makes it possible to host the signed APK from the backend while keeping the shopping experience inside the installed Android app.
@@ -436,7 +499,7 @@ Android push notifications are wired in the app and backend, but real remote pus
 
 #### Backend env values
 
-Add these to `shopverse-api`:
+Add these to `fixhub-isabela-api`:
 
 ```env
 FIREBASE_PROJECT_ID=your-firebase-project-id
@@ -468,7 +531,7 @@ This file is ignored by Git on purpose and should not be committed.
 2. Add an Android app with package name:
 
 ```text
-com.mightycouple.commerce
+com.fixhub.app
 ```
 
 3. Download `google-services.json` and copy it into `frontend/android/app/google-services.json`.
@@ -488,10 +551,10 @@ npx cap sync android
 
 ### 5. Set frontend environment variables in Render
 
-Add this value to `shopverse-web`:
+Add this value to `fixhub-isabela`:
 
 ```env
-VITE_API_URL=https://shopverse-api.onrender.com/api
+VITE_API_URL=https://fixhub-isabela-api.onrender.com/api
 ```
 
 ### 6. Build and sync the Android app
@@ -509,8 +572,8 @@ npx cap sync android
 Check these before distribution:
 
 - Website home/download page
-- Backend health check: `https://your-backend.onrender.com/api/health`
-- APK direct download: `https://your-backend.onrender.com/downloads/mightycouple-release.apk`
+- Backend health check: `https://fixhub-isabela-api.onrender.com/api/health`
+- APK direct download: `https://fixhub-isabela-api.onrender.com/downloads/fixhub-release.apk`
 - Login using the custom `ADMIN_EMAIL` and `ADMIN_PASSWORD` you set in Render
 - Product creation and checkout flow
 - Push notification registration and delivery on Android

@@ -1,6 +1,12 @@
+# FixHub Isabela services: fixhub-isabela (website) and
+# fixhub-isabela-api (backend). WARNING: applying this Blueprint while the
+# existing live services still have their old names can create NEW services
+# instead of renaming the existing ones. Rename the existing services in
+# the Render dashboard first (see README "Renaming the live Render
+# services"), then sync/apply the Blueprint.
 services:
   - type: web
-    name: shopverse-api
+    name: fixhub-isabela-api
     runtime: node
     plan: free
     region: singapore
@@ -41,7 +47,7 @@ services:
         sync: false
 
   - type: web
-    name: shopverse-web
+    name: fixhub-isabela
     runtime: static
     rootDir: frontend
     buildCommand: npm install && npm run build

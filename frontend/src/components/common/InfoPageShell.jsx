@@ -18,7 +18,7 @@ export default function InfoPageShell({ eyebrow, title, description, children })
     const activeOgUrlElement = ogUrlElement || document.createElement("meta");
     const canonicalUrl = getSiteUrl(window.location.pathname + window.location.search);
 
-    document.title = `${title} | Mighty Couple`;
+    document.title = `${title} | FixHub Isabela`;
 
     if (createdDescriptionMeta) {
       activeDescriptionMeta.setAttribute("name", "description");

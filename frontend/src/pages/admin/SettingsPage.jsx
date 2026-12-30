@@ -60,7 +60,7 @@ function createPromoCode() {
 
 function buildSettingsForm(settings) {
   return {
-    storeName: settings.storeName || "Mighty Couple",
+    storeName: settings.storeName || "FixHub Isabela",
     logoUrl: settings.logo?.url || "",
     bannerUrl: settings.banner?.url || "",
     heroImageUrl: settings.heroImage?.url || "",
@@ -1796,7 +1796,7 @@ function DashboardPage() {
                             />
                             <div className="relative z-10 max-w-sm">
                               <p className="text-xs uppercase tracking-[0.28em] text-cyan-100/75">Live background preview</p>
-                              <h3 className="mt-3 text-2xl font-semibold text-white sm:text-3xl">{settingsForm.storeName || "Mighty Couple"}</h3>
+                              <h3 className="mt-3 text-2xl font-semibold text-white sm:text-3xl">{settingsForm.storeName || "FixHub Isabela"}</h3>
                               <p className="mt-2 text-sm text-slate-200/90">
                                 Your shoppers will see this branded backdrop across the store while cards and controls stay readable above it.
                               </p>
@@ -1831,7 +1831,7 @@ function DashboardPage() {
                                 )}
                               </div>
                               <div className="min-w-0">
-                                <p className="truncate text-sm font-medium text-white">{settingsForm.storeName || "Mighty Couple"}</p>
+                                <p className="truncate text-sm font-medium text-white">{settingsForm.storeName || "FixHub Isabela"}</p>
                                 <p className="text-xs text-slate-400">https://store.example</p>
                               </div>
                             </div>

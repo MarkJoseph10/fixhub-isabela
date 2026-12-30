@@ -35,7 +35,7 @@ export default function WebDownloadLayout() {
   const { user, isAuthenticated } = useAuth();
   const downloadUrl = resolveAndroidDownloadUrl(settings);
   const logoUrl = resolveMediaUrl(settings.logo?.url || "");
-  const storeName = settings.storeName || "Mighty Couple";
+  const storeName = settings.storeName || "FixHub Isabela";
   const accountPath = getRoleHomePath(user);
   const accountLabel = user?.role === "admin" ? "Admin Dashboard" : user?.role === "seller" ? "Seller Dashboard" : "My Account";
 
@@ -113,11 +113,11 @@ export default function WebDownloadLayout() {
 
             <div className="flex flex-wrap gap-3">
               <a
-                href="mailto:supportmightycouple@gmail.com"
+                href="mailto:support@fixhub-isabela.example"
                 className="inline-flex items-center gap-2 rounded-full border border-white/10 bg-white/5 px-4 py-2 text-slate-100 transition hover:bg-white/10"
               >
                 <ExternalLink size={15} />
-                supportmightycouple@gmail.com
+                support@fixhub-isabela.example
               </a>
               <a
                 href={downloadUrl}

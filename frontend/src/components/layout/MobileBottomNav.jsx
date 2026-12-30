@@ -79,7 +79,7 @@ export default function MobileBottomNav() {
   const isNativeApp = Capacitor.isNativePlatform();
 
   const userLabel = user?.sellerProfile?.displayName || user?.name || settings.storeName;
-  const userInitials = (user?.name || settings.storeName || "MC")
+  const userInitials = (user?.name || settings.storeName || "FH")
     .split(" ")
     .slice(0, 2)
     .map((part) => part[0] || "")
@@ -270,7 +270,7 @@ export default function MobileBottomNav() {
                       className="h-full w-full object-cover"
                     />
                   ) : (
-                    userInitials || "MC"
+                    userInitials || "FH"
                   )}
                 </span>
                 <div className="min-w-0">

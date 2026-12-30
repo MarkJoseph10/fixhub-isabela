@@ -166,7 +166,7 @@ const contentSchema = new Schema(
     heroEyebrow: { type: String, default: "Affordable gadgets for every budget" },
     heroTitle: {
       type: String,
-      default: "Mighty Couple makes phones, laptops, and trending tech feel reachable."
+      default: "FixHub Isabela makes phones, laptops, and trending tech feel reachable."
     },
     heroDescription: {
       type: String,
@@ -183,7 +183,7 @@ const contentSchema = new Schema(
     },
     nextStepTitle: {
       type: String,
-      default: "Turn Mighty Couple into a gadget brand people trust"
+      default: "Turn FixHub Isabela into a gadget brand people trust"
     },
     nextStepDescription: {
       type: String,
@@ -196,11 +196,11 @@ const contentSchema = new Schema(
 
 const seoSchema = new Schema(
   {
-    title: { type: String, default: "Mighty Couple Commerce Platform" },
+    title: { type: String, default: "FixHub Isabela" },
     description: {
       type: String,
       default:
-        "Shop phones, laptops, gadgets, and installment-ready deals from Mighty Couple."
+        "Shop phones, laptops, gadgets, and installment-ready deals from FixHub Isabela."
     },
     socialImage: { type: String, default: "" }
   },
@@ -316,7 +316,7 @@ const storeSettingsSchema = new Schema(
   {
     storeName: {
       type: String,
-      default: "Mighty Couple",
+      default: "FixHub Isabela",
       trim: true
     },
     logo: mediaSchema,

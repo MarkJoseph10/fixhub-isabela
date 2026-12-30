@@ -1,7 +1,7 @@
 import { Capacitor } from "@capacitor/core";
 import { Preferences } from "@capacitor/preferences";
 
-const PUSH_TOKEN_KEY = "shopverse-push-token";
+const PUSH_TOKEN_KEY = "fixhub-push-token";
 
 export function getStoredPushTokenSync() {
   if (typeof window === "undefined") {

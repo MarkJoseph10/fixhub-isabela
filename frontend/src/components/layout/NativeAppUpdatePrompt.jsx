@@ -42,7 +42,7 @@ export default function NativeAppUpdatePrompt() {
       .catch(() => {});
 
     try {
-      setDismissedVersion(window.localStorage.getItem("shopverse-dismissed-update-version") || "");
+      setDismissedVersion(window.localStorage.getItem("fixhub-dismissed-update-version") || "");
     } catch {
       // Ignore local storage failures.
     }
@@ -95,7 +95,7 @@ export default function NativeAppUpdatePrompt() {
               type="button"
               onClick={() => {
                 try {
-                  window.localStorage.setItem("shopverse-dismissed-update-version", latestVersion);
+                  window.localStorage.setItem("fixhub-dismissed-update-version", latestVersion);
                 } catch {
                   // Ignore local storage failures.
                 }
@@ -126,7 +126,7 @@ export default function NativeAppUpdatePrompt() {
                 type="button"
                 onClick={() => {
                   try {
-                    window.localStorage.setItem("shopverse-dismissed-update-version", latestVersion);
+                    window.localStorage.setItem("fixhub-dismissed-update-version", latestVersion);
                   } catch {
                     // Ignore local storage failures.
                   }

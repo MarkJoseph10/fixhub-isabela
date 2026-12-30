@@ -1,7 +1,7 @@
 import { Capacitor } from "@capacitor/core";
 import { Preferences } from "@capacitor/preferences";
 
-const PUSH_DEVICE_ID_KEY = "shopverse-push-device-id";
+const PUSH_DEVICE_ID_KEY = "fixhub-push-device-id";
 
 function buildDeviceId() {
   if (typeof crypto !== "undefined" && typeof crypto.randomUUID === "function") {

@@ -4,7 +4,7 @@ import { useAuth } from "./AuthContext";
 import { startRealtimeClient, stopRealtimeClient, subscribeRealtime } from "../services/realtimeClient";
 
 const NotificationContext = createContext(null);
-const BROWSER_ALERTS_KEY = "shopverse-browser-alerts";
+const BROWSER_ALERTS_KEY = "fixhub-browser-alerts";
 
 export function NotificationProvider({ children }) {
   const { user } = useAuth();
@@ -44,7 +44,7 @@ export function NotificationProvider({ children }) {
         return;
       }
 
-      const browserNotification = new window.Notification(notification.title || "Shopverse notification", {
+      const browserNotification = new window.Notification(notification.title || "FixHub notification", {
         body: notification.message || "",
         tag: notification._id,
         silent: false
@@ -155,7 +155,7 @@ export function NotificationProvider({ children }) {
       return undefined;
     }
 
-    const token = window.localStorage.getItem("shopverse-token");
+    const token = window.localStorage.getItem("fixhub-token");
     startRealtimeClient(token);
 
     return () => {

@@ -22,8 +22,8 @@ export default function Footer() {
             </p>
             <p>
               Support:{" "}
-              <a href="mailto:supportmightycouple@gmail.com" className="text-slate-200 transition hover:text-white">
-                supportmightycouple@gmail.com
+              <a href="mailto:support@fixhub-isabela.example" className="text-slate-200 transition hover:text-white">
+                support@fixhub-isabela.example
               </a>
             </p>
           </div>

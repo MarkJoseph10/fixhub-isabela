@@ -1,6 +1,6 @@
 import { resolveMediaUrl } from "./media";
 
-const storageKey = "shopverse-recently-viewed";
+const storageKey = "fixhub-recently-viewed";
 
 export function readRecentlyViewed() {
   const saved = localStorage.getItem(storageKey);

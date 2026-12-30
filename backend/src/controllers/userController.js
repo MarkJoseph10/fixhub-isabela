@@ -283,7 +283,7 @@ export const updateMyAccountProfile = asyncHandler(async (req, res) => {
     }
 
     const result = await uploadBufferToCloudinary(req.file, "image", {
-      folder: "shopverse/profile-images"
+      folder: "fixhub/profile-images"
     });
     user.avatar = result.secure_url || user.avatar;
   }
