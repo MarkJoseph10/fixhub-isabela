@@ -11,7 +11,7 @@ const uploadLimit = createRateLimiter({
   message: "Too many uploads. Please try again in a few minutes."
 });
 
-router.post("/", protect, authorize("admin", "seller"), uploadLimit, upload.single("image"), uploadImage);
-router.post("/video", protect, authorize("admin", "seller"), uploadLimit, uploadVideo.single("video"), uploadVideoFile);
+router.post("/", protect, authorize("admin"), uploadLimit, upload.single("image"), uploadImage);
+router.post("/video", protect, authorize("admin"), uploadLimit, uploadVideo.single("video"), uploadVideoFile);
 
 export default router;

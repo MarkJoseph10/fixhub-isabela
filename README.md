@@ -5,20 +5,26 @@ Android app name: **FixHub** (package `com.fixhub.app`, APK file
 `fixhub-release.apk`). Backend API:
 https://fixhub-isabela-api.onrender.com.
 
-> Support email in code/docs is the placeholder
-> `support@fixhub-isabela.example`. Replace it with the real support inbox
-> before public launch; `.example` addresses do not receive mail.
-
-A beginner-friendly but scalable full-stack eCommerce starter inspired by modern Shopify-style workflows.
+**Repair only** (MJ decision, Dec 30, 2026): solo cellphone and laptop
+repair shop in Aurora, Isabela. LCD, battery, buttons, keyboard, and
+software repair; replacement parts only, no board-level repair. There is
+no parts shop, marketplace, seller program, dropshipping, or installment
+plan. See `docs/phase2-repair-only.md` for what was disabled and what
+decisions are still open (Facebook Page URL, shop hours, exact address,
+price ranges, warranty days, support email).
 
 It includes:
 
-- JWT-based authentication with admin and customer roles
-- Admin dashboard for branding, shipping, promotions, payments, products, orders, customers, and analytics
-- Customer storefront with social proof, reviews, wishlist, guest checkout, COD-friendly order tracking, and recently viewed products
-- Stripe-ready payment initialization plus tracked manual payment options for GCash, Maya, bank transfer, PayPal sandbox, and COD
-- Dropshipping provider adapters for AliExpress, CJ Dropshipping, and Spocket
+- Public repair page (no account): services, scope, booking request form,
+  and repair tracking by request number + contact number
+- Customer accounts: repair bookings, quote approval, repair chat,
+  notifications
+- Admin (MJ): repair queue with status workflow, quotes, slots, finalize,
+  claim code, customers, messages, settings
 - React + Tailwind frontend and Express + Supabase Postgres backend
+
+Old marketplace code and data remain in the repo/database but are not
+routed or reachable; see the Phase 2 doc before re-enabling anything.
 
 ## Folder structure
 

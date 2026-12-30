@@ -3,7 +3,6 @@ import { useLocation, useSearchParams } from "react-router-dom";
 import { AlertTriangle, Bell, Camera, ImagePlus, Inbox, LoaderCircle, Mail, MessageSquare, Paperclip, Search, Send, ShieldAlert } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import api from "../../api/client";
-import ChatConversationProductCard from "../../components/common/ChatConversationProductCard";
 import ChatMessageAttachments from "../../components/common/ChatMessageAttachments";
 import ChatPendingAttachments from "../../components/common/ChatPendingAttachments";
 import { useAuth } from "../../context/AuthContext";
@@ -12,33 +11,25 @@ import { useNotifications } from "../../context/NotificationContext";
 import { captureImageFile, isNativeMediaAvailable, pickImageFile } from "../../utils/nativeMedia";
 
 const customerQuickReplies = [
-  "Available pa po ba ito?",
-  "Pwede COD?",
-  "Magkano po shipping?",
-  "Kailan po ito mashi-ship?"
+  "Kumusta po ang repair ko?",
+  "Magkano po ang estimate?",
+  "Kailan po pwede i-pickup?",
+  "Salamat po."
 ];
 
-const sellerQuickReplies = [
-  "Available pa po ito.",
-  "On-hand stock po ito.",
-  "Pwede po COD depende sa location.",
-  "Iche-check ko po ang update ng order ninyo."
-];
 
 const adminQuickReplies = [
-  "We are reviewing this now.",
-  "This is now escalated for admin handling.",
-  "Please wait while we verify the details.",
-  "Thank you. We updated the thread."
+  "Natanggap na po ang unit ninyo, iche-check ko po muna.",
+  "Ito po ang presyo pagkatapos ma-check. I-confirm niyo po muna bago ko gawin.",
+  "Ready na po for pickup ang unit ninyo.",
+  "Salamat po sa tiwala."
 ];
 
 const FILTER_OPTIONS = [
   { key: "all", label: "All" },
   { key: "unread", label: "Unread" },
   { key: "needsReply", label: "Needs reply" },
-  { key: "order", label: "Order chat" },
   { key: "repair", label: "Repair chat" },
-  { key: "product", label: "Product chat" },
   { key: "attachments", label: "With attachment" },
   { key: "escalated", label: "Escalated" },
   { key: "reported", label: "Reported" },
@@ -62,32 +53,15 @@ function formatMessageTime(value) {
 function getPageCopy(user, pathname) {
   if (pathname.startsWith("/admin")) {
     return {
-      eyebrow: "Marketplace chat",
-      title: "Admin conversation oversight",
-      description: "Monitor customer-to-seller chats, step in when needed, and keep a clean record of product and order inquiries."
+      eyebrow: "Repair chat",
+      title: "Customer repair messages",
+      description: "Reply to repair customers and keep every conversation tied to its repair request."
     };
   }
-
-  if (pathname.startsWith("/seller")) {
-    return {
-      eyebrow: "Seller inbox",
-      title: "Customer product and order inquiries",
-      description: "Reply to shoppers, monitor escalations, and keep all item or order conversations organized in one place."
-    };
-  }
-
-  if (user?.role === "seller") {
-    return {
-      eyebrow: "Messages",
-      title: "Conversation center",
-      description: "Review your linked conversations and continue product or order discussions from one place."
-    };
-  }
-
   return {
     eyebrow: "Messages",
-    title: "Your chat inbox",
-    description: "Each product or order inquiry stays linked to its original context so you and the seller can continue without losing track."
+    title: "Your repair chats",
+    description: "Each chat stays linked to your repair request so updates are easy to follow."
   };
 }
 
@@ -95,7 +69,7 @@ function getStatusCopy(status = "") {
   const normalized = String(status || "").toLowerCase();
 
   if (normalized === "waiting_seller") {
-    return "Waiting for seller reply";
+    return "Waiting for shop reply";
   }
   if (normalized === "waiting_admin") {
     return "Waiting for admin review";
@@ -118,9 +92,6 @@ function getQuickReplies(user) {
     return adminQuickReplies;
   }
 
-  if (user?.role === "seller") {
-    return sellerQuickReplies;
-  }
 
   return customerQuickReplies;
 }
@@ -142,12 +113,8 @@ function buildConversationQuery(filterKey, searchValue, orderId, repairId) {
     query.unreadOnly = true;
   } else if (filterKey === "needsReply") {
     query.needsReply = true;
-  } else if (filterKey === "order") {
-    query.contextType = "order";
   } else if (filterKey === "repair") {
     query.contextType = "repair";
-  } else if (filterKey === "product") {
-    query.contextType = "product";
   } else if (filterKey === "attachments") {
     query.withAttachments = true;
   } else if (filterKey === "escalated") {
@@ -209,18 +176,8 @@ export default function MessagesPage() {
   const contextActionTo = activeConversation?.contextType === "repair"
     ? location.pathname.startsWith("/admin")
       ? `/admin/repairs?repair=${activeConversation.repairRequest?._id || ""}`
-      : location.pathname.startsWith("/seller")
-        ? `/seller/repairs?repair=${activeConversation.repairRequest?._id || ""}`
-        : `/repairs?repair=${activeConversation.repairRequest?._id || ""}`
-    : activeConversation?.contextType === "order"
-      ? location.pathname.startsWith("/admin")
-        ? "/admin/orders"
-        : location.pathname.startsWith("/seller")
-          ? "/seller/orders"
-          : "/orders"
-      : activeConversation?.product?.slug
-        ? `/product/${activeConversation.product.slug}`
-        : "";
+      : `/repairs?repair=${activeConversation.repairRequest?._id || ""}`
+    : "";
 
   useEffect(() => {
     const timer = window.setTimeout(() => {
@@ -406,12 +363,10 @@ export default function MessagesPage() {
             {conversations.length ? (
               conversations.map((conversation) => {
                 const isActive = selectedConversationId === conversation._id;
-                const conversationTitle = conversation.contextType === "repair"
-                  ? conversation.repairRequest?.title || conversation.repairRequest?.requestNumber || conversation.subject || "Repair conversation"
-                  : conversation.order?.orderNumber || conversation.product?.name || conversation.subject || "Conversation";
-                const peerLabel = user?.role === "customer"
-                  ? `${conversation.seller?.storeName || conversation.seller?.name || "Store support"} • ${conversation.seller?.presence?.label || "Offline"}`
-                  : (conversation.customer?.name || conversation.customer?.email || "Customer");
+                const conversationTitle = conversation.repairRequest?.title || conversation.repairRequest?.requestNumber || conversation.subject || "Repair conversation";
+                const peerLabel = user?.role === "admin"
+                  ? (conversation.customer?.name || conversation.customer?.email || "Customer")
+                  : "FixHub Isabela repair shop";
 
                 return (
                   <button
@@ -432,9 +387,7 @@ export default function MessagesPage() {
                       <div className="min-w-0 flex-1">
                         <div className="flex flex-wrap items-center gap-2">
                           <p className="truncate text-sm font-semibold text-white">{conversationTitle}</p>
-                          {conversation.contextType === "order" ? (
-                            <span className="rounded-full bg-cyan-500/10 px-2 py-1 text-[10px] font-semibold uppercase tracking-[0.2em] text-cyan-100">Order</span>
-                          ) : conversation.contextType === "repair" ? (
+                          {conversation.contextType === "repair" ? (
                             <span className="rounded-full bg-violet-500/10 px-2 py-1 text-[10px] font-semibold uppercase tracking-[0.2em] text-violet-100">Repair</span>
                           ) : null}
                           {conversation.isEscalated ? (
@@ -469,18 +422,22 @@ export default function MessagesPage() {
           {activeConversation ? (
             <>
               <div className="space-y-4 border-b border-white/10 pb-5">
-                <ChatConversationProductCard
-                  product={activeConversation.product}
-                  order={activeConversation.order}
-                  repairRequest={activeConversation.repairRequest}
-                  participantLabel={
-                    user?.role === "customer"
-                      ? `Seller: ${activeConversation.seller?.storeName || activeConversation.seller?.name || "Store support"} • ${activeConversation.seller?.presence?.label || "Offline"}`
-                      : `Customer: ${activeConversation.customer?.name || activeConversation.customer?.email || "Customer"}`
-                  }
-                  actionLabel={activeConversation.contextType === "repair" ? "Open repair" : activeConversation.contextType === "order" ? "Open order" : "Open product page"}
-                  actionTo={contextActionTo}
-                />
+                <div className="rounded-[24px] border border-white/10 bg-white/5 p-4">
+                  <p className="text-xs uppercase tracking-[0.24em] text-slate-400">Repair conversation</p>
+                  <p className="mt-1.5 font-semibold text-white">
+                    {activeConversation.repairRequest?.title || activeConversation.repairRequest?.requestNumber || activeConversation.subject || "Repair chat"}
+                  </p>
+                  <p className="mt-1 text-sm text-slate-400">
+                    {user?.role === "admin"
+                      ? `Customer: ${activeConversation.customer?.name || activeConversation.customer?.email || "Customer"}`
+                      : "FixHub Isabela repair shop"}
+                  </p>
+                  {contextActionTo ? (
+                    <a href={contextActionTo} className="mt-3 inline-flex rounded-full border border-white/10 bg-white/5 px-4 py-2 text-sm font-medium text-white transition hover:bg-white/10">
+                      Open repair
+                    </a>
+                  ) : null}
+                </div>
 
                 <div className="flex flex-wrap items-center gap-2 text-xs">
                   <span className="rounded-full border border-white/10 bg-white/5 px-3 py-1.5 text-slate-200">{getStatusCopy(activeConversation.status)}</span>
@@ -760,7 +717,7 @@ export default function MessagesPage() {
               <Inbox size={28} className="mb-4 text-slate-500" />
               <p className="text-lg font-semibold text-white">Pick a conversation</p>
               <p className="mt-2 max-w-md text-sm leading-7">
-                Once a customer sends the first message, the full thread appears here with product or order context, participants, and reply history.
+                Once a customer sends the first message, the full thread appears here with the repair request and reply history.
               </p>
             </div>
           )}

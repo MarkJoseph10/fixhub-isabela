@@ -35,11 +35,11 @@ const fallbackSettings = {
     currency: "PHP"
   },
   paymentOptions: {
-    stripe: true,
-    paypal: true,
+    stripe: false,
+    paypal: false,
     gcash: true,
-    maya: true,
-    bankTransfer: true,
+    maya: false,
+    bankTransfer: false,
     cod: true
   },
   paymentDetails: {
@@ -88,30 +88,30 @@ const fallbackSettings = {
     promoCodes: []
   },
   content: {
-    announcement: "Affordable gadget deals are live.",
-    heroEyebrow: "Affordable gadgets for every budget",
-    heroTitle: "FixHub Isabela makes phones, laptops, and trending tech feel reachable.",
+    announcement: "Cellphone and laptop repair in Aurora, Isabela.",
+    heroEyebrow: "Repair only - Aurora, Isabela",
+    heroTitle: "Phone and laptop repair, checked first before you pay.",
     heroDescription:
-      "Sell brand-new or budget-friendly gadgets with stronger trust signals: ratings, real buyer counts, promo timers, flexible payments, and COD for Philippine customers.",
-    primaryCtaLabel: "Shop gadgets",
-    secondaryCtaLabel: "Track an order",
-    featuredEyebrow: "Featured categories",
-    featuredTitle: "Browse by gadget type",
-    featuredCaption: "Jump into the categories customers search for most.",
-    nextStepTitle: "Turn FixHub Isabela into a gadget brand people trust",
+      "LCD, battery, buttons, keyboard, and software repair. Replacement parts only, no board-level repair. Final price is confirmed after the unit is checked, before any repair starts.",
+    primaryCtaLabel: "Book a repair",
+    secondaryCtaLabel: "Track my repair",
+    featuredEyebrow: "Repair services",
+    featuredTitle: "What we repair",
+    featuredCaption: "Send the device model and the problem, and the price range is confirmed after check-up.",
+    nextStepTitle: "How repair works",
     nextStepDescription:
-      "Build trust with clear shipping policies, flexible payments, strong product pages, and a support channel buyers can rely on."
+      "Book a repair, wait for the quote, approve the final price, then pick up your unit when it is ready. Warranty details are confirmed before repair."
   },
   seo: {
     title: "FixHub Isabela",
-    description: "Shop phones, laptops, gadgets, and installment-ready deals from FixHub Isabela.",
+    description: "FixHub Isabela - cellphone and laptop repair in Aurora, Isabela. LCD, battery, buttons, keyboard, and software. Replacement parts only.",
     socialImage: ""
   },
   socialLinks: {
-    facebook: "https://www.facebook.com/",
-    instagram: "https://www.instagram.com/",
-    twitter: "https://x.com/",
-    linkedin: "https://www.linkedin.com/"
+    facebook: "",
+    instagram: "",
+    twitter: "",
+    linkedin: ""
   },
   notifications: {
     orderPlaced: true,
@@ -131,7 +131,7 @@ const fallbackSettings = {
     privacyPolicyUrl: "/privacy-policy",
     shippingPolicyUrl: "/shipping-policy",
     returnPolicyUrl: "/return-policy",
-    installmentTermsUrl: "/installments"
+    installmentTermsUrl: ""
   },
   maintenance: {
     enabled: false,
@@ -143,7 +143,7 @@ const fallbackSettings = {
     lowStockThreshold: 5
   },
   installment: {
-    enabled: true,
+    enabled: false,
     frequency: "weekly",
     paymentCount: 8,
     downPaymentPercent: 10,

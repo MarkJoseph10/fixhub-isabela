@@ -1,7 +1,5 @@
-import { Product } from "../models/Product.js";
 import { env } from "../config/env.js";
 import { User } from "../models/User.js";
-import { sampleProducts } from "../data/sampleProducts.js";
 import { getOrCreateStoreSettings } from "./storeSettingsService.js";
 
 // The only admin this app ever creates automatically comes from the
@@ -20,10 +18,7 @@ function getSeedAdmin() {
 }
 
 export async function ensureSeedData() {
-  const [userCount, productCount] = await Promise.all([
-    User.countDocuments(),
-    Product.countDocuments()
-  ]);
+  const userCount = await User.countDocuments();
 
   if (!userCount) {
     const admin = getSeedAdmin();
@@ -37,12 +32,8 @@ export async function ensureSeedData() {
     }
   }
 
-  // Fake sample products never seed in production, and only seed in
-  // development when explicitly opted in with SEED_SAMPLE_DATA=true.
-  if (!productCount && env.seedSampleData) {
-    await Product.insertMany(sampleProducts);
-    console.log("Seeded sample products (SEED_SAMPLE_DATA=true, non-production).");
-  }
+  // Phase 2 repair-only: no sample products are seeded in any
+  // environment (seedSampleData is ignored). The shop catalog is disabled.
 
   await getOrCreateStoreSettings();
 }

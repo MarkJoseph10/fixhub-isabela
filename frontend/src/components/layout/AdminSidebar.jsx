@@ -1,22 +1,17 @@
-import { BarChart3, Boxes, ChartColumn, Clock3, CreditCard, MessageSquare, PackageSearch, Settings2, ShoppingCart, Truck, Users, Wrench } from "lucide-react";
+import { Clock3, Home, MessageSquare, Settings2, Users, Wrench } from "lucide-react";
 import { NavLink } from "react-router-dom";
 import { useStoreSettings } from "../../context/StoreSettingsContext";
 import { resolveMediaUrl } from "../../utils/media";
 
+// Phase 2: admin is repair-focused. Repairs first, then messages,
+// customers, activity, and settings. No products/orders/dropshipping.
 const links = [
-  { to: "/admin", label: "Overview", icon: ChartColumn },
-  { to: "/admin/reports", label: "Reports", icon: BarChart3 },
-  { to: "/admin/products", label: "Products", icon: Boxes },
-  { to: "/admin/orders", label: "Orders", icon: ShoppingCart },
-  { to: "/admin/installments", label: "Installments", icon: CreditCard },
   { to: "/admin/repairs", label: "Repairs", icon: Wrench },
-  { to: "/admin/technicians", label: "Technicians", icon: Users },
   { to: "/admin/messages", label: "Messages", icon: MessageSquare },
   { to: "/admin/customers", label: "Customers", icon: Users },
-  { to: "/admin/dropshipping", label: "Dropshipping", icon: Truck },
   { to: "/admin/activity-log", label: "Activity Log", icon: Clock3 },
   { to: "/admin/settings", label: "Settings", icon: Settings2 },
-  { to: "/", label: "Storefront", icon: PackageSearch }
+  { to: "/", label: "Repair page", icon: Home }
 ];
 
 export default function AdminSidebar({ onNavigate }) {
@@ -33,17 +28,17 @@ export default function AdminSidebar({ onNavigate }) {
           )}
         </div>
         <div>
-          <p className="text-xs uppercase tracking-[0.2em] text-slate-400">Store</p>
+          <p className="text-xs uppercase tracking-[0.2em] text-slate-400">Repair shop</p>
           <p className="font-semibold text-white">{settings.storeName}</p>
         </div>
       </div>
-      <p className="mb-4 text-xs uppercase tracking-[0.3em] text-slate-400">Dashboard</p>
+      <p className="mb-4 text-xs uppercase tracking-[0.3em] text-slate-400">Admin</p>
       <nav className="space-y-2">
         {links.map(({ to, label, icon: Icon }) => (
           <NavLink
             key={to}
             to={to}
-            end={to === "/admin"}
+            end={to === "/"}
             onClick={onNavigate}
             className={({ isActive }) =>
               `flex items-center gap-3 rounded-2xl px-4 py-3 text-sm transition ${

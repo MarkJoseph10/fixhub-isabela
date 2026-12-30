@@ -7,10 +7,7 @@ const PAGE_SIZE = 10;
 
 const CATEGORY_OPTIONS = [
   { key: "all", label: "All activity" },
-  { key: "seller", label: "Seller" },
-  { key: "order", label: "Orders" },
-  { key: "installment", label: "Installments" },
-  { key: "refund", label: "Refunds" },
+  { key: "repair", label: "Repairs" },
   { key: "system", label: "System" }
 ];
 
@@ -138,7 +135,7 @@ export default function ActivityLogPage() {
           <p className="section-eyebrow">Admin activity</p>
           <h1 className="section-title mt-2">Audit log and history</h1>
           <p className="section-description mt-3">
-            Track seller actions, settings changes, order status updates, refunds, payouts, and installment decisions from one place.
+            Track repair bookings, status changes, quotes, and settings changes from one place.
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
@@ -158,22 +155,14 @@ export default function ActivityLogPage() {
         </div>
       </div>
 
-      <div className="grid gap-4 md:grid-cols-4">
+      <div className="grid gap-4 md:grid-cols-2">
         <div className="rounded-[24px] border border-white/10 bg-white/5 p-4">
           <p className="text-xs uppercase tracking-[0.28em] text-slate-400">Total</p>
           <p className="mt-2 text-3xl font-semibold text-white">{summary.all || 0}</p>
         </div>
         <div className="rounded-[24px] border border-white/10 bg-white/5 p-4">
-          <p className="text-xs uppercase tracking-[0.28em] text-slate-400">Seller</p>
-          <p className="mt-2 text-3xl font-semibold text-white">{summary.seller || 0}</p>
-        </div>
-        <div className="rounded-[24px] border border-white/10 bg-white/5 p-4">
-          <p className="text-xs uppercase tracking-[0.28em] text-slate-400">Orders</p>
-          <p className="mt-2 text-3xl font-semibold text-white">{summary.order || 0}</p>
-        </div>
-        <div className="rounded-[24px] border border-white/10 bg-white/5 p-4">
-          <p className="text-xs uppercase tracking-[0.28em] text-slate-400">Installments</p>
-          <p className="mt-2 text-3xl font-semibold text-white">{summary.installment || 0}</p>
+          <p className="text-xs uppercase tracking-[0.28em] text-slate-400">Repairs</p>
+          <p className="mt-2 text-3xl font-semibold text-white">{summary.repair || 0}</p>
         </div>
       </div>
 
@@ -224,7 +213,7 @@ export default function ActivityLogPage() {
                   <div className="flex flex-wrap items-center gap-2 text-xs uppercase tracking-[0.28em] text-slate-400">
                     <Clock3 size={14} />
                     <span>{entry.category || "system"}</span>
-                    <span>•</span>
+                    <span>-</span>
                     <span>{entry.actorRole || "system"}</span>
                   </div>
                   <h2 className="text-lg font-semibold text-white">{entry.title}</h2>
@@ -248,9 +237,9 @@ export default function ActivityLogPage() {
 
               <div className="mt-4 flex flex-wrap items-center gap-2 text-xs uppercase tracking-[0.22em] text-slate-500">
                 <span>{formatDate(entry.createdAt)}</span>
-                {entry.subjectType ? <span>• {entry.subjectType}</span> : null}
-                {entry.subjectId ? <span>• {entry.subjectId}</span> : null}
-                {entry.metadata?.action ? <span>• {entry.metadata.action}</span> : null}
+                {entry.subjectType ? <span>- {entry.subjectType}</span> : null}
+                {entry.subjectId ? <span>- {entry.subjectId}</span> : null}
+                {entry.metadata?.action ? <span>- {entry.metadata.action}</span> : null}
               </div>
             </article>
           ))

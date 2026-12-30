@@ -162,33 +162,33 @@ const promotionSchema = new Schema(
 
 const contentSchema = new Schema(
   {
-    announcement: { type: String, default: "Affordable gadget deals are live." },
-    heroEyebrow: { type: String, default: "Affordable gadgets for every budget" },
+    announcement: { type: String, default: "Cellphone and laptop repair in Aurora, Isabela." },
+    heroEyebrow: { type: String, default: "Repair only - Aurora, Isabela" },
     heroTitle: {
       type: String,
-      default: "FixHub Isabela makes phones, laptops, and trending tech feel reachable."
+      default: "Phone and laptop repair, checked first before you pay."
     },
     heroDescription: {
       type: String,
       default:
-        "Sell brand-new or budget-friendly gadgets with stronger trust signals: ratings, real buyer counts, promo timers, flexible payments, and COD for Philippine customers."
+        "LCD, battery, buttons, keyboard, and software repair. Replacement parts only, no board-level repair. Final price is confirmed after the unit is checked, before any repair starts."
     },
-    primaryCtaLabel: { type: String, default: "Shop gadgets" },
-    secondaryCtaLabel: { type: String, default: "Track an order" },
-    featuredEyebrow: { type: String, default: "Featured categories" },
-    featuredTitle: { type: String, default: "Browse by gadget type" },
+    primaryCtaLabel: { type: String, default: "Book a repair" },
+    secondaryCtaLabel: { type: String, default: "Track my repair" },
+    featuredEyebrow: { type: String, default: "Repair services" },
+    featuredTitle: { type: String, default: "What we repair" },
     featuredCaption: {
       type: String,
-      default: "Jump into the categories customers search for most."
+      default: "Send the device model and the problem, and the price range is confirmed after check-up."
     },
     nextStepTitle: {
       type: String,
-      default: "Turn FixHub Isabela into a gadget brand people trust"
+      default: "How repair works"
     },
     nextStepDescription: {
       type: String,
       default:
-        "Build trust with clear shipping policies, flexible payments, strong product pages, and a support channel buyers can rely on."
+        "Book a repair, wait for the quote, approve the final price, then pick up your unit when it is ready. Warranty details are confirmed before repair."
     }
   },
   { _id: false }
@@ -200,7 +200,7 @@ const seoSchema = new Schema(
     description: {
       type: String,
       default:
-        "Shop phones, laptops, gadgets, and installment-ready deals from FixHub Isabela."
+        "FixHub Isabela - cellphone and laptop repair in Aurora, Isabela. LCD, battery, buttons, keyboard, and software. Replacement parts only."
     },
     socialImage: { type: String, default: "" }
   },
@@ -246,7 +246,7 @@ const policyLinksSchema = new Schema(
     privacyPolicyUrl: { type: String, default: "/privacy-policy" },
     shippingPolicyUrl: { type: String, default: "/shipping-policy" },
     returnPolicyUrl: { type: String, default: "/return-policy" },
-    installmentTermsUrl: { type: String, default: "/installments" }
+    installmentTermsUrl: { type: String, default: "" }
   },
   { _id: false }
 );
@@ -276,7 +276,7 @@ const installmentSchema = new Schema(
   {
     enabled: {
       type: Boolean,
-      default: true
+      default: false
     },
     frequency: {
       type: String,

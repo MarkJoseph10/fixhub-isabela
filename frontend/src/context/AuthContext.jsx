@@ -22,8 +22,13 @@ export function AuthProvider({ children }) {
       try {
         const { data } = await api.get("/auth/me");
         setUser(data);
-      } catch {
-        await clearStoredAuthToken();
+      } catch (error) {
+        // A sleeping server or lost connection must not log the user out.
+        // Only a real 401/403 means the saved session is no longer valid.
+        const status = error?.response?.status;
+        if (status === 401 || status === 403) {
+          await clearStoredAuthToken();
+        }
       } finally {
         setLoading(false);
       }

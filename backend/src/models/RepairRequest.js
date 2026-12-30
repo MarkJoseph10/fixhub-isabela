@@ -434,7 +434,14 @@ const repairRequestSchema = new Schema(
     customer: {
       type: ObjectId,
       ref: "User",
-      required: true
+      default: null
+    },
+    // Phase 2 (repair-only): public booking without an account stores the
+    // walk-in name here; account bookings keep using the customer ref.
+    customerName: {
+      type: String,
+      default: "",
+      trim: true
     },
     seller: {
       type: ObjectId,

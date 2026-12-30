@@ -1,3 +1,4 @@
+import { Link } from "react-router-dom";
 import InfoPageShell from "../../components/common/InfoPageShell";
 
 export default function PrivacyPolicyPage() {
@@ -5,32 +6,33 @@ export default function PrivacyPolicyPage() {
     <InfoPageShell
       eyebrow="Privacy Policy"
       title="How FixHub Isabela handles customer data"
-      description="We only collect the information needed to process orders, support customers, and keep the store operating smoothly."
+      description="We only collect the information needed to handle your repair and contact you about it."
     >
       <div className="grid gap-6 lg:grid-cols-2">
         <section className="rounded-[28px] border border-white/10 bg-white/5 p-6">
           <h2 className="text-2xl font-semibold text-white">Information we collect</h2>
           <div className="mt-4 space-y-3 text-slate-300">
-            <p>We collect your name, email address, phone number, shipping address, and order details when you create an account or place an order.</p>
-            <p>We may also keep payment-related proof submissions and order tracking updates for verification and support.</p>
+            <p>When you book a repair, we collect your name, contact number, device details, and a description of the problem. If you create an account, we also keep your email address.</p>
+            <p>Photos or videos you upload about the damage are kept with your repair request.</p>
           </div>
         </section>
-
         <section className="rounded-[28px] border border-white/10 bg-white/5 p-6">
           <h2 className="text-2xl font-semibold text-white">How your data is used</h2>
           <div className="mt-4 space-y-3 text-slate-300">
-            <p>Your data is used to process orders, confirm payments, arrange delivery, provide customer support, and improve store operations.</p>
-            <p>We may use trusted third-party services such as payment gateways, courier tools, hosting providers, and dropshipping integrations when needed.</p>
+            <p>Your data is used to check your unit, send your quote, update you on repair status, and arrange pickup.</p>
+            <p>Hosting and file-storage providers process data only to run this site and store repair attachments.</p>
           </div>
         </section>
       </div>
-
       <section className="rounded-[28px] border border-white/10 bg-white/5 p-6">
         <h2 className="text-2xl font-semibold text-white">Your privacy matters</h2>
         <div className="mt-4 space-y-3 text-slate-300">
           <p>We do not sell your personal data to other companies.</p>
-          <p>We only share information when it is necessary to complete your order, verify payments, or comply with legal obligations.</p>
-            <p>If you have privacy questions, contact us at <a href="mailto:support@fixhub-isabela.example" className="text-slate-100 hover:text-white">support@fixhub-isabela.example</a>.</p>
+          <p>Repair tracking needs both your request number and the contact number you booked with.</p>
+          <p>
+            For privacy questions, message us through the{" "}
+            <Link to="/contact" className="text-slate-100 hover:text-white">contact page</Link>.
+          </p>
         </div>
       </section>
     </InfoPageShell>

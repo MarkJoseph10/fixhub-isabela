@@ -9,16 +9,10 @@ import NativeAppHeader from "../components/layout/NativeAppHeader";
 import AdminSidebar from "../components/layout/AdminSidebar";
 
 const pageLabels = {
-  "/admin": "Overview",
-  "/admin/reports": "Reports",
-  "/admin/products": "Products",
-  "/admin/orders": "Orders",
-  "/admin/installments": "Installments",
+  "/admin": "Repairs",
   "/admin/repairs": "Repairs",
-  "/admin/technicians": "Technicians",
   "/admin/messages": "Messages",
   "/admin/customers": "Customers",
-  "/admin/dropshipping": "Dropshipping",
   "/admin/activity-log": "Activity Log",
   "/admin/settings": "Settings"
 };
@@ -27,7 +21,7 @@ export default function AdminLayout() {
   const location = useLocation();
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const isNativeApp = Capacitor.isNativePlatform();
-  const currentLabel = useMemo(() => pageLabels[location.pathname] || "Dashboard", [location.pathname]);
+  const currentLabel = useMemo(() => pageLabels[location.pathname] || "Repairs", [location.pathname]);
 
   if (isNativeApp) {
     return (

@@ -493,7 +493,7 @@ function canAccessConversation(conversation, user) {
   }
 
   if (user.role === "seller") {
-    return Boolean(conversation.seller) && String(conversation.seller._id || conversation.seller) === String(user._id);
+    return false; // Phase 2: seller accounts disabled
   }
 
   return Boolean(conversation.customer) && String(conversation.customer._id || conversation.customer) === String(user._id);
@@ -509,7 +509,7 @@ function canAccessRepairRequest(user, repairRequest) {
   }
 
   if (user.role === "seller") {
-    return Boolean(repairRequest.seller) && String(repairRequest.seller._id || repairRequest.seller) === String(user._id);
+    return false; // Phase 2: seller accounts disabled
   }
 
   return Boolean(repairRequest.customer) && String(repairRequest.customer._id || repairRequest.customer) === String(user._id);
@@ -965,8 +965,11 @@ export const createOrOpenConversation = asyncHandler(async (req, res) => {
   const repairRequestId = String(req.body.repairRequestId || "").trim();
   const createIfMissing = String(req.body.createIfMissing ?? "true").toLowerCase() !== "false";
 
-  if (!productId && !orderId && !repairRequestId) {
-    throw new ApiError(400, "A product, order, or repair request is required");
+  if (productId || orderId) {
+    throw new ApiError(410, "FixHub Isabela is repair only. Product and order chats are no longer available.");
+  }
+  if (!repairRequestId) {
+    throw new ApiError(400, "A repair request is required");
   }
 
   let product = null;

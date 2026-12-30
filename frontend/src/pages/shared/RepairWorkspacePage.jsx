@@ -417,12 +417,12 @@ function printRepairReceipt(repairRequest) {
         <div class="grid">
           <div class="card">
             <h3>Customer</h3>
-            <p>${escapeHtml(repairRequest.customer?.name || repairRequest.customer?.email || "Customer")}</p>
+            <p>${escapeHtml(repairRequest.customerName || repairRequest.customer?.name || repairRequest.customer?.email || "Customer")}</p>
             <p class="muted">${escapeHtml(repairRequest.contactNumber || "No contact number")}</p>
           </div>
           <div class="card">
             <h3>Repair desk</h3>
-            <p>${escapeHtml(repairRequest.seller?.storeName || repairRequest.seller?.name || "Admin assigned later")}</p>
+            <p>${escapeHtml("FixHub Isabela, Aurora, Isabela")}</p>
             <p class="muted">${escapeHtml(repairRequest.branchLabel || humanizePickupMethod(repairRequest.pickupMethod))}</p>
           </div>
         </div>
@@ -464,7 +464,7 @@ function printRepairReceipt(repairRequest) {
           <h3>Repair completion certificate</h3>
           <p>This document confirms that ${title} under request ${escapeHtml(repairRequest.requestNumber)} was processed through the FixHub Isabela repair workflow.</p>
           <p>Status: ${escapeHtml(getRepairStatusLabel(repairRequest.status))}</p>
-          <p>Customer: ${escapeHtml(repairRequest.customer?.name || repairRequest.customer?.email || "Customer")}</p>
+          <p>Customer: ${escapeHtml(repairRequest.customerName || repairRequest.customer?.name || repairRequest.customer?.email || "Customer")}</p>
         </div>
       </body>
     </html>
@@ -924,15 +924,15 @@ function QueueCard({ repairRequest, isActive, onClick, isCustomerMode = false })
         <div className={classNames("mt-4 flex flex-wrap items-center gap-2 text-slate-400", isNativeApp ? "text-[11px]" : "text-xs")}>
           {isCustomerMode ? (
             <>
-              <span>{repairRequest.seller?.storeName || repairRequest.seller?.name || "Waiting for repair desk"}</span>
+              <span>{"FixHub Isabela, Aurora"}</span>
               <span className="text-slate-600">|</span>
               <span>{repairRequest.branchLabel || humanizePickupMethod(repairRequest.pickupMethod)}</span>
             </>
           ) : (
             <>
-              <span>{repairRequest.customer?.name || repairRequest.customer?.email || "Customer"}</span>
+              <span>{repairRequest.customerName || repairRequest.customerName || repairRequest.customer?.name || repairRequest.customer?.email || "Customer"}</span>
               <span className="text-slate-600">|</span>
-              <span>{repairRequest.seller?.storeName || repairRequest.branchLabel || "Waiting for assignment"}</span>
+              <span>{repairRequest.contactNumber || repairRequest.branchLabel || "Aurora, Isabela"}</span>
             </>
           )}
           {flags.length ? (
@@ -1322,8 +1322,8 @@ export default function RepairWorkspacePage({ mode = "customer" }) {
     if (isAdminMode) {
       return {
         eyebrow: "Repair control center",
-        title: "Admin repair oversight",
-        description: "Review every repair request, assign the right seller, step in on disputes, audit the full timeline, and keep service quality visible."
+        title: "Repair requests",
+        description: "Every repair request in one list: customer contact, status, quote, schedule, and pickup. Solo shop, Aurora, Isabela."
       };
     }
     if (isSellerMode) {
@@ -1336,7 +1336,7 @@ export default function RepairWorkspacePage({ mode = "customer" }) {
     return {
       eyebrow: "Repair booking",
       title: "Book a device repair and stay updated",
-      description: "Send your issue details, attach damage photos or videos, choose a repair desk, approve quotes, chat about the request, and track the full service timeline."
+      description: "Send your issue details, attach damage photos or videos, approve the quote, chat about the request, and track the full repair timeline."
     };
   }, [isAdminMode, isSellerMode]);
 
@@ -1390,11 +1390,9 @@ export default function RepairWorkspacePage({ mode = "customer" }) {
       : REPAIR_ATTACHMENT_GROUPS;
   }, [isCustomerMode]);
 
+  // Phase 2: no product catalog. Parts are typed in by name in finalize.
   async function loadCatalogProducts() {
-    if (isCustomerMode) return [];
-    const endpoint = isAdminMode ? "/products/admin" : "/products/seller/mine";
-    const { data } = await api.get(endpoint);
-    return Array.isArray(data) ? data : Array.isArray(data.products) ? data.products : [];
+    return [];
   }
 
   async function loadWorkspaceData({ silent = false } = {}) {
@@ -1617,7 +1615,7 @@ export default function RepairWorkspacePage({ mode = "customer" }) {
   const canManageCompletion = Boolean(selectedRepair?.permissions?.canManageCompletion);
   const canAssignRepair = Boolean(selectedRepair?.permissions?.canAssign);
   const canOverrideStatus = Boolean(selectedRepair?.permissions?.canOverrideStatus);
-  const canManageWorkflowStatus = Boolean(selectedRepair?.permissions?.canManageWorkflowStatus && isSellerMode);
+  const canManageWorkflowStatus = Boolean(selectedRepair?.permissions?.canManageWorkflowStatus && isAdminMode);
   const canManageServicePoints = Boolean(selectedRepair?.permissions?.canManageServicePoints && (isAdminMode || isSellerMode));
   const selectedRepairSuggestedActions = selectedRepair?.suggestedActions || [];
   const visibleUploadGroups = attachmentGroupsForMode.filter((group) => {
@@ -1638,9 +1636,7 @@ export default function RepairWorkspacePage({ mode = "customer" }) {
   const customerLatestUpdate = getCustomerLatestUpdate(selectedRepair);
   const customerPrimaryAction = getCustomerPrimaryAction(selectedRepair);
   const queueSignals = [
-    selectedRepair?.queueFlags?.isUnassigned
-      ? { label: "Assignment needed", value: "No seller assigned yet", tone: "amber" }
-      : { label: "Assigned desk", value: selectedRepair?.seller?.storeName || selectedRepair?.seller?.name || "Assigned", tone: "emerald" },
+    { label: "Customer contact", value: selectedRepair?.contactNumber || "No contact number", tone: selectedRepair?.contactNumber ? "emerald" : "amber" },
     selectedRepair?.queueFlags?.isOverdue
       ? { label: "SLA", value: "Overdue, admin attention recommended", tone: "rose" }
       : { label: "SLA", value: selectedRepair?.dueAt ? `Due ${formatRepairDateTime(selectedRepair.dueAt)}` : "No deadline set", tone: "white" },
@@ -1773,16 +1769,13 @@ export default function RepairWorkspacePage({ mode = "customer" }) {
         <SectionCard
           eyebrow="New booking"
           title="Create a repair request"
-          description="Choose the repair desk, describe the issue clearly, and attach photos or videos so the seller or admin can diagnose the problem faster."
+          description="Describe the issue clearly and attach photos or videos so the problem can be checked faster. Final price is confirmed after check-up."
           className={isNativeApp ? "rounded-[28px] p-4" : ""}
         >
           <form onSubmit={handleCreateRepairRequest} className="space-y-4">
             <div className="grid gap-4 xl:grid-cols-3">
-              <Field label="Repair seller">
-                <select value={bookingForm.sellerId} onChange={(event) => setBookingForm((current) => ({ ...current, sellerId: event.target.value }))} className={inputClassName()}>
-                  <option value="">Assign later</option>
-                  {(options.sellers || []).map((seller) => <option key={seller._id} value={seller._id}>{seller.label}</option>)}
-                </select>
+              <Field label="Repair shop">
+                <div className={inputClassName()}>FixHub Isabela - Aurora, Isabela</div>
               </Field>
               <Field label="Branch or pickup point">
                 <div className="space-y-3">
@@ -1842,7 +1835,7 @@ export default function RepairWorkspacePage({ mode = "customer" }) {
               </Field>
             </div>
 
-            <Field label="Damage photos or videos" helper="Up to 4 files. Images and short videos help the seller estimate parts and labor faster.">
+            <Field label="Damage photos or videos" helper="Up to 4 files. Images and short videos help estimate parts and labor faster.">
               <PendingFiles files={bookingFiles} onRemove={(index) => setBookingFiles((current) => current.filter((_, currentIndex) => currentIndex !== index))} />
               {nativeMediaEnabled ? (
                 <div className="mb-3 grid gap-3 sm:grid-cols-2">
@@ -1901,14 +1894,6 @@ export default function RepairWorkspacePage({ mode = "customer" }) {
                     </select>
                   </div>
                 </Field>
-                {isAdminMode ? (
-                  <Field label="Seller filter">
-                    <select value={sellerFilter} onChange={(event) => setSellerFilter(event.target.value)} className={inputClassName()}>
-                      <option value="all">All sellers</option>
-                      {(options.sellers || []).map((seller) => <option key={seller._id} value={seller._id}>{seller.label}</option>)}
-                    </select>
-                  </Field>
-                ) : null}
               </div>
               <div>
                 <p className="text-xs uppercase tracking-[0.24em] text-slate-500">Quick queue filters</p>
@@ -2000,7 +1985,7 @@ export default function RepairWorkspacePage({ mode = "customer" }) {
                       />
                       <CustomerOverviewCard
                         label="Repair desk"
-                        title={selectedRepair.seller?.storeName || selectedRepair.seller?.name || "Waiting for assignment"}
+                        title="FixHub Isabela, Aurora, Isabela"
                         description={selectedRepair.branchLabel || humanizePickupMethod(selectedRepair.pickupMethod)}
                       />
                       <CustomerOverviewCard
@@ -2079,7 +2064,7 @@ export default function RepairWorkspacePage({ mode = "customer" }) {
                     >
                       <div className={classNames("grid gap-4 xl:grid-cols-2 2xl:grid-cols-4", isNativeApp ? "gap-2" : "")}>
                         <DetailMeta label="Request number" value={selectedRepair.requestNumber} icon={ClipboardList} />
-                        <DetailMeta label="Repair desk" value={selectedRepair.seller?.storeName || selectedRepair.seller?.name || "Waiting for assignment"} icon={UserRound} />
+                        <DetailMeta label="Repair shop" value="FixHub Isabela, Aurora, Isabela" icon={UserRound} />
                         <DetailMeta label="Branch / service point" value={selectedRepair.branchLabel || humanizePickupMethod(selectedRepair.pickupMethod)} icon={MapPin} />
                         <DetailMeta label="Schedule" value={getRepairScheduleLabel(selectedRepair)} icon={CalendarRange} />
                       </div>
@@ -2103,7 +2088,7 @@ export default function RepairWorkspacePage({ mode = "customer" }) {
                         <div className={classNames("border border-white/10 bg-white/5", isNativeApp ? "rounded-[20px] p-3" : "rounded-[24px] p-4")}>
                           <p className="text-xs uppercase tracking-[0.2em] text-slate-500">Contact details</p>
                           <div className={classNames("mt-3 space-y-3 text-slate-300", isNativeApp ? "text-xs" : "text-sm")}>
-                            <p>Customer: {selectedRepair.customer?.name || selectedRepair.customer?.email || "Customer"}</p>
+                            <p>Customer: {selectedRepair.customerName || selectedRepair.customer?.name || selectedRepair.customer?.email || "Customer"}</p>
                             <p>Primary contact: {selectedRepair.contactNumber || "Not set"}</p>
                             <p>Alternate: {selectedRepair.alternateContact || "Not provided"}</p>
                             <p>Assigned by: {selectedRepair.assignedBy?.name || selectedRepair.assignedBy?.email || "System"}</p>
@@ -2131,7 +2116,7 @@ export default function RepairWorkspacePage({ mode = "customer" }) {
                   <>
                     <div className={classNames("grid gap-4 xl:grid-cols-2 2xl:grid-cols-4", isNativeApp ? "gap-2" : "")}>
                       <DetailMeta label="Request number" value={selectedRepair.requestNumber} icon={ClipboardList} />
-                      <DetailMeta label="Repair desk" value={selectedRepair.seller?.storeName || selectedRepair.seller?.name || "Waiting for assignment"} icon={UserRound} />
+                      <DetailMeta label="Repair shop" value="FixHub Isabela, Aurora, Isabela" icon={UserRound} />
                       <DetailMeta label="Branch / service point" value={selectedRepair.branchLabel || humanizePickupMethod(selectedRepair.pickupMethod)} icon={MapPin} />
                       <DetailMeta label="Schedule" value={getRepairScheduleLabel(selectedRepair)} icon={CalendarRange} />
                     </div>
@@ -2156,7 +2141,7 @@ export default function RepairWorkspacePage({ mode = "customer" }) {
                       <div className="rounded-[24px] border border-white/10 bg-white/5 p-4">
                         <p className="text-xs uppercase tracking-[0.2em] text-slate-500">Contact and ownership</p>
                         <div className="mt-3 space-y-3 text-sm text-slate-300">
-                          <p>Customer: {selectedRepair.customer?.name || selectedRepair.customer?.email || "Customer"}</p>
+                          <p>Customer: {selectedRepair.customerName || selectedRepair.customer?.name || selectedRepair.customer?.email || "Customer"}</p>
                           <p>Primary contact: {selectedRepair.contactNumber || "Not set"}</p>
                           <p>Alternate: {selectedRepair.alternateContact || "Not provided"}</p>
                           <p>Assigned by: {selectedRepair.assignedBy?.name || selectedRepair.assignedBy?.email || "System"}</p>
@@ -2249,12 +2234,12 @@ export default function RepairWorkspacePage({ mode = "customer" }) {
                     </SectionCard>
                   ) : null}
 
-                  {isSellerMode ? (
+                  {isAdminMode ? (
                     <SectionCard
-                      sectionId="repair-seller-workflow"
-                      eyebrow="Seller workflow"
-                      title="Your store handles the repair job"
-                      description="Focus on diagnosis, quote accuracy, slot planning, uploads, and completion. Admin handles assignment, escalation, and final intervention."
+                      sectionId="repair-shop-workflow"
+                      eyebrow="Shop workflow"
+                      title="Solo repair workflow"
+                      description="Check the unit, send an accurate quote, plan slots, upload proof, and finalize with parts, payment, and warranty notes."
                     >
                       <div className="grid gap-3 md:grid-cols-2">
                         {[
@@ -2271,12 +2256,12 @@ export default function RepairWorkspacePage({ mode = "customer" }) {
                     </SectionCard>
                   ) : null}
 
-                  {isSellerMode && canManageWorkflowStatus ? (
+                  {isAdminMode && canManageWorkflowStatus ? (
                     <SectionCard
-                      sectionId="repair-seller-stage"
+                      sectionId="repair-workflow-stage"
                       eyebrow="Workflow stage"
-                      title="Move the repair through seller stages"
-                      description="This seller-only control handles operational stages like triage, in-progress work, waiting parts, and pickup readiness. Hard overrides stay with admin."
+                      title="Move the repair through its stages"
+                      description="Update the stage as work moves: checking, scheduled, in progress, waiting parts, ready for pickup."
                     >
                       <form
                         className="space-y-4 rounded-[24px] border border-white/10 bg-white/5 p-4"
@@ -2290,7 +2275,7 @@ export default function RepairWorkspacePage({ mode = "customer" }) {
                         }}
                       >
                         <div className="grid gap-4 md:grid-cols-2">
-                          <Field label="Seller workflow status">
+                          <Field label="Repair status">
                             <select value={workflowStatusValue} onChange={(event) => setWorkflowStatusValue(event.target.value)} className={inputClassName()}>
                               <option value="reviewing">Reviewing / triage</option>
                               <option value="scheduled">Scheduled</option>
@@ -2300,7 +2285,7 @@ export default function RepairWorkspacePage({ mode = "customer" }) {
                             </select>
                           </Field>
                           <Field label="Desk note">
-                            <input value={workflowStatusNote} onChange={(event) => setWorkflowStatusNote(event.target.value)} className={inputClassName()} placeholder="Board opened, waiting LCD stock, testing after repair" />
+                            <input value={workflowStatusNote} onChange={(event) => setWorkflowStatusNote(event.target.value)} className={inputClassName()} placeholder="Waiting LCD stock, testing after repair" />
                           </Field>
                         </div>
                         <div className="flex justify-end">
@@ -2310,7 +2295,7 @@ export default function RepairWorkspacePage({ mode = "customer" }) {
                             className="inline-flex items-center gap-2 rounded-full bg-brand-500 px-4 py-2 text-sm font-semibold text-white transition hover:bg-brand-600 disabled:cursor-not-allowed disabled:opacity-60"
                           >
                             {busyKey === "repair-workflow-stage" ? <LoaderCircle size={15} className="animate-spin" /> : <Settings2 size={15} />}
-                            Update seller stage
+                            Update status
                           </button>
                         </div>
                       </form>
@@ -2321,14 +2306,14 @@ export default function RepairWorkspacePage({ mode = "customer" }) {
                     <SectionCard
                       sectionId="repair-admin-controls"
                       eyebrow="Admin controls"
-                      title="Assign, reassign, override, and intervene"
-                      description="This panel is intentionally admin-only so your oversight tools stay separate from the seller’s repair workflow."
+                      title="Status override"
+                      description="Use only for corrections or recovery after a workflow mistake. Normal stage changes are in the workflow panel above."
                     >
                       <div className="mb-4 grid gap-3 md:grid-cols-3">
                         <div className="rounded-[22px] border border-white/10 bg-white/5 p-4">
-                          <p className="text-xs uppercase tracking-[0.28em] text-slate-400">Current assignment</p>
-                          <p className="mt-3 text-sm font-semibold text-white">{selectedRepair.seller?.storeName || selectedRepair.seller?.name || "Unassigned"}</p>
-                          <p className="mt-2 text-sm text-slate-400">{selectedRepair.branchLabel || "No branch or service point selected yet."}</p>
+                          <p className="text-xs uppercase tracking-[0.28em] text-slate-400">Customer</p>
+                          <p className="mt-3 text-sm font-semibold text-white">{selectedRepair.customerName || selectedRepair.customer?.name || selectedRepair.customer?.email || "Customer"}</p>
+                          <p className="mt-2 text-sm text-slate-400">{selectedRepair.contactNumber || "No contact number"}</p>
                         </div>
                         <div className="rounded-[22px] border border-white/10 bg-white/5 p-4">
                           <p className="text-xs uppercase tracking-[0.28em] text-slate-400">Escalation state</p>
@@ -2342,44 +2327,6 @@ export default function RepairWorkspacePage({ mode = "customer" }) {
                         </div>
                       </div>
                       <div className="grid gap-4 xl:grid-cols-2">
-                        <form
-                          className="rounded-[24px] border border-white/10 bg-white/5 p-4"
-                          onSubmit={async (event) => {
-                            event.preventDefault();
-                            await runAction(
-                              "repair-assign",
-                              () => assignRepairRequest(selectedRepair._id, assignForm),
-                              selectedRepair.seller ? "Repair request reassigned." : "Repair request assigned."
-                            );
-                          }}
-                        >
-                          <p className="text-sm font-semibold text-white">Seller assignment</p>
-                          <div className="mt-4 space-y-4">
-                            <Field label="Seller">
-                              <select value={assignForm.sellerId} onChange={(event) => setAssignForm((current) => ({ ...current, sellerId: event.target.value }))} className={inputClassName()}>
-                                <option value="">Choose seller</option>
-                                {(options.sellers || []).map((seller) => <option key={seller._id} value={seller._id}>{seller.label}</option>)}
-                              </select>
-                            </Field>
-                            <Field label="Service point">
-                              <div className="space-y-3">
-                                {assignServicePoints.length ? (
-                                  <select value={assignServicePoints.includes(assignForm.branchLabel) ? assignForm.branchLabel : ""} onChange={(event) => setAssignForm((current) => ({ ...current, branchLabel: event.target.value }))} className={inputClassName()}>
-                                    <option value="">Choose a saved service point</option>
-                                    {assignServicePoints.map((servicePoint) => <option key={servicePoint} value={servicePoint}>{servicePoint}</option>)}
-                                  </select>
-                                ) : null}
-                                <input value={assignForm.branchLabel} onChange={(event) => setAssignForm((current) => ({ ...current, branchLabel: event.target.value }))} className={inputClassName()} placeholder="Desk A, Main branch, pickup booth" />
-                              </div>
-                            </Field>
-                            <div className="flex justify-end">
-                              <button type="submit" disabled={busyKey === "repair-assign" || !assignForm.sellerId || !canAssignRepair} className="inline-flex items-center gap-2 rounded-full bg-brand-500 px-4 py-2 text-sm font-semibold text-white transition hover:bg-brand-600 disabled:cursor-not-allowed disabled:opacity-60">
-                                {busyKey === "repair-assign" ? <LoaderCircle size={15} className="animate-spin" /> : <UserRound size={15} />}
-                                {selectedRepair.seller ? "Reassign repair" : "Assign repair"}
-                              </button>
-                            </div>
-                          </div>
-                        </form>
 
                         <form
                           className="rounded-[24px] border border-white/10 bg-white/5 p-4"
@@ -2416,119 +2363,12 @@ export default function RepairWorkspacePage({ mode = "customer" }) {
                     </SectionCard>
                   ) : null}
 
-                  {(isAdminMode || isSellerMode) && canManageServicePoints ? (
-                    <SectionCard
-                      sectionId="repair-service-points"
-                      eyebrow="Branch management"
-                      title={isAdminMode ? "Seller service points" : "Your repair service points"}
-                      description={isAdminMode
-                        ? "Keep seller branch names, desks, and pickup points standardized so assignment, scheduling, and reporting stay consistent."
-                        : "Maintain your visible repair desks and pickup points here so customers stop creating inconsistent branch labels."}
-                    >
-                      <div className="space-y-4 rounded-[24px] border border-white/10 bg-white/5 p-4">
-                        {isAdminMode ? (
-                          <Field label="Seller">
-                            <select value={managedServicePointSellerId} onChange={(event) => setServicePointSellerId(event.target.value)} className={inputClassName()}>
-                              <option value="">Choose seller</option>
-                              {(options.sellers || []).map((seller) => <option key={seller._id} value={seller._id}>{seller.label}</option>)}
-                            </select>
-                          </Field>
-                        ) : null}
-
-                        {managedServicePointSeller ? (
-                          <form
-                            className="space-y-4"
-                            onSubmit={async (event) => {
-                              event.preventDefault();
-                              const payload = { servicePoints: parseServicePoints(servicePointDraft) };
-                              const result = await runAction(
-                                "repair-service-points",
-                                () => updateRepairServicePoints(payload, isAdminMode ? managedServicePointSellerId : ""),
-                                "Repair service points updated."
-                              );
-
-                              if (result?.servicePoints) {
-                                setOptions((current) => ({
-                                  ...current,
-                                  sellers: (current.sellers || []).map((seller) => (
-                                    String(seller._id) === String(managedServicePointSellerId)
-                                      ? { ...seller, servicePoints: result.servicePoints }
-                                      : seller
-                                  ))
-                                }));
-                                setServicePointDraft(buildServicePointDraft(result.servicePoints));
-                              }
-                            }}
-                          >
-                            <div className="rounded-[22px] border border-white/10 bg-slate-950/30 p-4">
-                              <p className="text-sm font-semibold text-white">{managedServicePointSeller.storeName || managedServicePointSeller.displayName || managedServicePointSeller.label}</p>
-                              <p className="mt-2 text-sm text-slate-400">Add one service point per line. These values appear in repair booking, assignment, and schedule flows.</p>
-                              <p className="mt-3 text-xs uppercase tracking-[0.24em] text-slate-500">{servicePointDraftEntries.length} saved point{servicePointDraftEntries.length === 1 ? "" : "s"} in this list</p>
-                            </div>
-                            <Field label="Service point list" helper="Examples: Main branch, Repair Desk A, Pickup counter, Home service staging area">
-                              <textarea
-                                value={servicePointDraft}
-                                onChange={(event) => setServicePointDraft(event.target.value)}
-                                rows={6}
-                                className={inputClassName("min-h-[180px]")}
-                                placeholder={"Main branch\nRepair Desk A\nPickup counter"}
-                              />
-                            </Field>
-                            {selectedRepair?.branchLabel && !servicePointDraftEntries.includes(selectedRepair.branchLabel) ? (
-                              <div className="rounded-[20px] border border-cyan-400/20 bg-cyan-500/10 p-4 text-sm leading-6 text-cyan-100">
-                                The current repair is using <span className="font-semibold text-white">{selectedRepair.branchLabel}</span>, but it is not yet part of this seller&apos;s saved service points.
-                                <div className="mt-3">
-                                  <button
-                                    type="button"
-                                    onClick={() => setServicePointDraft((current) => buildServicePointDraft([...parseServicePoints(current), selectedRepair.branchLabel]))}
-                                    className="rounded-full border border-white/10 bg-white/5 px-4 py-2 text-xs font-semibold text-white transition hover:bg-white/10"
-                                  >
-                                    Add current repair branch
-                                  </button>
-                                </div>
-                              </div>
-                            ) : null}
-                            <div className="flex flex-wrap gap-2">
-                              {servicePointDraftEntries.length ? servicePointDraftEntries.map((servicePoint) => (
-                                <span key={servicePoint} className="rounded-full border border-white/10 bg-white/5 px-3 py-1.5 text-xs text-slate-200">
-                                  {servicePoint}
-                                </span>
-                              )) : (
-                                <span className="text-sm text-slate-400">No saved service points yet.</span>
-                              )}
-                            </div>
-                            <div className="flex flex-wrap justify-end gap-2">
-                              <button
-                                type="button"
-                                onClick={() => setServicePointDraft(buildServicePointDraft(managedServicePoints))}
-                                className="rounded-full border border-white/10 bg-white/5 px-4 py-2 text-sm text-white transition hover:bg-white/10"
-                              >
-                                Reset list
-                              </button>
-                              <button
-                                type="submit"
-                                disabled={busyKey === "repair-service-points"}
-                                className="inline-flex items-center gap-2 rounded-full bg-brand-500 px-4 py-2 text-sm font-semibold text-white transition hover:bg-brand-600 disabled:cursor-not-allowed disabled:opacity-60"
-                              >
-                                {busyKey === "repair-service-points" ? <LoaderCircle size={15} className="animate-spin" /> : <MapPin size={15} />}
-                                Save service points
-                              </button>
-                            </div>
-                          </form>
-                        ) : (
-                          <div className="rounded-[22px] border border-dashed border-white/10 px-4 py-8 text-center text-sm text-slate-400">
-                            Choose a seller first to manage service points.
-                          </div>
-                        )}
-                      </div>
-                    </SectionCard>
-                  ) : null}
 
                   <SectionCard
                     sectionId="repair-quote"
                     eyebrow="Quotation"
                     title={isCustomerMode ? "Estimate and your approval" : "Repair estimate and customer approval"}
-                    description={canManageQuote ? "Sellers or admin can prepare the estimate here. Customers approve or reject it from the same booking." : isCustomerMode ? "Check the latest estimate, see the total amount, and approve or reject it here when your decision is needed." : "Review the latest repair estimate and respond if approval is waiting."}
+                    description={canManageQuote ? "Prepare the estimate here after check-up. The customer approves or rejects it before repair starts." : isCustomerMode ? "Check the latest estimate, see the total amount, and approve or reject it here when your decision is needed." : "Review the latest repair estimate and respond if approval is waiting."}
                   >
                     <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-4">
                       <DetailMeta label="Quote status" value={selectedRepair.quote?.status || "none"} icon={CreditCard} />

@@ -38,32 +38,28 @@ export default function ContactPage() {
   return (
     <InfoPageShell
       eyebrow="Contact"
-      title="Talk to FixHub Isabela support"
-      description="Reach us for order concerns, shipping questions, payment verification, or gadget inquiries."
+      title="Talk to FixHub Isabela"
+      description="Ask about a repair, a price range, or your repair status. Include your request number if you already booked."
     >
       <div className="grid gap-6 xl:grid-cols-[380px_minmax(0,1fr)]">
         <div className="space-y-4">
           <div className="rounded-[28px] border border-brand-400/20 bg-brand-500/10 p-5 text-sm text-brand-50">
-            Use this page for order concerns, shipping questions, payment verification, or general gadget inquiries. We keep the support path short so buyers can get help quickly.
+            Use this page for repair questions, price-range inquiries, or follow-ups. If you already booked, include your request number (RPR-...) so we can find your repair faster.
           </div>
           <div className="rounded-[28px] border border-white/10 bg-white/5 p-5">
-            <p className="text-sm uppercase tracking-[0.28em] text-slate-400">Support email</p>
-            <a href="mailto:support@fixhub-isabela.example" className="mt-3 block text-lg font-semibold text-white hover:text-brand-100">
-              support@fixhub-isabela.example
+            <p className="text-sm uppercase tracking-[0.28em] text-slate-400">Location</p>
+            <p className="mt-3 text-lg font-semibold text-white">Aurora, Isabela</p>
+            <p className="mt-1 text-sm text-slate-400">Solo repair shop. Drop-off details are confirmed after booking.</p>
+          </div>
+          <div className="rounded-[28px] border border-white/10 bg-white/5 p-5">
+            <p className="text-sm uppercase tracking-[0.28em] text-slate-400">Track a repair</p>
+            <a href="/track-repair" className="mt-3 block text-lg font-semibold text-white hover:text-brand-100">
+              Check repair status
             </a>
-          </div>
-          <div className="rounded-[28px] border border-white/10 bg-white/5 p-5">
-            <p className="text-sm uppercase tracking-[0.28em] text-slate-400">Facebook</p>
-            <p className="mt-3 text-lg font-semibold text-white">FixHub Isabela support page</p>
-          </div>
-          <div className="rounded-[28px] border border-white/10 bg-white/5 p-5">
-            <p className="text-sm uppercase tracking-[0.28em] text-slate-400">WhatsApp</p>
-            <a href="https://wa.me/639077281841" target="_blank" rel="noreferrer" className="mt-3 block text-lg font-semibold text-white hover:text-brand-100">
-              09077281841
-            </a>
+            <p className="mt-1 text-sm text-slate-400">Request number plus contact number, no account needed.</p>
           </div>
           <div className="rounded-[28px] border border-white/10 bg-white/5 p-5 text-sm text-slate-300">
-            We usually reply within 24 hours for product questions, return requests, and payment concerns. For urgent order issues, include your order ID in the first message.
+            For price questions, include the device brand, model, and the problem. The final price is confirmed after the unit is checked.
           </div>
         </div>
 

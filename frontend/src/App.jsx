@@ -1,249 +1,186 @@
-import { lazy, Suspense } from "react";
+import { Component, lazy, Suspense } from "react";
 import { Navigate, Route, Routes } from "react-router-dom";
-import { Capacitor } from "@capacitor/core";
 import LoadingScreen from "./components/common/LoadingScreen";
 import NativeAppUpdatePrompt from "./components/layout/NativeAppUpdatePrompt";
 import NativeBackButtonHandler from "./components/layout/NativeBackButtonHandler";
 import NativeNetworkBanner from "./components/layout/NativeNetworkBanner";
 import NativePushManager from "./components/layout/NativePushManager";
-import { useAuth } from "./context/AuthContext";
 import ProtectedRoute from "./routes/ProtectedRoute";
 import BrandingBackground from "./components/layout/BrandingBackground";
 
+// Phase 2 (Dec 30, 2026): FixHub Isabela is a solo repair shop.
+// Marketplace, seller, dropshipping, and installment pages are not routed
+// anymore; their old URLs redirect to the repair pages so saved links and
+// old app builds land somewhere useful instead of a blank screen. The page
+// components stay on disk for now (see docs/phase2-repair-only.md).
 const AdminLayout = lazy(() => import("./layouts/AdminLayout"));
 const StoreLayout = lazy(() => import("./layouts/StoreLayout"));
-const SellerLayout = lazy(() => import("./layouts/SellerLayout"));
 const WebDownloadLayout = lazy(() => import("./layouts/WebDownloadLayout"));
-const DashboardPage = lazy(() => import("./pages/admin/DashboardPage"));
-const AdminInstallmentsPage = lazy(() => import("./pages/admin/AdminInstallmentsPage"));
-const AdminOrdersPage = lazy(() => import("./pages/admin/AdminOrdersPage"));
 const AdminRepairsPage = lazy(() => import("./pages/admin/AdminRepairsPage"));
-const AdminTechniciansPage = lazy(() => import("./pages/admin/AdminTechniciansPage"));
 const CustomersPage = lazy(() => import("./pages/admin/CustomersPage"));
-const DropshippingPage = lazy(() => import("./pages/admin/DropshippingPage"));
 const ActivityLogPage = lazy(() => import("./pages/admin/ActivityLogPage"));
-const ReportsPage = lazy(() => import("./pages/admin/ReportsPage"));
-const ProductsPage = lazy(() => import("./pages/admin/ProductsPage"));
 const SettingsPage = lazy(() => import("./pages/admin/SettingsPage"));
 const AuthPage = lazy(() => import("./pages/store/AuthPage"));
 const FacebookAuthCallbackPage = lazy(() => import("./pages/store/FacebookAuthCallbackPage"));
 const GoogleAuthCallbackPage = lazy(() => import("./pages/store/GoogleAuthCallbackPage"));
-const CartPage = lazy(() => import("./pages/store/CartPage"));
-const CheckoutPage = lazy(() => import("./pages/store/CheckoutPage"));
 const ContactPage = lazy(() => import("./pages/store/ContactPage"));
 const HomePage = lazy(() => import("./pages/store/HomePage"));
-const InstallmentsPage = lazy(() => import("./pages/store/InstallmentsPage"));
+const TrackRepairPage = lazy(() => import("./pages/store/TrackRepairPage"));
 const AndroidDownloadPage = lazy(() => import("./pages/web/AndroidDownloadPage"));
-const OrdersPage = lazy(() => import("./pages/store/OrdersPage"));
-const OrderSuccessPage = lazy(() => import("./pages/store/OrderSuccessPage"));
 const NotificationsPage = lazy(() => import("./pages/store/NotificationsPage"));
 const ProfilePage = lazy(() => import("./pages/store/ProfilePage"));
 const ResetPasswordPage = lazy(() => import("./pages/store/ResetPasswordPage"));
 const MessagesPage = lazy(() => import("./pages/shared/MessagesPage"));
 const RepairsPage = lazy(() => import("./pages/store/RepairsPage"));
 const PrivacyPolicyPage = lazy(() => import("./pages/store/PrivacyPolicyPage"));
-const ProductDetailsPage = lazy(() => import("./pages/store/ProductDetailsPage"));
-const ReturnPolicyPage = lazy(() => import("./pages/store/ReturnPolicyPage"));
 const TermsPage = lazy(() => import("./pages/store/TermsPage"));
-const SellerApplyPage = lazy(() => import("./pages/store/SellerApplyPage"));
-const ShippingPolicyPage = lazy(() => import("./pages/store/ShippingPolicyPage"));
-const TrackOrderPage = lazy(() => import("./pages/store/TrackOrderPage"));
-const WishlistPage = lazy(() => import("./pages/store/WishlistPage"));
-const SellerDashboardPage = lazy(() => import("./pages/seller/SellerDashboardPage"));
-const SellerOrdersPage = lazy(() => import("./pages/seller/SellerOrdersPage"));
-const SellerAppealPage = lazy(() => import("./pages/seller/SellerAppealPage"));
-const SellerProductsPage = lazy(() => import("./pages/seller/SellerProductsPage"));
-const SellerRepairsPage = lazy(() => import("./pages/seller/SellerRepairsPage"));
-const TechnicianApplyPage = lazy(() => import("./pages/seller/TechnicianApplyPage"));
 
 function LazyBoundary({ label, children }) {
   return <Suspense fallback={<LoadingScreen label={label} />}>{children}</Suspense>;
 }
 
-export default function App() {
-  const isNativeApp = Capacitor.isNativePlatform();
-  const { loading, isAuthenticated } = useAuth();
-  const showDownloadPortal = !isNativeApp && !loading && !isAuthenticated;
-  const showAppRoutes = isNativeApp || loading || isAuthenticated;
+class ErrorBoundary extends Component {
+  constructor(props) {
+    super(props);
+    this.state = { failed: false };
+  }
 
+  static getDerivedStateFromError() {
+    return { failed: true };
+  }
+
+  render() {
+    if (this.state.failed) {
+      return (
+        <div className="page-shell py-16">
+          <div className="mx-auto max-w-lg rounded-[28px] border border-white/10 bg-white/5 p-6 text-center">
+            <h1 className="text-xl font-semibold text-white">Something went wrong</h1>
+            <p className="mt-2 text-sm leading-6 text-slate-300">
+              The page failed to load. Reload, or go back to the repair page.
+            </p>
+            <div className="mt-5 flex flex-wrap justify-center gap-3">
+              <button
+                type="button"
+                onClick={() => window.location.reload()}
+                className="rounded-full bg-brand-500 px-5 py-2.5 text-sm font-semibold text-white transition hover:bg-brand-600"
+              >
+                Reload
+              </button>
+              <a
+                href="/"
+                className="rounded-full border border-white/10 bg-white/5 px-5 py-2.5 text-sm font-semibold text-white transition hover:bg-white/10"
+              >
+                Repair home
+              </a>
+            </div>
+          </div>
+        </div>
+      );
+    }
+    return this.props.children;
+  }
+}
+
+const redirect = (to) => <Navigate to={to} replace />;
+
+export default function App() {
   return (
-    <div className={`relative isolate ${isNativeApp ? "min-h-[100dvh]" : "min-h-screen"}`}>
+    <div className="relative isolate min-h-screen">
       <BrandingBackground />
       <div className="relative z-10">
         <NativeBackButtonHandler />
         <NativePushManager />
         <NativeAppUpdatePrompt />
         <NativeNetworkBanner />
-        <Routes>
-          {showDownloadPortal ? (
-            <Route element={<LazyBoundary label="Loading download portal..."><WebDownloadLayout /></LazyBoundary>}>
-              <Route path="/" element={<LazyBoundary label="Loading Android download..."><AndroidDownloadPage /></LazyBoundary>} />
-              <Route path="/download" element={<LazyBoundary label="Loading Android download..."><AndroidDownloadPage /></LazyBoundary>} />
+        <ErrorBoundary>
+          <Routes>
+            <Route element={<LazyBoundary label="Loading FixHub Isabela..."><StoreLayout /></LazyBoundary>}>
+              <Route path="/" element={<LazyBoundary label="Loading repair page..."><HomePage /></LazyBoundary>} />
+              <Route path="/book-repair" element={redirect("/#book")} />
+              <Route path="/track-repair" element={<LazyBoundary label="Loading repair tracker..."><TrackRepairPage /></LazyBoundary>} />
+              <Route path="/contact" element={<LazyBoundary label="Loading contact page..."><ContactPage /></LazyBoundary>} />
+              <Route path="/privacy-policy" element={<LazyBoundary label="Loading privacy policy..."><PrivacyPolicyPage /></LazyBoundary>} />
+              <Route path="/terms" element={<LazyBoundary label="Loading terms..."><TermsPage /></LazyBoundary>} />
               <Route path="/auth" element={<LazyBoundary label="Loading sign in..."><AuthPage /></LazyBoundary>} />
               <Route path="/auth/reset-password" element={<LazyBoundary label="Loading reset password..."><ResetPasswordPage /></LazyBoundary>} />
               <Route path="/auth/facebook/callback" element={<LazyBoundary label="Completing Facebook sign in..."><FacebookAuthCallbackPage /></LazyBoundary>} />
               <Route path="/auth/google/callback" element={<LazyBoundary label="Completing Google sign in..."><GoogleAuthCallbackPage /></LazyBoundary>} />
-              <Route path="/contact" element={<LazyBoundary label="Loading contact page..."><ContactPage /></LazyBoundary>} />
-              <Route path="/shipping-policy" element={<LazyBoundary label="Loading shipping policy..."><ShippingPolicyPage /></LazyBoundary>} />
-              <Route path="/return-policy" element={<LazyBoundary label="Loading return policy..."><ReturnPolicyPage /></LazyBoundary>} />
-              <Route path="/privacy-policy" element={<LazyBoundary label="Loading privacy policy..."><PrivacyPolicyPage /></LazyBoundary>} />
-              <Route path="/terms" element={<LazyBoundary label="Loading terms..."><TermsPage /></LazyBoundary>} />
-              <Route path="*" element={<Navigate to="/" replace />} />
+              <Route
+                path="/repairs"
+                element={
+                  <ProtectedRoute message="Please log in to see your repair bookings, or track a repair without an account.">
+                    <LazyBoundary label="Loading repairs..."><RepairsPage /></LazyBoundary>
+                  </ProtectedRoute>
+                }
+              />
+              <Route
+                path="/messages"
+                element={
+                  <ProtectedRoute>
+                    <LazyBoundary label="Loading messages..."><MessagesPage /></LazyBoundary>
+                  </ProtectedRoute>
+                }
+              />
+              <Route
+                path="/notifications"
+                element={
+                  <ProtectedRoute>
+                    <LazyBoundary label="Loading notifications..."><NotificationsPage /></LazyBoundary>
+                  </ProtectedRoute>
+                }
+              />
+              <Route
+                path="/profile"
+                element={
+                  <ProtectedRoute>
+                    <LazyBoundary label="Loading profile..."><ProfilePage /></LazyBoundary>
+                  </ProtectedRoute>
+                }
+              />
+              {/* Removed shop/seller URLs land on repair pages. */}
+              <Route path="/track-order" element={redirect("/track-repair")} />
+              <Route path="/product/:slug" element={redirect("/")} />
+              <Route path="/cart" element={redirect("/")} />
+              <Route path="/checkout" element={redirect("/")} />
+              <Route path="/checkout/success/:orderReference" element={redirect("/track-repair")} />
+              <Route path="/orders" element={redirect("/repairs")} />
+              <Route path="/wishlist" element={redirect("/")} />
+              <Route path="/installments" element={redirect("/")} />
+              <Route path="/become-seller" element={redirect("/")} />
+              <Route path="/seller/*" element={redirect("/repairs")} />
+              <Route path="/shipping-policy" element={redirect("/contact")} />
+              <Route path="/return-policy" element={redirect("/terms")} />
             </Route>
-          ) : null}
 
-          {!isNativeApp && isAuthenticated ? (
-            <Route element={<LazyBoundary label="Loading download portal..."><WebDownloadLayout /></LazyBoundary>}>
+            <Route element={<LazyBoundary label="Loading download page..."><WebDownloadLayout /></LazyBoundary>}>
               <Route path="/download" element={<LazyBoundary label="Loading Android download..."><AndroidDownloadPage /></LazyBoundary>} />
             </Route>
-          ) : null}
 
-          {showAppRoutes ? (
-          <Route element={<LazyBoundary label="Loading storefront..."><StoreLayout /></LazyBoundary>}>
-            <Route path="/" element={<LazyBoundary label="Loading home..."><HomePage /></LazyBoundary>} />
-            <Route path="/auth" element={<LazyBoundary label="Loading sign in..."><AuthPage /></LazyBoundary>} />
-            <Route path="/auth/reset-password" element={<LazyBoundary label="Loading reset password..."><ResetPasswordPage /></LazyBoundary>} />
-            <Route path="/auth/facebook/callback" element={<LazyBoundary label="Completing Facebook sign in..."><FacebookAuthCallbackPage /></LazyBoundary>} />
-            <Route path="/auth/google/callback" element={<LazyBoundary label="Completing Google sign in..."><GoogleAuthCallbackPage /></LazyBoundary>} />
-            <Route path="/product/:slug" element={<LazyBoundary label="Loading product..."><ProductDetailsPage /></LazyBoundary>} />
-            <Route path="/cart" element={<LazyBoundary label="Loading cart..."><CartPage /></LazyBoundary>} />
             <Route
-              path="/checkout/success/:orderReference"
               element={
-                <ProtectedRoute>
-                  <LazyBoundary label="Loading order success..."><OrderSuccessPage /></LazyBoundary>
+                <ProtectedRoute adminOnly>
+                  <LazyBoundary label="Loading admin area..."><AdminLayout /></LazyBoundary>
                 </ProtectedRoute>
               }
-            />
-            <Route
-              path="/checkout"
-              element={
-                <ProtectedRoute message="Please log in to continue to checkout.">
-                  <LazyBoundary label="Loading checkout..."><CheckoutPage /></LazyBoundary>
-                </ProtectedRoute>
-              }
-            />
-            <Route path="/contact" element={<LazyBoundary label="Loading contact page..."><ContactPage /></LazyBoundary>} />
-            <Route path="/shipping-policy" element={<LazyBoundary label="Loading shipping policy..."><ShippingPolicyPage /></LazyBoundary>} />
-            <Route path="/return-policy" element={<LazyBoundary label="Loading return policy..."><ReturnPolicyPage /></LazyBoundary>} />
-            <Route path="/privacy-policy" element={<LazyBoundary label="Loading privacy policy..."><PrivacyPolicyPage /></LazyBoundary>} />
-            <Route path="/terms" element={<LazyBoundary label="Loading terms..."><TermsPage /></LazyBoundary>} />
-            <Route path="/track-order" element={<LazyBoundary label="Loading tracker..."><TrackOrderPage /></LazyBoundary>} />
-            <Route
-              path="/become-seller"
-              element={
-                <ProtectedRoute>
-                  <LazyBoundary label="Loading seller application..."><SellerApplyPage /></LazyBoundary>
-                </ProtectedRoute>
-              }
-            />
-            <Route
-              path="/seller/appeal"
-              element={
-                <ProtectedRoute sellerAccountOnly>
-                  <LazyBoundary label="Loading seller appeal..."><SellerAppealPage /></LazyBoundary>
-                </ProtectedRoute>
-              }
-            />
-            <Route
-              path="/wishlist"
-              element={
-                <ProtectedRoute message="Please log in to view and save wishlist items.">
-                  <LazyBoundary label="Loading wishlist..."><WishlistPage /></LazyBoundary>
-                </ProtectedRoute>
-              }
-            />
-            <Route
-              path="/orders"
-              element={
-                <ProtectedRoute>
-                  <LazyBoundary label="Loading orders..."><OrdersPage /></LazyBoundary>
-                </ProtectedRoute>
-              }
-            />
-            <Route
-              path="/notifications"
-              element={
-                <ProtectedRoute>
-                  <LazyBoundary label="Loading notifications..."><NotificationsPage /></LazyBoundary>
-                </ProtectedRoute>
-              }
-            />
-            <Route
-              path="/profile"
-              element={
-                <ProtectedRoute>
-                  <LazyBoundary label="Loading profile..."><ProfilePage /></LazyBoundary>
-                </ProtectedRoute>
-              }
-            />
-            <Route
-              path="/messages"
-              element={
-                <ProtectedRoute>
-                  <LazyBoundary label="Loading messages..."><MessagesPage /></LazyBoundary>
-                </ProtectedRoute>
-              }
-            />
-            <Route
-              path="/repairs"
-              element={
-                <ProtectedRoute>
-                  <LazyBoundary label="Loading repairs..."><RepairsPage /></LazyBoundary>
-                </ProtectedRoute>
-              }
-            />
-            <Route
-              path="/installments"
-              element={
-                <ProtectedRoute>
-                  <LazyBoundary label="Loading installments..."><InstallmentsPage /></LazyBoundary>
-                </ProtectedRoute>
-              }
-            />
-          </Route>
-          ) : null}
+            >
+              {/* Admin opens on repairs: list, status, customer contact. */}
+              <Route path="/admin" element={<LazyBoundary label="Loading admin repairs..."><AdminRepairsPage /></LazyBoundary>} />
+              <Route path="/admin/repairs" element={<LazyBoundary label="Loading admin repairs..."><AdminRepairsPage /></LazyBoundary>} />
+              <Route path="/admin/messages" element={<LazyBoundary label="Loading admin messages..."><MessagesPage /></LazyBoundary>} />
+              <Route path="/admin/customers" element={<LazyBoundary label="Loading customers..."><CustomersPage /></LazyBoundary>} />
+              <Route path="/admin/activity-log" element={<LazyBoundary label="Loading activity log..."><ActivityLogPage /></LazyBoundary>} />
+              <Route path="/admin/settings" element={<LazyBoundary label="Loading settings..."><SettingsPage /></LazyBoundary>} />
+              <Route path="/admin/reports" element={redirect("/admin/repairs")} />
+              <Route path="/admin/products" element={redirect("/admin/repairs")} />
+              <Route path="/admin/orders" element={redirect("/admin/repairs")} />
+              <Route path="/admin/installments" element={redirect("/admin/repairs")} />
+              <Route path="/admin/technicians" element={redirect("/admin/repairs")} />
+              <Route path="/admin/dropshipping" element={redirect("/admin/repairs")} />
+            </Route>
 
-          {showAppRoutes ? (
-          <Route
-            element={
-              <ProtectedRoute adminOnly>
-                <LazyBoundary label="Loading admin area..."><AdminLayout /></LazyBoundary>
-              </ProtectedRoute>
-            }
-          >
-            <Route path="/admin" element={<LazyBoundary label="Loading admin dashboard..."><DashboardPage /></LazyBoundary>} />
-            <Route path="/admin/reports" element={<LazyBoundary label="Loading reports..."><ReportsPage /></LazyBoundary>} />
-            <Route path="/admin/products" element={<LazyBoundary label="Loading admin products..."><ProductsPage /></LazyBoundary>} />
-            <Route path="/admin/orders" element={<LazyBoundary label="Loading admin orders..."><AdminOrdersPage /></LazyBoundary>} />
-            <Route path="/admin/installments" element={<LazyBoundary label="Loading admin installments..."><AdminInstallmentsPage /></LazyBoundary>} />
-            <Route path="/admin/repairs" element={<LazyBoundary label="Loading admin repairs..."><AdminRepairsPage /></LazyBoundary>} />
-            <Route path="/admin/technicians" element={<LazyBoundary label="Loading repair team..."><AdminTechniciansPage /></LazyBoundary>} />
-            <Route path="/admin/customers" element={<LazyBoundary label="Loading customers..."><CustomersPage /></LazyBoundary>} />
-            <Route path="/admin/dropshipping" element={<LazyBoundary label="Loading dropshipping..."><DropshippingPage /></LazyBoundary>} />
-            <Route path="/admin/activity-log" element={<LazyBoundary label="Loading activity log..."><ActivityLogPage /></LazyBoundary>} />
-            <Route path="/admin/settings" element={<LazyBoundary label="Loading settings..."><SettingsPage /></LazyBoundary>} />
-            <Route path="/admin/messages" element={<LazyBoundary label="Loading admin messages..."><MessagesPage /></LazyBoundary>} />
-          </Route>
-          ) : null}
-
-          {showAppRoutes ? (
-          <Route
-            element={
-              <ProtectedRoute sellerOnly>
-                <LazyBoundary label="Loading seller area..."><SellerLayout /></LazyBoundary>
-              </ProtectedRoute>
-            }
-          >
-            <Route path="/seller" element={<LazyBoundary label="Loading seller dashboard..."><SellerDashboardPage /></LazyBoundary>} />
-            <Route path="/seller/products" element={<LazyBoundary label="Loading seller products..."><SellerProductsPage /></LazyBoundary>} />
-            <Route path="/seller/orders" element={<LazyBoundary label="Loading seller orders..."><SellerOrdersPage /></LazyBoundary>} />
-            <Route path="/seller/repairs" element={<LazyBoundary label="Loading seller repairs..."><SellerRepairsPage /></LazyBoundary>} />
-            <Route path="/seller/technician" element={<LazyBoundary label="Loading technician application..."><TechnicianApplyPage /></LazyBoundary>} />
-            <Route path="/seller/messages" element={<LazyBoundary label="Loading seller messages..."><MessagesPage /></LazyBoundary>} />
-          </Route>
-          ) : null}
-        </Routes>
+            <Route path="*" element={redirect("/")} />
+          </Routes>
+        </ErrorBoundary>
       </div>
     </div>
   );

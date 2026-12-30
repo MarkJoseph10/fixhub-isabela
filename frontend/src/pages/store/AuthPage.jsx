@@ -379,7 +379,7 @@ export default function AuthPage() {
 
           {mode === "register" ? (
             <div className="space-y-2 text-xs leading-6 text-slate-400">
-              <p>By tapping Submit, you agree to create an account and keep your profile details accurate for orders, repairs, and support.</p>
+              <p>By tapping Submit, you agree to create an account and keep your profile details accurate for repairs and support.</p>
               <p>Your personal details can still be edited later from your profile page.</p>
             </div>
           ) : null}

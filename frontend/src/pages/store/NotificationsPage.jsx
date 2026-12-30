@@ -14,11 +14,7 @@ const STATUS_FILTERS = [
 
 const CATEGORY_FILTERS = [
   { key: "all", label: "All types" },
-  { key: "order", label: "Orders" },
-  { key: "installment", label: "Installments" },
-  { key: "refund", label: "Refunds" },
-  { key: "seller", label: "Seller" },
-  { key: "payout", label: "Payouts" },
+  { key: "repair", label: "Repairs" },
   { key: "system", label: "System" }
 ];
 
@@ -42,73 +38,17 @@ function formatTime(value) {
 
 function getNotificationCategory(type = "") {
   const normalized = String(type).toLowerCase();
-
-  if (normalized.startsWith("installment_")) {
-    return "installment";
+  if (normalized.startsWith("repair_")) {
+    return "repair";
   }
-
-  if (normalized.startsWith("refund_")) {
-    return "refund";
-  }
-
-  if (normalized.startsWith("seller_payout_")) {
-    return "payout";
-  }
-
-  if (normalized.startsWith("seller_")) {
-    return "seller";
-  }
-
-  if (normalized.startsWith("order_")) {
-    return "order";
-  }
-
-  if (normalized.startsWith("system_") || normalized.startsWith("account_") || normalized.startsWith("auth_")) {
-    return "system";
-  }
-
   return "system";
 }
 
 function getActionLabel(notification) {
-  const category = getNotificationCategory(notification.type);
-
-  if (notification.link) {
-    if (category === "order") {
-      return "View order";
-    }
-    if (category === "installment") {
-      return "Open installment";
-    }
-    if (category === "refund") {
-      return "Open refund";
-    }
-    if (category === "seller") {
-      return "Review seller";
-    }
-    if (category === "payout") {
-      return "Review payout";
-    }
-    return "Open details";
+  if (!notification.link) {
+    return "Open";
   }
-
-  if (category === "installment") {
-    return "Open installment";
-  }
-  if (category === "seller") {
-    return "Open seller";
-  }
-  if (category === "payout") {
-    return "Open payout";
-  }
-  if (category === "refund") {
-    return "Open refund";
-  }
-  if (category === "order") {
-    return "Open order";
-  }
-
-  return "Open";
+  return getNotificationCategory(notification.type) === "repair" ? "Open repair" : "Open details";
 }
 
 function getCategoryLabel(category) {
@@ -219,7 +159,7 @@ export default function NotificationsPage() {
         <div>
           <p className="section-eyebrow">Notifications</p>
           <h1 className="section-title mt-2">Your latest alerts</h1>
-          <p className="section-description mt-3">Order updates, seller actions, appeals, and other account activity will show up here.</p>
+          <p className="section-description mt-3">Repair updates and account activity will show up here.</p>
         </div>
         <button
           type="button"
@@ -367,9 +307,8 @@ export default function NotificationsPage() {
 
                 <div className="mt-4 flex flex-wrap items-center gap-2 text-xs text-slate-400">
                   <span>{formatTime(notification.createdAt)}</span>
-                  {notification.readAt ? <span>• Read</span> : <span>• Unread</span>}
-                  {notification.data?.orderNumber ? <span>• Order {notification.data.orderNumber}</span> : null}
-                  {notification.data?.reference ? <span>• {notification.data.reference}</span> : null}
+                  {notification.readAt ? <span>- Read</span> : <span>- Unread</span>}
+                  {notification.data?.reference ? <span>- {notification.data.reference}</span> : null}
                 </div>
               </article>
             );
@@ -377,7 +316,7 @@ export default function NotificationsPage() {
         ) : (
           <div className="rounded-[28px] border border-white/10 bg-white/5 p-8 text-center text-slate-300">
             <Inbox size={28} className="mx-auto mb-3 text-slate-400" />
-            No notifications yet. When orders, appeals, or seller actions happen, they will appear here.
+            No notifications yet. Repair updates will appear here.
           </div>
         )}
       </div>

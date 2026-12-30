@@ -3,11 +3,8 @@ export function getRoleHomePath(user) {
     return "/admin";
   }
 
-  if (user?.role === "seller") {
-    return user?.sellerProfile?.isActive === false ? "/seller/appeal" : "/seller";
-  }
-
-  return "/";
+  // Phase 2: seller accounts are disabled; everyone else lands on repairs.
+  return user ? "/repairs" : "/";
 }
 
 export function resolvePostAuthRedirect(user, requestedPath = "") {

@@ -45,6 +45,27 @@ const SELLER_WORKFLOW_STATUSES = new Set([
   "ready_for_pickup"
 ]);
 
+// Phase 2 solo repair shop (MJ, Dec 30, 2026): one technician, Aurora,
+// Isabela. Replacement parts only; no board-level repair, no water damage.
+export const REPAIR_SHOP = {
+  name: "FixHub Isabela",
+  location: "Aurora, Isabela",
+  pricingNote:
+    "Price depends on the device model and the part needed. You get a price range after the unit is checked, and the final price is confirmed with you before any repair starts.",
+  warrantyNote: "Warranty details are confirmed before repair.",
+  scopeNote:
+    "Replacement-part repairs only. Board-level repair and water-damage repair are not offered."
+};
+
+export const REPAIR_SERVICES = [
+  { key: "lcd", label: "LCD / screen replacement", description: "Cracked, black, flickering, or unresponsive phone and laptop screens." },
+  { key: "battery", label: "Battery replacement", description: "Swollen, fast-draining, or dead batteries for phones and laptops." },
+  { key: "buttons", label: "Buttons and small parts", description: "Power/volume buttons, charging port area parts, and other replaceable small parts." },
+  { key: "keyboard", label: "Laptop keyboard replacement", description: "Dead keys, stuck keys, or a full keyboard replacement." },
+  { key: "software", label: "Software and troubleshooting", description: "Reformat, OS install, drivers, slow unit, and software troubleshooting." },
+  { key: "checkup", label: "Check-up / diagnosis", description: "Not sure what is broken? The unit is checked first and the price is confirmed before repair." }
+];
+
 const CATEGORY_FIELD_MAP = {
   reported_issue: "reportedIssueAttachments",
   before_repair: "beforeRepairAttachments",
@@ -150,7 +171,7 @@ function buildRepairLink(role, repairId) {
   }
 
   if (role === "seller") {
-    return `/seller/repairs?repair=${repairId}`;
+    return `/repairs?repair=${repairId}`;
   }
 
   return `/repairs?repair=${repairId}`;
@@ -162,7 +183,7 @@ function buildRepairChatLink(role, repairId) {
   }
 
   if (role === "seller") {
-    return `/seller/messages?repairId=${repairId}`;
+    return `/messages?repairId=${repairId}`;
   }
 
   return `/messages?repairId=${repairId}`;
@@ -246,7 +267,7 @@ function getRepairQueueFlags(repairRequest) {
   const isClosed = ["completed", "cancelled"].includes(repairRequest.status);
 
   return {
-    isUnassigned: !repairRequest.seller,
+    isUnassigned: false,
     isOverdue: Boolean(dueAt && dueAt < now && !isClosed),
     isWaitingCustomerApproval: repairRequest.status === "quoted",
     isWaitingParts: repairRequest.status === "waiting_parts",
@@ -263,7 +284,7 @@ function buildRepairSuggestedActions(repairRequest, currentUser = null) {
       actions.push({
         key: "approve_quote",
         label: "Approve or reject the quote",
-        description: "Review the estimate, payment notes, and labor scope before the seller proceeds.",
+        description: "Review the estimate, payment notes, and labor scope before the repair proceeds.",
         tone: "brand"
       });
     }
@@ -278,7 +299,7 @@ function buildRepairSuggestedActions(repairRequest, currentUser = null) {
     actions.push({
       key: "upload_proof",
       label: "Upload more issue photos or videos",
-      description: "Send clearer damage proof if the seller or admin needs more context before quoting.",
+      description: "Send clearer damage proof if more context is needed before quoting.",
       tone: "white"
     });
     actions.push({
@@ -305,44 +326,12 @@ function buildRepairSuggestedActions(repairRequest, currentUser = null) {
     }
   }
 
-  if (currentUser?.role === "seller") {
-    actions.push({
-      key: "update_workflow_stage",
-      label: "Update workflow stage",
-      description: "Move the repair between triage, in-progress, waiting parts, and pickup-ready without using admin override.",
-      tone: "brand"
-    });
-    actions.push({
-      key: "update_diagnosis",
-      label: "Upload diagnosis or repair proof",
-      description: "Add technician findings, before photos, or after-repair proof to keep the job auditable.",
-      tone: "white"
-    });
-    actions.push({
-      key: "prepare_quote",
-      label: "Prepare or update quote",
-      description: "Set labor, parts, payment notes, and estimated completion so the customer can respond.",
-      tone: "brand"
-    });
-    actions.push({
-      key: "manage_slots",
-      label: "Offer or adjust booking slots",
-      description: "Open availability, block unavailable hours, or adjust an existing repair window.",
-      tone: "white"
-    });
-    actions.push({
-      key: "manage_service_points",
-      label: "Manage service points",
-      description: "Keep your branch, desk, and pickup point list clean so customers stop typing inconsistent labels.",
-      tone: "white"
-    });
-  }
 
   if (currentUser?.role === "admin") {
     actions.push({
-      key: "assign_repair",
-      label: "Assign or reassign seller",
-      description: "Route the booking to the right service desk and keep branch ownership accurate.",
+      key: "review_request",
+      label: "Review the repair request",
+      description: "Check the device, issue, and customer contact, then send the quote.",
       tone: "brand"
     });
     actions.push({
@@ -354,13 +343,7 @@ function buildRepairSuggestedActions(repairRequest, currentUser = null) {
     actions.push({
       key: "review_audit",
       label: "Review audit trail",
-      description: "Check timeline, notes, and seller handling before resolving the next admin action.",
-      tone: "white"
-    });
-    actions.push({
-      key: "manage_service_points",
-      label: "Manage seller service points",
-      description: "Standardize branch and service point names so assignment, scheduling, and reporting stay consistent.",
+      description: "Check timeline and notes before resolving the next admin action.",
       tone: "white"
     });
   }
@@ -479,7 +462,10 @@ function canAccessRepair(user, repairRequest) {
   }
 
   if (user.role === "seller") {
-    return isApprovedRepairTechnician(user) && Boolean(repairRequest.seller) && String(repairRequest.seller._id || repairRequest.seller) === String(user._id);
+    // Phase 2: seller/technician accounts are disabled. Only the admin
+    // (MJ) works the repair queue; old seller assignments stay on the
+    // record for history but grant no access.
+    return false;
   }
 
   return Boolean(repairRequest.customer) && String(repairRequest.customer._id || repairRequest.customer) === String(user._id);
@@ -492,12 +478,10 @@ function assertRepairAccess(user, repairRequest) {
 }
 
 function assertSellerOrAdmin(user) {
-  if (!user || !["seller", "admin"].includes(user.role)) {
-    throw new ApiError(403, "Only sellers or admin can perform this action");
-  }
-
-  if (user.role === "seller" && !isApprovedRepairTechnician(user)) {
-    throw new ApiError(403, "Apply as a technician and wait for admin approval before using repair tools");
+  // Phase 2 solo shop: workflow actions (quote, slots, finalize) are
+  // admin-only. Name kept so call sites stay unchanged.
+  if (!user || user.role !== "admin") {
+    throw new ApiError(403, "Only the shop admin can perform this action");
   }
 }
 
@@ -519,7 +503,7 @@ export function serializeRepairRequest(repairRequest, currentUser = null) {
     String(repairRequest.customer?._id || repairRequest.customer || "") === String(currentUser._id);
   const canApproveQuote = currentUser?.role === "customer" && repairRequest.quote?.status === "pending_customer";
   const canRate = currentUser?.role === "customer" && repairRequest.status === "completed" && !repairRequest.rating?.createdAt;
-  const canSubmitDispute = ["customer", "seller"].includes(currentUser?.role) && repairRequest.dispute?.status !== "open";
+  const canSubmitDispute = currentUser?.role === "customer" && repairRequest.dispute?.status !== "open";
   const queueFlags = getRepairQueueFlags(repairRequest);
 
   return {
@@ -528,6 +512,7 @@ export function serializeRepairRequest(repairRequest, currentUser = null) {
     serviceType: repairRequest.serviceType,
     status: repairRequest.status,
     customer: serializeParticipant(repairRequest.customer),
+    customerName: repairRequest.customerName || repairRequest.customer?.name || "",
     seller: serializeParticipant(repairRequest.seller),
     assignedBy: serializeParticipant(repairRequest.assignedBy),
     branchLabel: repairRequest.branchLabel || "",
@@ -679,11 +664,11 @@ export function serializeRepairRequest(repairRequest, currentUser = null) {
       canOpenChat: true,
       canAssign: currentUser?.role === "admin",
       canOverrideStatus: currentUser?.role === "admin",
-      canManageWorkflowStatus: ["admin", "seller"].includes(currentUser?.role),
-      canManageQuote: ["admin", "seller"].includes(currentUser?.role),
-      canManageSlots: ["admin", "seller"].includes(currentUser?.role),
-      canManageCompletion: ["admin", "seller"].includes(currentUser?.role),
-      canManageServicePoints: ["admin", "seller"].includes(currentUser?.role),
+      canManageWorkflowStatus: currentUser?.role === "admin",
+      canManageQuote: currentUser?.role === "admin",
+      canManageSlots: currentUser?.role === "admin",
+      canManageCompletion: currentUser?.role === "admin",
+      canManageServicePoints: false,
       canResolveDispute: currentUser?.role === "admin" && repairRequest.dispute?.status === "open"
     },
     links: {
@@ -788,10 +773,13 @@ async function syncRepairConversationSeller(repairRequest) {
 }
 
 export const getRepairBookingOptions = asyncHandler(async (_req, res) => {
-  const sellers = await getRepairSellerOptions();
-
+  // Public (no account): solo shop info for the repair page. No seller
+  // list anymore; "sellers" stays as an empty array so older app builds
+  // that read it do not crash.
   res.json({
-    sellers,
+    shop: REPAIR_SHOP,
+    services: REPAIR_SERVICES,
+    sellers: [],
     pickupMethods: [
       { value: "drop_off", label: "Drop-off" },
       { value: "pickup", label: "Pickup request" }
@@ -842,130 +830,194 @@ export const updateRepairServicePoints = asyncHandler(async (req, res) => {
   });
 });
 
-export const createRepairRequest = asyncHandler(async (req, res) => {
-  const sellerId = trimText(req.body.sellerId);
-  const deviceType = trimText(req.body.deviceType);
-  const brand = trimText(req.body.brand);
-  const model = trimText(req.body.model);
-  const issueDescription = trimText(req.body.issueDescription);
-  const contactNumber = trimText(req.body.contactNumber);
+async function createSoloRepairRequest({ body, files, customerUser, guestName }) {
+  const deviceType = trimText(body.deviceType);
+  const brand = trimText(body.brand);
+  const model = trimText(body.model);
+  const issueDescription = trimText(body.issueDescription);
+  const contactNumber = trimText(body.contactNumber);
+  const serviceLabel = trimText(body.serviceLabel);
 
   if (!deviceType || !issueDescription || !contactNumber) {
     throw new ApiError(400, "Device type, issue description, and contact number are required");
   }
-
-  let seller = null;
-  if (sellerId) {
-    seller = await User.findOne({
-      _id: sellerId,
-      role: "seller",
-      "sellerProfile.isActive": true,
-      "technicianApplication.status": "approved"
-    }).select("name email sellerProfile.storeName sellerProfile.displayName sellerProfile.avatar role");
-
-    if (!seller) {
-      throw new ApiError(404, "Selected repair seller not found");
-    }
+  if (contactNumber.replace(/\D/g, "").length < 7) {
+    throw new ApiError(400, "Please enter a valid contact number");
   }
 
-  const reportedFiles = Array.isArray(req.files) ? req.files : [];
-
+  const reportedFiles = Array.isArray(files) ? files : [];
   if (reportedFiles.length && !isCloudinaryConfigured) {
-    throw new ApiError(500, "Cloudinary is not configured on the server");
+    throw new ApiError(500, "Photo upload is not configured on the server");
   }
-
-  const reportedIssueAttachments = reportedFiles.length ? await uploadRepairFiles(reportedFiles, "reported-issue") : [];
-  const preferredScheduleAt = toDateOrNull(req.body.preferredDateTime);
-  const pickupMethod = trimText(req.body.pickupMethod) || "drop_off";
-  const branchLabel = trimText(req.body.branchLabel) || getSellerLabel(seller);
+  const reportedIssueAttachments = reportedFiles.length
+    ? await uploadRepairFiles(reportedFiles, "reported-issue")
+    : [];
+  const preferredScheduleAt = toDateOrNull(body.preferredDateTime);
+  const pickupMethod = trimText(body.pickupMethod) === "pickup" ? "pickup" : "drop_off";
+  const fullIssue = serviceLabel ? `${serviceLabel}: ${issueDescription}` : issueDescription;
+  const actor = customerUser || { name: guestName, role: "system" };
 
   const repairRequest = await RepairRequest.create({
-    customer: req.user._id,
-    seller: seller?._id || null,
+    customer: customerUser?._id || null,
+    customerName: guestName || customerUser?.name || "",
+    // Solo shop: no seller assignment. Any sellerId sent by an old app
+    // build is ignored, never routed to another person.
+    seller: null,
     assignedBy: null,
     serviceType: "repair",
     status: "pending",
-    branchLabel,
+    branchLabel: REPAIR_SHOP.location,
     pickupMethod,
     contactNumber,
-    alternateContact: trimText(req.body.alternateContact),
+    alternateContact: trimText(body.alternateContact),
     device: {
       type: deviceType,
       brand,
       model,
-      serialNumber: trimText(req.body.serialNumber),
-      color: trimText(req.body.color),
-      accessories: trimText(req.body.accessories)
+      serialNumber: trimText(body.serialNumber),
+      color: trimText(body.color),
+      accessories: trimText(body.accessories)
     },
-    issueDescription,
+    issueDescription: fullIssue,
     preferredScheduleAt,
     reportedIssueAttachments,
-    slaHours: Number(req.body.slaHours || 72)
+    slaHours: 72
   });
-
-  if (seller?._id && branchLabel) {
-    await registerSellerServicePoint(seller._id, branchLabel);
-  }
-
-  if (seller?._id && branchLabel) {
-    await registerSellerServicePoint(seller._id, branchLabel);
-  }
 
   appendTimeline(
     repairRequest,
-    req.user,
+    actor,
     "pending",
     "Repair booking submitted",
-    `Customer submitted a repair request for ${brand || deviceType} ${model}`.trim()
+    `Repair request submitted for ${brand || deviceType} ${model}`.trim()
   );
   appendAudit(
     repairRequest,
-    req.user,
+    actor,
     "repair_request_created",
     "Repair booking submitted",
-    "Customer created a new repair booking request.",
-    {
-      sellerId: seller?._id || null,
-      branchLabel,
-      preferredScheduleAt
-    }
+    customerUser
+      ? "Customer created a new repair booking request."
+      : "Guest created a repair request from the public page (no account).",
+    { branchLabel: REPAIR_SHOP.location, preferredScheduleAt, guest: !customerUser }
   );
   await repairRequest.save();
   await repairRequest.populate(REPAIR_POPULATE);
 
   await notifyRepairParticipants({
     repairRequest,
-    actor: req.user,
+    actor: customerUser,
     type: "repair_request_submitted",
     title: `New repair request ${repairRequest.requestNumber}`,
-    message: `${req.user.name || req.user.email} submitted a repair booking for ${brand || deviceType} ${model}`.trim(),
+    message: `${guestName || customerUser?.name || customerUser?.email || "A customer"} submitted a repair booking for ${brand || deviceType} ${model}`.trim(),
     includeCustomer: false,
-    includeSeller: Boolean(repairRequest.seller),
+    includeSeller: false,
     includeAdmin: true
   });
   await recordRepairActivity(
     repairRequest,
-    req.user,
+    customerUser,
     "repair_request_created",
     "Repair booking submitted",
-    "Customer created a new repair booking request.",
-    {
-      sellerId: seller?._id || null,
-      branchLabel
-    },
+    "A new repair booking request was created.",
+    { branchLabel: REPAIR_SHOP.location, guest: !customerUser },
     "success"
   );
 
+  return repairRequest;
+}
+
+export const createRepairRequest = asyncHandler(async (req, res) => {
+  const repairRequest = await createSoloRepairRequest({
+    body: req.body,
+    files: req.files,
+    customerUser: req.user,
+    guestName: ""
+  });
   res.status(201).json({
     message: "Repair booking submitted successfully.",
     repairRequest: serializeRepairRequest(repairRequest, req.user)
   });
 });
 
+// Public booking without an account (Phase 2). Returns only the request
+// number the customer uses, with their contact number, to track status.
+export const createPublicRepairRequest = asyncHandler(async (req, res) => {
+  const guestName = trimText(req.body.name || req.body.customerName);
+  if (!guestName) {
+    throw new ApiError(400, "Your name is required");
+  }
+  const repairRequest = await createSoloRepairRequest({
+    body: req.body,
+    files: req.files,
+    customerUser: null,
+    guestName
+  });
+  res.status(201).json({
+    message: "Repair request received. Save your request number to track your repair.",
+    requestNumber: repairRequest.requestNumber,
+    status: repairRequest.status
+  });
+});
+
+function normalizePhone(value) {
+  return String(value || "").replace(/\D/g, "").replace(/^63/, "0");
+}
+
+export function serializePublicRepairStatus(repairRequest) {
+  const quoteTotal = roundMoney(
+    Number(repairRequest.quote?.laborFee || 0)
+      + Number(repairRequest.quote?.partsFee || 0)
+      + Number(repairRequest.quote?.otherFee || 0)
+  );
+  return {
+    requestNumber: repairRequest.requestNumber,
+    status: repairRequest.status,
+    device: {
+      type: repairRequest.device?.type || "",
+      brand: repairRequest.device?.brand || "",
+      model: repairRequest.device?.model || ""
+    },
+    issueDescription: repairRequest.issueDescription || "",
+    quote: {
+      status: repairRequest.quote?.status || "none",
+      total: quoteTotal,
+      approvedAmount: Number(repairRequest.quote?.approvedAmount || quoteTotal)
+    },
+    scheduledAt: repairRequest.scheduledAt || null,
+    preferredScheduleAt: repairRequest.preferredScheduleAt || null,
+    timeline: (repairRequest.timeline || []).map((entry) => ({
+      status: entry.status,
+      label: entry.label,
+      message: entry.message || "",
+      createdAt: entry.createdAt
+    })),
+    createdAt: repairRequest.createdAt,
+    updatedAt: repairRequest.updatedAt
+  };
+}
+
+// Public tracking: request number + the contact number given at booking.
+// Wrong pair gets the same 404 either way; no personal data, no claim code.
+export const trackPublicRepairRequest = asyncHandler(async (req, res) => {
+  const requestNumber = trimText(req.body.requestNumber).toUpperCase();
+  const contactNumber = normalizePhone(req.body.contactNumber);
+  if (!requestNumber || !contactNumber) {
+    throw new ApiError(400, "Request number and contact number are required");
+  }
+  const repairRequest = await RepairRequest.findOne({ requestNumber });
+  if (!repairRequest || normalizePhone(repairRequest.contactNumber) !== contactNumber) {
+    throw new ApiError(404, "No repair found for that request number and contact number");
+  }
+  res.json({ repairRequest: serializePublicRepairStatus(repairRequest) });
+});
+
 export function buildRepairAccessFilter(user, query = {}) {
   const filter = {};
 
   if (user.role === "seller") {
+    // Disabled in Phase 2: match nothing instead of a seller queue.
+    filter.customer = user._id;
     filter.seller = user._id;
   } else if (user.role === "customer") {
     filter.customer = user._id;
@@ -990,9 +1042,9 @@ export function buildRepairAccessFilter(user, query = {}) {
     ];
   }
 
-  // Only admin may list another technician's queue. For sellers and
-  // customers the access filter above is final; a sellerId query param
-  // must never overwrite it.
+
+  // Legacy data only: admin may still filter old records by their former
+  // seller assignment. Customers/sellers can never widen their filter.
   if (user.role === "admin" && trimText(query.sellerId)) {
     filter.seller = trimText(query.sellerId);
   }
@@ -1210,6 +1262,10 @@ export const submitRepairQuote = asyncHandler(async (req, res) => {
   assertRepairAccess(req.user, repairRequest);
   assertSellerOrAdmin(req.user);
 
+  if (repairRequest.quote?.status === "approved") {
+    throw new ApiError(409, "This quote was already approved by the customer and is locked");
+  }
+
   const laborFee = roundMoney(req.body.laborFee);
   const partsFee = roundMoney(req.body.partsFee);
   const otherFee = roundMoney(req.body.otherFee);
@@ -1355,6 +1411,10 @@ export const addRepairAvailableSlot = asyncHandler(async (req, res) => {
 
   const startAt = toDateOrNull(req.body.startAt);
   const endAt = toDateOrNull(req.body.endAt);
+
+  if (startAt && startAt.getTime() < Date.now() - 5 * 60 * 1000) {
+    throw new ApiError(400, "Repair slots cannot be in the past");
+  }
 
   if (!startAt) {
     throw new ApiError(400, "A valid slot start date is required");
@@ -1658,6 +1718,9 @@ export const uploadRepairAttachments = asyncHandler(async (req, res) => {
   assertRepairAccess(req.user, repairRequest);
 
   const category = trimText(req.params.category).toLowerCase();
+  if (req.user.role === "customer" && category !== "reported_issue") {
+    throw new ApiError(403, "Customers can only upload issue photos or videos");
+  }
   const fieldName = CATEGORY_FIELD_MAP[category];
   if (!fieldName) {
     throw new ApiError(400, "Invalid repair attachment category");

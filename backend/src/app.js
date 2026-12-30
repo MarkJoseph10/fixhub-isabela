@@ -6,21 +6,13 @@ import { env } from "./config/env.js";
 import { errorHandler, notFound } from "./middleware/errorHandler.js";
 import { isRuntimeReady } from "./services/runtimeState.js";
 import authRoutes from "./routes/authRoutes.js";
-import analyticsRoutes from "./routes/analyticsRoutes.js";
 import conversationRoutes from "./routes/conversationRoutes.js";
 import contactRoutes from "./routes/contactRoutes.js";
-import newsletterRoutes from "./routes/newsletterRoutes.js";
 import activityLogRoutes from "./routes/activityLogRoutes.js";
 import notificationRoutes from "./routes/notificationRoutes.js";
-import orderRoutes from "./routes/orderRoutes.js";
-import paymentRoutes from "./routes/paymentRoutes.js";
-import productRoutes from "./routes/productRoutes.js";
 import repairRoutes from "./routes/repairRoutes.js";
 import realtimeRoutes from "./routes/realtimeRoutes.js";
-import reviewRoutes from "./routes/reviewRoutes.js";
-import statsRoutes from "./routes/statsRoutes.js";
 import storeSettingsRoutes from "./routes/storeSettingsRoutes.js";
-import supplierRoutes from "./routes/supplierRoutes.js";
 import uploadRoutes from "./routes/uploadRoutes.js";
 import userRoutes from "./routes/userRoutes.js";
 
@@ -112,24 +104,42 @@ export function createApp() {
     next();
   });
 
+  // Phase 2 (Dec 30, 2026, MJ decision: "Repair only, walang parts shop"):
+  // marketplace/dropshipping APIs are disabled at the route layer. The
+  // controllers/models stay on disk (no DB schema break, existing repair
+  // and order data untouched) but nothing below is reachable by customers,
+  // sellers, or admin. See docs/phase2-repair-only.md.
+  const repairOnlyDisabled = (_req, res) => {
+    res.status(410).json({
+      message: "FixHub Isabela is repair only. The shop, seller, and installment features are no longer available."
+    });
+  };
+  for (const prefix of [
+    "/api/products",
+    "/api/orders",
+    "/api/payments",
+    "/api/suppliers",
+    "/api/reviews",
+    "/api/analytics",
+    "/api/newsletter",
+    "/api/stats",
+    "/api/settings/checkout",
+    "/api/users/seller",
+    "/api/users/wishlist"
+  ]) {
+    app.use(prefix, repairOnlyDisabled);
+  }
+
   app.use("/api/auth", authRoutes);
-  app.use("/api/analytics", analyticsRoutes);
   app.use("/api/contact", contactRoutes);
   app.use("/api/conversations", conversationRoutes);
-  app.use("/api/newsletter", newsletterRoutes);
   app.use("/api/activity-logs", activityLogRoutes);
   app.use("/api/notifications", notificationRoutes);
-  app.use("/api/products", productRoutes);
   app.use("/api/repairs", repairRoutes);
   app.use("/api/realtime", realtimeRoutes);
-  app.use("/api/reviews", reviewRoutes);
-  app.use("/api/orders", orderRoutes);
   app.use("/api/users", userRoutes);
-  app.use("/api/stats", statsRoutes);
   app.use("/api/settings", storeSettingsRoutes);
   app.use("/api/uploads", uploadRoutes);
-  app.use("/api/payments", paymentRoutes);
-  app.use("/api/suppliers", supplierRoutes);
 
   app.use(notFound);
   app.use(errorHandler);

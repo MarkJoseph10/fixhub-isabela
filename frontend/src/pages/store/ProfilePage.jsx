@@ -277,7 +277,7 @@ export default function ProfilePage() {
             <p className="text-[11px] uppercase tracking-[0.26em] text-slate-400">Profile</p>
             <h1 className={`mt-3 font-semibold text-white ${isNativeApp ? "text-[1.55rem]" : "text-3xl"}`}>Personal details and security</h1>
             <p className={`mt-3 text-sm leading-7 text-slate-300 ${isNativeApp ? "max-w-none" : ""}`}>
-              Keep your account details updated so orders, repairs, and support messages always point to the right contact information.
+              Keep your account details updated so repairs and support messages always point to the right contact information.
             </p>
 
             <div className={`mt-6 rounded-[28px] border border-white/10 bg-white/[0.04] ${isNativeApp ? "space-y-4 rounded-[22px] p-4" : "p-5 text-center"}`}>
@@ -531,7 +531,7 @@ export default function ProfilePage() {
                 <div>
                   <h2 className="text-lg font-semibold text-white">What updates here affect</h2>
                   <p className="mt-2 text-sm leading-7 text-slate-300">
-                  Your account details here are used across checkout, repair bookings, chat identity, and support contact details so the store always reaches the right person.
+                  Your account details here are used across repair bookings, chat identity, and support contact details so the shop always reaches the right person.
                   </p>
                 </div>
               </div>

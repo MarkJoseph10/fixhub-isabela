@@ -2,21 +2,20 @@ import { Router } from "express";
 import { uploadChatMedia } from "../config/multer.js";
 import {
   addRepairAvailableSlot,
-  assignRepairRequest,
   claimRepairRequest,
+  createPublicRepairRequest,
   createRepairRequest,
   finalizeRepairRequest,
   getAllRepairRequests,
   getMyRepairRequests,
   getRepairBookingOptions,
   getRepairRequestById,
-  getSellerRepairRequests,
   respondRepairQuote,
   submitRepairQuote,
   submitRepairRating,
+  trackPublicRepairRequest,
   updateRepairDispute,
   updateRepairSchedule,
-  updateRepairServicePoints,
   updateRepairSlot,
   updateRepairStatus,
   uploadRepairAttachments,
@@ -41,15 +40,32 @@ const claimLimit = createRateLimiter({
   maxAttempts: 10,
   message: "Too many claim code attempts. Please try again in a few minutes."
 });
+const trackLimit = createRateLimiter({
+  windowMs: 10 * 60 * 1000,
+  maxAttempts: 20,
+  message: "Too many tracking attempts. Please try again in a few minutes."
+});
 
-router.get("/options", protect, getRepairBookingOptions);
+// Phase 2 solo repair shop: seller queue, seller assignment, and service
+// points are disabled. Controllers stay on disk; these routes answer 410.
+const sellerDisabled = (_req, res) => {
+  res.status(410).json({
+    message: "FixHub Isabela is a solo repair shop. Seller and technician accounts are no longer available."
+  });
+};
+router.all("/seller/mine", sellerDisabled);
+router.all("/service-points/:sellerId?", sellerDisabled);
+router.all("/:id/assign", sellerDisabled);
+
+// Public, no account: shop/services info, booking request, status tracking.
+router.get("/options", getRepairBookingOptions);
+router.post("/public", repairCreateLimit, uploadChatMedia.array("attachments", 4), createPublicRepairRequest);
+router.post("/track", trackLimit, trackPublicRepairRequest);
+
 router.get("/mine", protect, getMyRepairRequests);
-router.get("/seller/mine", protect, getSellerRepairRequests);
 router.get("/", protect, getAllRepairRequests);
-router.patch("/service-points/:sellerId?", protect, updateRepairServicePoints);
 router.post("/", protect, repairCreateLimit, uploadChatMedia.array("attachments", 4), createRepairRequest);
 router.get("/:id", protect, getRepairRequestById);
-router.patch("/:id/assign", protect, assignRepairRequest);
 router.patch("/:id/status", protect, updateRepairStatus);
 router.patch("/:id/quote", protect, submitRepairQuote);
 router.patch("/:id/quote/respond", protect, respondRepairQuote);

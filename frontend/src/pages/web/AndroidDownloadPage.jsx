@@ -13,12 +13,12 @@ const featureCards = [
   {
     icon: Bell,
     title: "Push-ready updates",
-    description: "Get order updates, payment confirmations, and app releases through the native Android flow."
+    description: "Get repair updates and app releases through the native Android flow."
   },
   {
     icon: PackageCheck,
-    title: "Checkout and tracking",
-    description: "Keep login, cart, checkout, messaging, and order tracking inside the installed app."
+    title: "Repair booking and tracking",
+    description: "Keep login, repair booking, messaging, and repair tracking inside the installed app."
   },
   {
     icon: ShieldCheck,
@@ -38,7 +38,7 @@ const installSteps = [
   },
   {
     title: "Open FixHub",
-    description: "Install the package, launch the app, and sign in to start shopping, tracking orders, and receiving updates."
+    description: "Install the package, launch the app, then book a repair or track your repair status."
   }
 ];
 
@@ -50,7 +50,7 @@ export default function AndroidDownloadPage() {
   const heroImageUrl = resolveMediaUrl(settings.heroImage?.url || settings.banner?.url || settings.logo?.url || "");
   const latestVersion = String(mobileApp.androidLatestVersion || "").trim() || "1.0";
   const updateMessage = String(mobileApp.androidUpdateMessage || "").trim()
-    || "Install the latest Android build to keep login, uploads, checkout, and notifications working smoothly.";
+    || "Install the latest Android build to keep login, uploads, repair tracking, and notifications working smoothly.";
   const isAndroidDevice = typeof navigator !== "undefined" && /android/i.test(navigator.userAgent || "");
 
   return (
@@ -71,7 +71,7 @@ export default function AndroidDownloadPage() {
           </h2>
           <p className="mt-4 max-w-2xl text-base leading-7 text-slate-300 sm:text-lg">
             This site is now the official download portal for the native app. Customers install the Android package here,
-            then use the real app for login, checkout, tracking, chat, and notifications.
+            then use the app for repair booking, tracking, chat, and notifications.
           </p>
           <p className="mt-4 max-w-2xl rounded-[24px] border border-white/10 bg-white/5 px-4 py-4 text-sm leading-6 text-slate-200">
             {updateMessage}

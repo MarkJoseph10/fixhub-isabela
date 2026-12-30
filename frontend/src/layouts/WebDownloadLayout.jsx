@@ -10,8 +10,8 @@ const portalLinks = [
   { to: "/download", label: "Download" },
   { to: "/auth", label: "Login" },
   { to: "/privacy-policy", label: "Privacy" },
-  { to: "/shipping-policy", label: "Shipping" },
-  { to: "/return-policy", label: "Returns" },
+  { to: "/track-repair", label: "Track repair" },
+  { to: "/terms", label: "Terms" },
   { to: "/contact", label: "Support" }
 ];
 
@@ -37,7 +37,7 @@ export default function WebDownloadLayout() {
   const logoUrl = resolveMediaUrl(settings.logo?.url || "");
   const storeName = settings.storeName || "FixHub Isabela";
   const accountPath = getRoleHomePath(user);
-  const accountLabel = user?.role === "admin" ? "Admin Dashboard" : user?.role === "seller" ? "Seller Dashboard" : "My Account";
+  const accountLabel = user?.role === "admin" ? "Admin repairs" : "My repairs";
 
   return (
     <div className="min-h-screen">
@@ -49,7 +49,7 @@ export default function WebDownloadLayout() {
                 {logoUrl ? (
                   <img src={logoUrl} alt={`${storeName} logo`} className="h-full w-full object-cover" />
                 ) : (
-                  <span className="text-sm font-semibold tracking-[0.24em] text-white">MC</span>
+                  <span className="text-sm font-semibold tracking-[0.24em] text-white">FH</span>
                 )}
               </div>
               <div>
@@ -112,13 +112,13 @@ export default function WebDownloadLayout() {
             </div>
 
             <div className="flex flex-wrap gap-3">
-              <a
-                href="mailto:support@fixhub-isabela.example"
+              <NavLink
+                to="/contact"
                 className="inline-flex items-center gap-2 rounded-full border border-white/10 bg-white/5 px-4 py-2 text-slate-100 transition hover:bg-white/10"
               >
                 <ExternalLink size={15} />
-                support@fixhub-isabela.example
-              </a>
+                Contact the shop
+              </NavLink>
               <a
                 href={downloadUrl}
                 target="_blank"
