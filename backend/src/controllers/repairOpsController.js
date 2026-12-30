@@ -1,0 +1,510 @@
+// Phase 3 repair operations endpoints. Admin-only except: public
+// estimate, public queue display (numbers/status only). Guest tracking
+// stays in repairController. Nothing here auto-sends messages.
+import { PartInventory } from "../models/PartInventory.js";
+import { RepairEstimateRate } from "../models/RepairEstimateRate.js";
+import { RepairRequest } from "../models/RepairRequest.js";
+import { WalkInQueueEntry } from "../models/WalkInQueueEntry.js";
+import { REPAIR_SERVICES, serializeRepairRequest } from "./repairController.js";
+import {
+  CUSTOMER_CSV_HEADERS,
+  INVENTORY_CSV_HEADERS,
+  REPAIR_CSV_HEADERS,
+  buildEstimate,
+  buildMessengerTemplates,
+  computeRepairCosting,
+  customersFromRepairs,
+  inventoryToCsvRows,
+  manilaDateKey,
+  messengerUrlFromContact,
+  normalizePhone,
+  repairsToCsvRows,
+  roundMoney,
+  serializeInventoryPart,
+  serializeQueueEntryAdmin,
+  serializeQueueEntryPublic,
+  summarizeCosting,
+  toCsv
+} from "../services/repairOpsService.js";
+import { ApiError } from "../utils/ApiError.js";
+import { asyncHandler } from "../utils/asyncHandler.js";
+
+function trimText(value = "") {
+  return String(value || "").trim();
+}
+
+function toDateOrNull(value) {
+  if (!value) return null;
+  const date = new Date(value);
+  return Number.isNaN(date.getTime()) ? null : date;
+}
+
+function nonNegative(value, label) {
+  const number = Number(value);
+  if (!Number.isFinite(number) || number < 0) {
+    throw new ApiError(400, `${label} must be a number that is not negative`);
+  }
+  return number;
+}
+
+async function loadRepair(id) {
+  const repair = id ? await RepairRequest.findById(id) : null;
+  if (!repair) throw new ApiError(404, "Repair request not found");
+  return repair;
+}
+
+function appendTimeline(repair, actor, label, message = "") {
+  repair.timeline = [
+    ...(repair.timeline || []),
+    {
+      status: repair.status,
+      label,
+      message,
+      actorUser: actor?._id || null,
+      actorName: actor?.name || "",
+      actorRole: "admin",
+      createdAt: new Date()
+    }
+  ];
+}
+
+// --- 1. Admin-controlled public tracking update (ETA / note / contact) ---
+export const updateRepairPublicInfo = asyncHandler(async (req, res) => {
+  const repair = await loadRepair(req.params.id);
+  if ("publicNote" in req.body) repair.publicNote = trimText(req.body.publicNote);
+  if ("etaAt" in req.body) {
+    repair.etaAt = req.body.etaAt ? toDateOrNull(req.body.etaAt) : null;
+    if (req.body.etaAt && !repair.etaAt) throw new ApiError(400, "ETA must be a valid date");
+  }
+  if ("messengerContact" in req.body) {
+    const contact = trimText(req.body.messengerContact);
+    if (contact && !messengerUrlFromContact(contact)) {
+      throw new ApiError(400, "Messenger contact must be a username or an m.me / facebook.com link");
+    }
+    repair.messengerContact = contact;
+  }
+  appendTimeline(repair, req.user, "Tracking update", repair.publicNote || "ETA updated.");
+  await repair.save();
+  res.json({ message: "Public tracking updated.", repairRequest: serializeRepairRequest(repair, req.user) });
+});
+
+// --- 2. Tagalog Messenger templates (copy / open link, never auto-send) ---
+export const getRepairMessageTemplates = asyncHandler(async (req, res) => {
+  const repair = await loadRepair(req.params.id);
+  res.json({
+    templates: buildMessengerTemplates(repair),
+    messengerUrl: messengerUrlFromContact(repair.messengerContact),
+    contactNumber: repair.contactNumber || "",
+    autoSend: false
+  });
+});
+
+// --- 3. Estimate calculator (public) + admin rates ---
+export const getPublicEstimate = asyncHandler(async (req, res) => {
+  const serviceKey = trimText(req.body?.serviceKey || req.query?.serviceKey).toLowerCase();
+  const deviceType = trimText(req.body?.deviceType || req.query?.deviceType);
+  const issue = trimText(req.body?.issue || req.query?.issue);
+  if (!REPAIR_SERVICES.some((service) => service.key === serviceKey)) {
+    throw new ApiError(400, "Please choose a repair service");
+  }
+  const rates = await RepairEstimateRate.find({ active: true });
+  res.json({
+    serviceKey,
+    deviceType,
+    issue,
+    estimate: buildEstimate(rates, { serviceKey, deviceType, issue }),
+    services: REPAIR_SERVICES
+  });
+});
+
+function serializeRate(rate) {
+  return {
+    _id: rate._id,
+    serviceKey: rate.serviceKey,
+    deviceType: rate.deviceType || "",
+    issueKeyword: rate.issueKeyword || "",
+    minPrice: roundMoney(rate.minPrice),
+    maxPrice: roundMoney(rate.maxPrice),
+    note: rate.note || "",
+    active: rate.active !== false,
+    createdAt: rate.createdAt,
+    updatedAt: rate.updatedAt
+  };
+}
+
+function readRateBody(body, existing = {}) {
+  const serviceKey = trimText(body.serviceKey ?? existing.serviceKey).toLowerCase();
+  if (!REPAIR_SERVICES.some((service) => service.key === serviceKey)) {
+    throw new ApiError(400, "Service must be one of the repair services");
+  }
+  const minPrice = nonNegative(body.minPrice ?? existing.minPrice, "Minimum price");
+  const maxPrice = nonNegative(body.maxPrice ?? existing.maxPrice, "Maximum price");
+  if (maxPrice < minPrice) throw new ApiError(400, "Maximum price must not be lower than minimum price");
+  return {
+    serviceKey,
+    deviceType: trimText(body.deviceType ?? existing.deviceType),
+    issueKeyword: trimText(body.issueKeyword ?? existing.issueKeyword),
+    minPrice,
+    maxPrice,
+    note: trimText(body.note ?? existing.note),
+    active: body.active === undefined ? existing.active !== false : Boolean(body.active)
+  };
+}
+
+export const listEstimateRates = asyncHandler(async (_req, res) => {
+  const rates = await RepairEstimateRate.find({}).sort({ serviceKey: 1, deviceType: 1 });
+  res.json({ rates: rates.map(serializeRate), services: REPAIR_SERVICES });
+});
+
+export const createEstimateRate = asyncHandler(async (req, res) => {
+  const rate = await RepairEstimateRate.create(readRateBody(req.body));
+  res.status(201).json({ message: "Estimate rate saved.", rate: serializeRate(rate) });
+});
+
+export const updateEstimateRate = asyncHandler(async (req, res) => {
+  const rate = await RepairEstimateRate.findById(req.params.rateId);
+  if (!rate) throw new ApiError(404, "Estimate rate not found");
+  Object.assign(rate, readRateBody(req.body, rate));
+  await rate.save();
+  res.json({ message: "Estimate rate updated.", rate: serializeRate(rate) });
+});
+
+export const deleteEstimateRate = asyncHandler(async (req, res) => {
+  const rate = await RepairEstimateRate.findById(req.params.rateId);
+  if (!rate) throw new ApiError(404, "Estimate rate not found");
+  await RepairEstimateRate.deleteOne({ _id: rate._id });
+  res.json({ message: "Estimate rate deleted." });
+});
+
+// --- 4. Parts inventory + link part to repair (stock deduction) ---
+function readPartBody(body, existing = {}) {
+  const name = trimText(body.name ?? existing.name);
+  if (!name) throw new ApiError(400, "Part name is required");
+  const models = body.compatibleModels ?? existing.compatibleModels ?? [];
+  return {
+    name,
+    compatibleModels: (Array.isArray(models) ? models : String(models).split(","))
+      .map((model) => trimText(model))
+      .filter(Boolean),
+    stock: Math.floor(nonNegative(body.stock ?? existing.stock ?? 0, "Stock")),
+    cost: roundMoney(nonNegative(body.cost ?? existing.cost ?? 0, "Cost")),
+    supplierNote: trimText(body.supplierNote ?? existing.supplierNote),
+    lowStockThreshold: Math.floor(
+      nonNegative(body.lowStockThreshold ?? existing.lowStockThreshold ?? 1, "Low stock threshold")
+    ),
+    active: body.active === undefined ? existing.active !== false : Boolean(body.active)
+  };
+}
+
+export const listInventory = asyncHandler(async (req, res) => {
+  const parts = await PartInventory.find({}).sort({ name: 1 });
+  const query = trimText(req.query.q).toLowerCase();
+  const filtered = query
+    ? parts.filter(
+        (part) =>
+          part.name.toLowerCase().includes(query) ||
+          (part.compatibleModels || []).some((model) => model.toLowerCase().includes(query))
+      )
+    : parts;
+  res.json({
+    parts: filtered.map(serializeInventoryPart),
+    lowStockCount: filtered.filter((part) => serializeInventoryPart(part).lowStock && part.active !== false).length
+  });
+});
+
+export const createInventoryPart = asyncHandler(async (req, res) => {
+  const part = await PartInventory.create(readPartBody(req.body));
+  res.status(201).json({ message: "Part added to inventory.", part: serializeInventoryPart(part) });
+});
+
+export const updateInventoryPart = asyncHandler(async (req, res) => {
+  const part = await PartInventory.findById(req.params.partId);
+  if (!part) throw new ApiError(404, "Inventory part not found");
+  Object.assign(part, readPartBody(req.body, part));
+  await part.save();
+  res.json({ message: "Inventory part updated.", part: serializeInventoryPart(part) });
+});
+
+export const deleteInventoryPart = asyncHandler(async (req, res) => {
+  const part = await PartInventory.findById(req.params.partId);
+  if (!part) throw new ApiError(404, "Inventory part not found");
+  await PartInventory.deleteOne({ _id: part._id });
+  res.json({ message: "Inventory part deleted. Repairs that used it keep their cost record." });
+});
+
+export const linkInventoryPartToRepair = asyncHandler(async (req, res) => {
+  const repair = await loadRepair(req.params.id);
+  const part = await PartInventory.findById(trimText(req.body.inventoryPartId));
+  if (!part) throw new ApiError(404, "Inventory part not found");
+  const quantity = Math.floor(nonNegative(req.body.quantity ?? 1, "Quantity"));
+  if (quantity < 1) throw new ApiError(400, "Quantity must be at least 1");
+  if (Number(part.stock || 0) < quantity) {
+    throw new ApiError(409, `Not enough stock: ${part.name} has ${Number(part.stock || 0)} left`);
+  }
+  part.stock = Number(part.stock || 0) - quantity;
+  await part.save();
+  repair.partsUsed = [
+    ...(repair.partsUsed || []),
+    {
+      name: part.name,
+      quantity,
+      cost: roundMoney(part.cost),
+      note: trimText(req.body.note),
+      linkedProduct: null,
+      inventoryPartId: String(part._id),
+      stockDeducted: true
+    }
+  ];
+  appendTimeline(repair, req.user, "Part used", `${part.name} x${quantity} linked from inventory.`);
+  await repair.save();
+  res.json({
+    message: `${part.name} linked and stock deducted.`,
+    repairRequest: serializeRepairRequest(repair, req.user),
+    part: serializeInventoryPart(part)
+  });
+});
+
+export const unlinkRepairPart = asyncHandler(async (req, res) => {
+  const repair = await loadRepair(req.params.id);
+  const partEntryId = trimText(req.params.partEntryId);
+  const entry = (repair.partsUsed || []).find((part) => String(part._id) === partEntryId);
+  if (!entry) throw new ApiError(404, "Part entry not found on this repair");
+  if (entry.stockDeducted && entry.inventoryPartId) {
+    const inventoryPart = await PartInventory.findById(entry.inventoryPartId);
+    if (inventoryPart) {
+      inventoryPart.stock = Number(inventoryPart.stock || 0) + Number(entry.quantity || 0);
+      await inventoryPart.save();
+    }
+  }
+  repair.partsUsed = (repair.partsUsed || []).filter((part) => String(part._id) !== partEntryId);
+  appendTimeline(repair, req.user, "Part removed", `${entry.name} removed; stock restored if it was deducted.`);
+  await repair.save();
+  res.json({ message: "Part removed from repair.", repairRequest: serializeRepairRequest(repair, req.user) });
+});
+
+// --- 5. Job costing / kita ---
+export const updateRepairCosting = asyncHandler(async (req, res) => {
+  const repair = await loadRepair(req.params.id);
+  const current = repair.costing || {};
+  repair.costing = {
+    laborCharge:
+      req.body.laborCharge === undefined || req.body.laborCharge === ""
+        ? current.laborCharge ?? null
+        : roundMoney(nonNegative(req.body.laborCharge, "Labor charge")),
+    otherCost:
+      req.body.otherCost === undefined
+        ? Number(current.otherCost || 0)
+        : roundMoney(nonNegative(req.body.otherCost, "Other cost")),
+    totalPaid:
+      req.body.totalPaid === undefined || req.body.totalPaid === ""
+        ? current.totalPaid ?? null
+        : roundMoney(nonNegative(req.body.totalPaid, "Total paid")),
+    paidAt:
+      req.body.paidAt === undefined
+        ? current.paidAt || null
+        : req.body.paidAt
+          ? toDateOrNull(req.body.paidAt)
+          : null,
+    note: req.body.note === undefined ? current.note || "" : trimText(req.body.note)
+  };
+  if (req.body.paidAt && !repair.costing.paidAt) throw new ApiError(400, "Paid date must be a valid date");
+  if (Number(repair.costing.totalPaid || 0) > 0 && !repair.costing.paidAt) {
+    repair.costing.paidAt = new Date();
+  }
+  await repair.save();
+  res.json({
+    message: "Job costing saved.",
+    costing: computeRepairCosting(repair),
+    repairRequest: serializeRepairRequest(repair, req.user)
+  });
+});
+
+export const getCostingSummary = asyncHandler(async (_req, res) => {
+  const repairs = await RepairRequest.find({}).sort({ createdAt: -1 });
+  res.json({
+    summary: summarizeCosting(repairs),
+    repairs: repairs.map((repair) => ({
+      _id: repair._id,
+      requestNumber: repair.requestNumber,
+      status: repair.status,
+      customerName: repair.customerName || repair.customer?.name || "",
+      device: repair.device,
+      costing: computeRepairCosting(repair),
+      createdAt: repair.createdAt,
+      completedAt: repair.completedAt
+    }))
+  });
+});
+
+// --- 6. Warranty tracking ---
+const WARRANTY_CLAIM_STATUSES = new Set(["none", "claimed", "approved", "rejected", "resolved"]);
+
+export const updateRepairWarranty = asyncHandler(async (req, res) => {
+  const repair = await loadRepair(req.params.id);
+  const current = repair.warranty || {};
+  const startsAt =
+    req.body.startsAt === undefined ? current.startsAt || null : toDateOrNull(req.body.startsAt);
+  let expiresAt =
+    req.body.expiresAt === undefined ? current.expiresAt || null : toDateOrNull(req.body.expiresAt);
+  const durationDays =
+    req.body.durationDays === undefined
+      ? Number(current.durationDays || 0)
+      : Math.floor(nonNegative(req.body.durationDays, "Warranty days"));
+  if (req.body.startsAt && !startsAt) throw new ApiError(400, "Warranty start must be a valid date");
+  if (req.body.expiresAt && !expiresAt) throw new ApiError(400, "Warranty end must be a valid date");
+  if (!expiresAt && startsAt && durationDays > 0) {
+    expiresAt = new Date(startsAt.getTime() + durationDays * 24 * 60 * 60 * 1000);
+  }
+  if (startsAt && expiresAt && expiresAt < startsAt) {
+    throw new ApiError(400, "Warranty end must not be before warranty start");
+  }
+  const claimStatus = trimText(req.body.claimStatus ?? current.claimStatus ?? "none").toLowerCase();
+  if (!WARRANTY_CLAIM_STATUSES.has(claimStatus)) throw new ApiError(400, "Invalid warranty claim status");
+  repair.warranty = {
+    durationDays,
+    startsAt,
+    expiresAt,
+    claimStatus,
+    claimNote: req.body.claimNote === undefined ? current.claimNote || "" : trimText(req.body.claimNote),
+    claimedAt:
+      claimStatus !== "none" && claimStatus !== current.claimStatus
+        ? new Date()
+        : current.claimedAt || null,
+    note: req.body.note === undefined ? current.note || "" : trimText(req.body.note)
+  };
+  appendTimeline(repair, req.user, "Warranty updated", expiresAt ? `Warranty until ${expiresAt.toISOString().slice(0, 10)}.` : "Warranty details updated.");
+  await repair.save();
+  res.json({ message: "Warranty saved.", repairRequest: serializeRepairRequest(repair, req.user) });
+});
+
+// --- 7. Before/after photos by link + consent flag ---
+export const addRepairPhotoLink = asyncHandler(async (req, res) => {
+  const repair = await loadRepair(req.params.id);
+  const kind = trimText(req.body.kind).toLowerCase();
+  const url = trimText(req.body.url);
+  if (!["before", "after"].includes(kind)) throw new ApiError(400, "Photo kind must be before or after");
+  if (!/^https?:\/\/\S+$/i.test(url)) throw new ApiError(400, "Photo link must be an http(s) URL");
+  const field = kind === "before" ? "beforeRepairAttachments" : "afterRepairAttachments";
+  repair[field] = [
+    ...(repair[field] || []),
+    { type: "image", url, originalName: trimText(req.body.caption), mimeType: "", sizeBytes: 0, publicId: "" }
+  ];
+  appendTimeline(repair, req.user, "Photo added", `${kind === "before" ? "Before" : "After"} photo linked.`);
+  await repair.save();
+  res.json({ message: "Photo linked.", repairRequest: serializeRepairRequest(repair, req.user) });
+});
+
+export const updateRepairPhotoConsent = asyncHandler(async (req, res) => {
+  const repair = await loadRepair(req.params.id);
+  repair.photoConsent = {
+    granted: Boolean(req.body.granted),
+    note: trimText(req.body.note),
+    updatedAt: new Date()
+  };
+  await repair.save();
+  res.json({
+    message: repair.photoConsent.granted
+      ? "Consent recorded: before/after photos can show on public tracking."
+      : "Consent off: before/after photos stay private.",
+    repairRequest: serializeRepairRequest(repair, req.user)
+  });
+});
+
+// --- 8. Walk-in queue ---
+export const getPublicQueue = asyncHandler(async (_req, res) => {
+  const dateKey = manilaDateKey();
+  const entries = await WalkInQueueEntry.find({ dateKey }).sort({ queueNumber: 1 });
+  const visible = entries.filter((entry) => entry.status !== "cancelled");
+  res.json({
+    dateKey,
+    nowServing: visible.filter((entry) => entry.status === "serving").map(serializeQueueEntryPublic),
+    waiting: visible.filter((entry) => entry.status === "waiting").map(serializeQueueEntryPublic),
+    done: visible.filter((entry) => entry.status === "done").map(serializeQueueEntryPublic)
+  });
+});
+
+export const listAdminQueue = asyncHandler(async (req, res) => {
+  const dateKey = trimText(req.query.dateKey) || manilaDateKey();
+  const entries = await WalkInQueueEntry.find({ dateKey }).sort({ queueNumber: 1 });
+  res.json({ dateKey, entries: entries.map(serializeQueueEntryAdmin) });
+});
+
+export const createQueueEntry = asyncHandler(async (req, res) => {
+  const dateKey = manilaDateKey();
+  const todays = await WalkInQueueEntry.find({ dateKey });
+  const queueNumber = todays.reduce((max, entry) => Math.max(max, Number(entry.queueNumber || 0)), 0) + 1;
+  const entry = await WalkInQueueEntry.create({
+    queueNumber,
+    dateKey,
+    status: "waiting",
+    serviceLabel: trimText(req.body.serviceLabel),
+    deviceType: trimText(req.body.deviceType),
+    customerName: trimText(req.body.customerName),
+    contactNumber: trimText(req.body.contactNumber),
+    note: trimText(req.body.note),
+    repairRequest: trimText(req.body.repairRequestId) || null
+  });
+  res.status(201).json({ message: `Queue number ${queueNumber} issued.`, entry: serializeQueueEntryAdmin(entry) });
+});
+
+export const updateQueueEntry = asyncHandler(async (req, res) => {
+  const entry = await WalkInQueueEntry.findById(req.params.entryId);
+  if (!entry) throw new ApiError(404, "Queue entry not found");
+  if (req.body.status !== undefined) {
+    const status = trimText(req.body.status).toLowerCase();
+    if (!["waiting", "serving", "done", "cancelled"].includes(status)) {
+      throw new ApiError(400, "Invalid queue status");
+    }
+    entry.status = status;
+    if (status === "serving" && !entry.servedAt) entry.servedAt = new Date();
+    if (status === "done") entry.doneAt = new Date();
+  }
+  if (req.body.serviceLabel !== undefined) entry.serviceLabel = trimText(req.body.serviceLabel);
+  if (req.body.note !== undefined) entry.note = trimText(req.body.note);
+  await entry.save();
+  res.json({ message: "Queue updated.", entry: serializeQueueEntryAdmin(entry) });
+});
+
+// --- 9. Repeat customer by phone ---
+export const searchCustomerByPhone = asyncHandler(async (req, res) => {
+  const phone = normalizePhone(req.query.phone);
+  if (phone.length < 7) throw new ApiError(400, "Enter at least 7 digits of the phone number");
+  const repairs = await RepairRequest.find({}).sort({ createdAt: -1 });
+  const matches = repairs.filter((repair) => {
+    const candidate = normalizePhone(repair.contactNumber);
+    const alternate = normalizePhone(repair.alternateContact);
+    return candidate.includes(phone) || candidate.endsWith(phone) || alternate.includes(phone);
+  });
+  res.json({
+    phone,
+    count: matches.length,
+    totalPaid: roundMoney(matches.reduce((sum, repair) => sum + computeRepairCosting(repair).totalPaid, 0)),
+    repairs: matches.map((repair) => serializeRepairRequest(repair, req.user))
+  });
+});
+
+// --- 10. CSV backup export ---
+export const exportCsv = asyncHandler(async (req, res) => {
+  const kind = trimText(req.params.kind).toLowerCase();
+  let csv;
+  if (kind === "repairs") {
+    const repairs = await RepairRequest.find({}).sort({ createdAt: -1 });
+    csv = toCsv(REPAIR_CSV_HEADERS, repairsToCsvRows(repairs));
+  } else if (kind === "customers") {
+    const repairs = await RepairRequest.find({});
+    const rows = customersFromRepairs(repairs).map((customer) => ({
+      ...customer,
+      requestNumbers: customer.requestNumbers.join("; ")
+    }));
+    csv = toCsv(CUSTOMER_CSV_HEADERS, rows);
+  } else if (kind === "inventory") {
+    const parts = await PartInventory.find({}).sort({ name: 1 });
+    csv = toCsv(INVENTORY_CSV_HEADERS, inventoryToCsvRows(parts));
+  } else {
+    throw new ApiError(404, "Export must be repairs, customers, or inventory");
+  }
+  const filename = `fixhub-${kind}-${manilaDateKey()}.csv`;
+  res.setHeader("Content-Type", "text/csv; charset=utf-8");
+  res.setHeader("Content-Disposition", `attachment; filename="${filename}"`);
+  res.send(csv);
+});

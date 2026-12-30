@@ -24,6 +24,8 @@ export default function Navbar() {
   const links = [
     { to: "/", label: "Repair", end: true },
     { to: "/track-repair", label: "Track repair" },
+    { to: "/estimate", label: "Estimate" },
+    { to: "/queue", label: "Queue" },
     ...(user && !isAdmin ? [{ to: "/repairs", label: "My repairs" }] : []),
     ...(isAdmin ? [{ to: "/admin/repairs", label: "Admin repairs" }] : []),
     ...(user ? [{ to: isAdmin ? "/admin/messages" : "/messages", label: "Messages" }] : []),

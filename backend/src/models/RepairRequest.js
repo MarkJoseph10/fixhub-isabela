@@ -329,6 +329,17 @@ const repairPartSchema = new Schema(
       type: ObjectId,
       ref: "Product",
       default: null
+    },
+    // Phase 3: inventory part linked to this repair. Stock is deducted
+    // once when linked (stockDeducted) and restored if the part is removed.
+    inventoryPartId: {
+      type: String,
+      default: "",
+      trim: true
+    },
+    stockDeducted: {
+      type: Boolean,
+      default: false
     }
   },
   { _id: true }
@@ -340,7 +351,27 @@ const repairWarrantySchema = new Schema(
       type: Number,
       default: 0
     },
+    // Phase 3: explicit admin-entered warranty window and claim state.
+    // No default period is ever invented in code.
+    startsAt: {
+      type: Date,
+      default: null
+    },
     expiresAt: {
+      type: Date,
+      default: null
+    },
+    claimStatus: {
+      type: String,
+      enum: ["none", "claimed", "approved", "rejected", "resolved"],
+      default: "none"
+    },
+    claimNote: {
+      type: String,
+      default: "",
+      trim: true
+    },
+    claimedAt: {
       type: Date,
       default: null
     },
@@ -349,6 +380,26 @@ const repairWarrantySchema = new Schema(
       default: "",
       trim: true
     }
+  },
+  { _id: false }
+);
+
+const repairCostingSchema = new Schema(
+  {
+    laborCharge: { type: Number, default: null },
+    otherCost: { type: Number, default: 0 },
+    totalPaid: { type: Number, default: null },
+    paidAt: { type: Date, default: null },
+    note: { type: String, default: "", trim: true }
+  },
+  { _id: false }
+);
+
+const repairPhotoConsentSchema = new Schema(
+  {
+    granted: { type: Boolean, default: false },
+    note: { type: String, default: "", trim: true },
+    updatedAt: { type: Date, default: null }
   },
   { _id: false }
 );
@@ -562,6 +613,31 @@ const repairRequestSchema = new Schema(
       type: String,
       default: "",
       trim: true
+    },
+    // Phase 3 admin-controlled public tracking fields. publicNote/etaAt
+    // are shown on guest tracking; messengerContact and costing are
+    // admin-only and never serialized publicly.
+    publicNote: {
+      type: String,
+      default: "",
+      trim: true
+    },
+    etaAt: {
+      type: Date,
+      default: null
+    },
+    messengerContact: {
+      type: String,
+      default: "",
+      trim: true
+    },
+    costing: {
+      type: repairCostingSchema,
+      default: () => ({})
+    },
+    photoConsent: {
+      type: repairPhotoConsentSchema,
+      default: () => ({})
     },
     finalSummary: {
       type: String,

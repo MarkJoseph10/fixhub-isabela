@@ -21,7 +21,33 @@ import {
   uploadRepairAttachments,
   bookRepairSlot
 } from "../controllers/repairController.js";
-import { protect } from "../middleware/auth.js";
+import {
+  addRepairPhotoLink,
+  createEstimateRate,
+  createInventoryPart,
+  createQueueEntry,
+  deleteEstimateRate,
+  deleteInventoryPart,
+  exportCsv,
+  getCostingSummary,
+  getPublicEstimate,
+  getPublicQueue,
+  getRepairMessageTemplates,
+  linkInventoryPartToRepair,
+  listAdminQueue,
+  listEstimateRates,
+  listInventory,
+  searchCustomerByPhone,
+  unlinkRepairPart,
+  updateEstimateRate,
+  updateInventoryPart,
+  updateQueueEntry,
+  updateRepairCosting,
+  updateRepairPhotoConsent,
+  updateRepairPublicInfo,
+  updateRepairWarranty
+} from "../controllers/repairOpsController.js";
+import { authorize, protect } from "../middleware/auth.js";
 import { createRateLimiter } from "../middleware/rateLimit.js";
 
 const router = Router();
@@ -61,6 +87,28 @@ router.all("/:id/assign", sellerDisabled);
 router.get("/options", getRepairBookingOptions);
 router.post("/public", repairCreateLimit, uploadChatMedia.array("attachments", 4), createPublicRepairRequest);
 router.post("/track", trackLimit, trackPublicRepairRequest);
+// Phase 3 public: estimate calculator and walk-in queue display
+// (queue shows numbers/status only, never personal data).
+router.post("/estimate", trackLimit, getPublicEstimate);
+router.get("/queue/public", getPublicQueue);
+
+// Phase 3 admin-only operations. Declared before "/:id" so "admin" is
+// never read as a repair id.
+const adminOnly = [protect, authorize("admin")];
+router.get("/admin/estimate-rates", ...adminOnly, listEstimateRates);
+router.post("/admin/estimate-rates", ...adminOnly, createEstimateRate);
+router.patch("/admin/estimate-rates/:rateId", ...adminOnly, updateEstimateRate);
+router.delete("/admin/estimate-rates/:rateId", ...adminOnly, deleteEstimateRate);
+router.get("/admin/inventory", ...adminOnly, listInventory);
+router.post("/admin/inventory", ...adminOnly, createInventoryPart);
+router.patch("/admin/inventory/:partId", ...adminOnly, updateInventoryPart);
+router.delete("/admin/inventory/:partId", ...adminOnly, deleteInventoryPart);
+router.get("/admin/queue", ...adminOnly, listAdminQueue);
+router.post("/admin/queue", ...adminOnly, createQueueEntry);
+router.patch("/admin/queue/:entryId", ...adminOnly, updateQueueEntry);
+router.get("/admin/costing-summary", ...adminOnly, getCostingSummary);
+router.get("/admin/customers/search", ...adminOnly, searchCustomerByPhone);
+router.get("/admin/export/:kind", ...adminOnly, exportCsv);
 
 router.get("/mine", protect, getMyRepairRequests);
 router.get("/", protect, getAllRepairRequests);
@@ -78,5 +126,14 @@ router.patch("/:id/finalize", protect, finalizeRepairRequest);
 router.patch("/:id/rating", protect, submitRepairRating);
 router.patch("/:id/dispute", protect, updateRepairDispute);
 router.patch("/:id/claim", protect, claimLimit, claimRepairRequest);
+// Phase 3 per-repair admin tools.
+router.patch("/:id/public-info", ...adminOnly, updateRepairPublicInfo);
+router.get("/:id/message-templates", ...adminOnly, getRepairMessageTemplates);
+router.post("/:id/parts/link", ...adminOnly, linkInventoryPartToRepair);
+router.delete("/:id/parts/:partEntryId", ...adminOnly, unlinkRepairPart);
+router.patch("/:id/costing", ...adminOnly, updateRepairCosting);
+router.patch("/:id/warranty", ...adminOnly, updateRepairWarranty);
+router.post("/:id/photos/link", ...adminOnly, addRepairPhotoLink);
+router.patch("/:id/photo-consent", ...adminOnly, updateRepairPhotoConsent);
 
 export default router;

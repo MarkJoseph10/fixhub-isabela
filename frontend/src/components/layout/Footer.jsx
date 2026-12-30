@@ -29,6 +29,8 @@ export default function Footer() {
             <div className="flex flex-col gap-2">
               <Link to="/#book" className="transition hover:text-white">Book a repair</Link>
               <Link to="/track-repair" className="transition hover:text-white">Track my repair</Link>
+              <Link to="/estimate" className="transition hover:text-white">Estimate calculator</Link>
+              <Link to="/queue" className="transition hover:text-white">Walk-in queue</Link>
               <Link to="/contact" className="transition hover:text-white">Contact / message us</Link>
               <Link to="/download" className="transition hover:text-white">Download the app</Link>
             </div>

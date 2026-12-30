@@ -33,6 +33,7 @@ import { useEffect, useMemo, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import api from "../../api/client";
 import LoadingScreen from "../../components/common/LoadingScreen";
+import Phase3RepairPanel from "../../components/repair/Phase3RepairPanel";
 import { useAuth } from "../../context/AuthContext";
 import { useChat } from "../../context/ChatContext";
 import { Capacitor } from "@capacitor/core";
@@ -3056,6 +3057,16 @@ export default function RepairWorkspacePage({ mode = "customer" }) {
                         </form>
                       ) : null}
                     </SectionCard>
+                  ) : null}
+
+                  {isAdminMode ? (
+                    <Phase3RepairPanel
+                      key={selectedRepair._id}
+                      repair={selectedRepair}
+                      onUpdated={(updated) =>
+                        setRepairRequests((current) => upsertRepair(current, updated))
+                      }
+                    />
                   ) : null}
 
                   <SectionCard

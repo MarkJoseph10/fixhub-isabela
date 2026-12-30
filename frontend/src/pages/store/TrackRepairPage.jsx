@@ -121,6 +121,70 @@ export default function TrackRepairPage() {
                 Schedule: <span className="font-medium text-white">{formatRepairDateTime(repair.scheduledAt)}</span>
               </p>
             ) : null}
+            {repair.statusSteps?.length ? (
+              <ol className="mt-5 grid grid-cols-4 gap-2 border-t border-white/10 pt-5 sm:grid-cols-7" aria-label="Repair progress">
+                {repair.statusSteps.map((step) => (
+                  <li key={step.key} className="text-center">
+                    <span
+                      className={`mx-auto flex h-8 w-8 items-center justify-center rounded-full border text-xs font-bold ${
+                        step.state === "done"
+                          ? "border-emerald-300/40 bg-emerald-400/15 text-emerald-100"
+                          : step.state === "current"
+                            ? "border-brand-500 bg-brand-500 text-white"
+                            : step.state === "cancelled"
+                              ? "border-rose-300/30 bg-rose-400/10 text-rose-100"
+                              : "border-white/10 bg-white/5 text-slate-500"
+                      }`}
+                    >
+                      {step.state === "done" ? "✓" : step.label.slice(0, 1)}
+                    </span>
+                    <span className={`mt-1.5 block text-[11px] leading-4 ${step.state === "current" ? "font-semibold text-white" : "text-slate-400"}`}>
+                      {step.label}
+                    </span>
+                  </li>
+                ))}
+              </ol>
+            ) : null}
+            {repair.publicNote ? (
+              <p className="mt-4 rounded-2xl border border-cyan-300/20 bg-cyan-400/10 p-4 text-sm leading-6 text-cyan-50">
+                Update ng shop: {repair.publicNote}
+              </p>
+            ) : null}
+            {repair.etaAt && !["completed", "cancelled", "ready_for_pickup"].includes(repair.status) ? (
+              <p className="mt-3 text-sm text-slate-300">
+                Target matapos (ETA): <span className="font-medium text-white">{formatRepairDateTime(repair.etaAt)}</span>
+              </p>
+            ) : null}
+            {repair.warranty?.hasWarranty ? (
+              <p className="mt-3 rounded-2xl border border-white/10 bg-slate-950/30 p-4 text-sm leading-6 text-slate-200">
+                Warranty:{" "}
+                <span className="font-semibold text-white">
+                  {repair.warranty.underWarranty ? "Under warranty pa" : "Wala na sa warranty"}
+                </span>
+                {repair.warranty.expiresAt ? ` - hanggang ${formatRepairDateTime(repair.warranty.expiresAt, { hour: undefined, minute: undefined })}` : ""}
+                {repair.warranty.claimStatus && repair.warranty.claimStatus !== "none"
+                  ? ` - claim: ${repair.warranty.claimStatus}`
+                  : ""}
+              </p>
+            ) : null}
+            {(repair.photos?.before?.length || repair.photos?.after?.length) ? (
+              <div className="mt-4 grid gap-4 sm:grid-cols-2">
+                {[["before", "Before"], ["after", "After"]].map(([kind, label]) =>
+                  repair.photos?.[kind]?.length ? (
+                    <div key={kind}>
+                      <p className="text-sm font-semibold text-white">{label}</p>
+                      <div className="mt-2 grid grid-cols-2 gap-2">
+                        {repair.photos[kind].map((photo) => (
+                          <a key={photo._id || photo.url} href={photo.url} target="_blank" rel="noreferrer" className="overflow-hidden rounded-2xl border border-white/10">
+                            <img src={photo.url} alt={photo.originalName || `${label} repair photo`} className="h-28 w-full object-cover" loading="lazy" />
+                          </a>
+                        ))}
+                      </div>
+                    </div>
+                  ) : null
+                )}
+              </div>
+            ) : null}
             {repair.timeline?.length ? (
               <ol className="mt-5 space-y-3 border-t border-white/10 pt-5">
                 {[...repair.timeline].reverse().map((entry, index) => (
@@ -141,6 +205,12 @@ export default function TrackRepairPage() {
         <div className="mt-6 flex flex-wrap gap-3">
           <Link to="/#book" className="inline-flex items-center gap-2 rounded-full border border-white/15 bg-white/5 px-5 py-2.5 text-sm font-semibold text-white transition hover:bg-white/10">
             <Wrench size={15} /> Book a repair
+          </Link>
+          <Link to="/estimate" className="inline-flex items-center gap-2 rounded-full border border-white/15 bg-white/5 px-5 py-2.5 text-sm font-semibold text-white transition hover:bg-white/10">
+            Estimate
+          </Link>
+          <Link to="/queue" className="inline-flex items-center gap-2 rounded-full border border-white/15 bg-white/5 px-5 py-2.5 text-sm font-semibold text-white transition hover:bg-white/10">
+            Walk-in queue
           </Link>
           <Link to="/contact" className="inline-flex items-center gap-2 rounded-full border border-white/15 bg-white/5 px-5 py-2.5 text-sm font-semibold text-white transition hover:bg-white/10">
             Contact us

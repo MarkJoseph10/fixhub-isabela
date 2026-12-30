@@ -20,12 +20,19 @@ const AdminRepairsPage = lazy(() => import("./pages/admin/AdminRepairsPage"));
 const CustomersPage = lazy(() => import("./pages/admin/CustomersPage"));
 const ActivityLogPage = lazy(() => import("./pages/admin/ActivityLogPage"));
 const SettingsPage = lazy(() => import("./pages/admin/SettingsPage"));
+const AdminInventoryPage = lazy(() => import("./pages/admin/AdminInventoryPage"));
+const AdminQueuePage = lazy(() => import("./pages/admin/AdminQueuePage"));
+const AdminEstimatePage = lazy(() => import("./pages/admin/AdminEstimatePage"));
+const AdminCostingPage = lazy(() => import("./pages/admin/AdminCostingPage"));
+const AdminBackupPage = lazy(() => import("./pages/admin/AdminBackupPage"));
 const AuthPage = lazy(() => import("./pages/store/AuthPage"));
 const FacebookAuthCallbackPage = lazy(() => import("./pages/store/FacebookAuthCallbackPage"));
 const GoogleAuthCallbackPage = lazy(() => import("./pages/store/GoogleAuthCallbackPage"));
 const ContactPage = lazy(() => import("./pages/store/ContactPage"));
 const HomePage = lazy(() => import("./pages/store/HomePage"));
 const TrackRepairPage = lazy(() => import("./pages/store/TrackRepairPage"));
+const EstimatePage = lazy(() => import("./pages/store/EstimatePage"));
+const QueuePage = lazy(() => import("./pages/store/QueuePage"));
 const AndroidDownloadPage = lazy(() => import("./pages/web/AndroidDownloadPage"));
 const NotificationsPage = lazy(() => import("./pages/store/NotificationsPage"));
 const ProfilePage = lazy(() => import("./pages/store/ProfilePage"));
@@ -98,6 +105,8 @@ export default function App() {
               <Route path="/" element={<LazyBoundary label="Loading repair page..."><HomePage /></LazyBoundary>} />
               <Route path="/book-repair" element={redirect("/#book")} />
               <Route path="/track-repair" element={<LazyBoundary label="Loading repair tracker..."><TrackRepairPage /></LazyBoundary>} />
+              <Route path="/estimate" element={<LazyBoundary label="Loading estimate calculator..."><EstimatePage /></LazyBoundary>} />
+              <Route path="/queue" element={<LazyBoundary label="Loading walk-in queue..."><QueuePage /></LazyBoundary>} />
               <Route path="/contact" element={<LazyBoundary label="Loading contact page..."><ContactPage /></LazyBoundary>} />
               <Route path="/privacy-policy" element={<LazyBoundary label="Loading privacy policy..."><PrivacyPolicyPage /></LazyBoundary>} />
               <Route path="/terms" element={<LazyBoundary label="Loading terms..."><TermsPage /></LazyBoundary>} />
@@ -170,7 +179,12 @@ export default function App() {
               <Route path="/admin/customers" element={<LazyBoundary label="Loading customers..."><CustomersPage /></LazyBoundary>} />
               <Route path="/admin/activity-log" element={<LazyBoundary label="Loading activity log..."><ActivityLogPage /></LazyBoundary>} />
               <Route path="/admin/settings" element={<LazyBoundary label="Loading settings..."><SettingsPage /></LazyBoundary>} />
-              <Route path="/admin/reports" element={redirect("/admin/repairs")} />
+              <Route path="/admin/inventory" element={<LazyBoundary label="Loading inventory..."><AdminInventoryPage /></LazyBoundary>} />
+              <Route path="/admin/queue" element={<LazyBoundary label="Loading walk-in queue..."><AdminQueuePage /></LazyBoundary>} />
+              <Route path="/admin/estimate" element={<LazyBoundary label="Loading estimate rates..."><AdminEstimatePage /></LazyBoundary>} />
+              <Route path="/admin/costing" element={<LazyBoundary label="Loading job costing..."><AdminCostingPage /></LazyBoundary>} />
+              <Route path="/admin/backup" element={<LazyBoundary label="Loading CSV backup..."><AdminBackupPage /></LazyBoundary>} />
+              <Route path="/admin/reports" element={redirect("/admin/costing")} />
               <Route path="/admin/products" element={redirect("/admin/repairs")} />
               <Route path="/admin/orders" element={redirect("/admin/repairs")} />
               <Route path="/admin/installments" element={redirect("/admin/repairs")} />

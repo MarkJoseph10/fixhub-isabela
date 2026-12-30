@@ -5,6 +5,13 @@ import { uploadBufferToCloudinary } from "./uploadController.js";
 import { createNotifications } from "../services/notificationService.js";
 import { recordActivity } from "../services/activityLogService.js";
 import { RepairRequest } from "../models/RepairRequest.js";
+import { PartInventory } from "../models/PartInventory.js";
+import {
+  buildStatusTimeline,
+  computeRepairCosting,
+  messengerUrlFromContact,
+  warrantyStatus
+} from "../services/repairOpsService.js";
 import { User } from "../models/User.js";
 import { ApiError } from "../utils/ApiError.js";
 import { asyncHandler } from "../utils/asyncHandler.js";
@@ -575,6 +582,8 @@ export function serializeRepairRequest(repairRequest, currentUser = null) {
       quantity: Number(part.quantity || 0),
       cost: Number(part.cost || 0),
       note: part.note || "",
+      inventoryPartId: part.inventoryPartId || "",
+      stockDeducted: Boolean(part.stockDeducted),
       linkedProduct: part.linkedProduct
         ? {
             _id: part.linkedProduct._id,
@@ -587,13 +596,30 @@ export function serializeRepairRequest(repairRequest, currentUser = null) {
           }
         : null
     })),
+    publicNote: repairRequest.publicNote || "",
+    etaAt: repairRequest.etaAt || repairRequest.quote?.estimatedCompletionAt || repairRequest.dueAt || null,
+    // Admin-only: customer Messenger handle and job costing/profit must
+    // never reach the customer (or guest) serialization.
+    messengerContact: currentUser?.role === "admin" ? repairRequest.messengerContact || "" : "",
+    messengerUrl: currentUser?.role === "admin" ? messengerUrlFromContact(repairRequest.messengerContact) : "",
+    costing: currentUser?.role === "admin" ? computeRepairCosting(repairRequest) : null,
+    photoConsent: {
+      granted: Boolean(repairRequest.photoConsent?.granted),
+      note: currentUser?.role === "admin" ? repairRequest.photoConsent?.note || "" : "",
+      updatedAt: repairRequest.photoConsent?.updatedAt || null
+    },
     slaHours: Number(repairRequest.slaHours || 0),
     dueAt: repairRequest.dueAt || null,
     technicianNotes: repairRequest.technicianNotes || "",
     finalSummary: repairRequest.finalSummary || "",
     warranty: {
       durationDays: Number(repairRequest.warranty?.durationDays || 0),
+      startsAt: repairRequest.warranty?.startsAt || null,
       expiresAt: repairRequest.warranty?.expiresAt || null,
+      claimStatus: repairRequest.warranty?.claimStatus || "none",
+      claimNote: currentUser?.role === "admin" ? repairRequest.warranty?.claimNote || "" : "",
+      claimedAt: repairRequest.warranty?.claimedAt || null,
+      underWarranty: warrantyStatus(repairRequest).underWarranty,
       note: repairRequest.warranty?.note || ""
     },
     rating: {
@@ -970,9 +996,19 @@ export function serializePublicRepairStatus(repairRequest) {
       + Number(repairRequest.quote?.partsFee || 0)
       + Number(repairRequest.quote?.otherFee || 0)
   );
+  const warranty = warrantyStatus(repairRequest);
+  // Before/after photos are public only with recorded customer consent.
+  const consent = Boolean(repairRequest.photoConsent?.granted);
+  const publicPhotos = consent
+    ? {
+        before: (repairRequest.beforeRepairAttachments || []).map(serializeAttachment),
+        after: (repairRequest.afterRepairAttachments || []).map(serializeAttachment)
+      }
+    : { before: [], after: [] };
   return {
     requestNumber: repairRequest.requestNumber,
     status: repairRequest.status,
+    statusSteps: buildStatusTimeline(repairRequest.status),
     device: {
       type: repairRequest.device?.type || "",
       brand: repairRequest.device?.brand || "",
@@ -986,6 +1022,17 @@ export function serializePublicRepairStatus(repairRequest) {
     },
     scheduledAt: repairRequest.scheduledAt || null,
     preferredScheduleAt: repairRequest.preferredScheduleAt || null,
+    etaAt: repairRequest.etaAt || repairRequest.quote?.estimatedCompletionAt || repairRequest.dueAt || null,
+    publicNote: repairRequest.publicNote || "",
+    warranty: {
+      hasWarranty: warranty.hasWarranty,
+      underWarranty: warranty.underWarranty,
+      startsAt: warranty.startsAt,
+      expiresAt: warranty.expiresAt,
+      claimStatus: warranty.claimStatus
+    },
+    photos: publicPhotos,
+    photoConsent: consent,
     timeline: (repairRequest.timeline || []).map((entry) => ({
       status: entry.status,
       label: entry.label,
@@ -1785,13 +1832,30 @@ export const finalizeRepairRequest = asyncHandler(async (req, res) => {
   assertSellerOrAdmin(req.user);
 
   const partsUsed = Array.isArray(req.body.partsUsed) ? req.body.partsUsed : [];
+  const previousParts = repairRequest.partsUsed || [];
   repairRequest.partsUsed = partsUsed.map((part) => ({
     name: trimText(part.name),
     quantity: Number(part.quantity || 1),
     cost: roundMoney(part.cost),
     note: trimText(part.note),
-    linkedProduct: trimText(part.linkedProductId) || null
+    linkedProduct: trimText(part.linkedProductId) || null,
+    inventoryPartId: trimText(part.inventoryPartId),
+    stockDeducted: Boolean(part.stockDeducted)
   }));
+  // A stock-deducted inventory part dropped from the list goes back to
+  // inventory, so finalize can never silently eat stock.
+  for (const previous of previousParts) {
+    if (!previous.stockDeducted || !previous.inventoryPartId) continue;
+    const stillUsed = repairRequest.partsUsed.some(
+      (part) => part.inventoryPartId === previous.inventoryPartId && part.stockDeducted
+    );
+    if (stillUsed) continue;
+    const inventoryPart = await PartInventory.findById(previous.inventoryPartId);
+    if (inventoryPart) {
+      inventoryPart.stock = Number(inventoryPart.stock || 0) + Number(previous.quantity || 0);
+      await inventoryPart.save();
+    }
+  }
   repairRequest.technicianNotes = trimText(req.body.technicianNotes) || repairRequest.technicianNotes || "";
   repairRequest.finalSummary = trimText(req.body.finalSummary) || repairRequest.finalSummary || "";
   repairRequest.quote.paymentStatus = trimText(req.body.paymentStatus) || repairRequest.quote?.paymentStatus || "unpaid";
@@ -1805,9 +1869,13 @@ export const finalizeRepairRequest = asyncHandler(async (req, res) => {
     : repairRequest.warranty?.expiresAt || null;
 
   repairRequest.warranty = {
-    durationDays: warrantyDurationDays,
+    durationDays: warrantyDurationDays || Number(repairRequest.warranty?.durationDays || 0),
+    startsAt: repairRequest.warranty?.startsAt || null,
     expiresAt: warrantyExpiresAt,
-    note: trimText(req.body.warrantyNote)
+    claimStatus: repairRequest.warranty?.claimStatus || "none",
+    claimNote: repairRequest.warranty?.claimNote || "",
+    claimedAt: repairRequest.warranty?.claimedAt || null,
+    note: trimText(req.body.warrantyNote) || repairRequest.warranty?.note || ""
   };
   repairRequest.dueAt = toDateOrNull(req.body.dueAt) || repairRequest.dueAt || null;
   repairRequest.status = trimText(req.body.status).toLowerCase() || repairRequest.status;
