@@ -30,7 +30,7 @@ export default function AdminLayout() {
 
   if (isNativeApp) {
     return (
-      <div className="min-h-screen pb-[calc(6rem+env(safe-area-inset-bottom))]">
+      <div className="min-h-[100dvh] pb-[calc(4.75rem+env(safe-area-inset-bottom,0px))]">
         <Suspense fallback={null}><NativeAppHeader /></Suspense>
         <div className="page-shell py-3">
           {/* Audit Dec 31, 2026: native admin had no way to reach 8 of 11
@@ -86,7 +86,7 @@ export default function AdminLayout() {
   }
 
   return (
-    <div className="min-h-screen pb-28 md:pb-0">
+    <div className="min-h-[100dvh] pb-[calc(4.75rem+env(safe-area-inset-bottom,0px))] md:pb-0">
       <Navbar />
       <div className="admin-shell py-6 lg:py-8">
         <div className="fx-card mb-4 flex items-center justify-between gap-3 rounded-[22px] px-4 py-2.5 lg:hidden">

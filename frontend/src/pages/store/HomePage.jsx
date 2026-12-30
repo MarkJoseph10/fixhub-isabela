@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from "react";
 import { Link, useLocation } from "react-router-dom";
 import {
   Calculator,
+  ChevronDown,
   CircleCheck,
   Laptop,
   LoaderCircle,
@@ -17,7 +18,6 @@ import {
 import api from "../../api/client";
 import { useAuth } from "../../context/AuthContext";
 import { useStoreSettings } from "../../context/StoreSettingsContext";
-import { FixHubMark } from "../../components/common/FixHubLogo";
 import { apiErrorMessage } from "../../utils/apiError";
 import AuctionCard from "../../components/auction/AuctionCard";
 import { loadWatchlist, saveWatchlist, serverOffsetMs } from "../../utils/auctions";
@@ -47,8 +47,8 @@ const STEPS = [
 ];
 
 const inputClass =
-  "w-full rounded-2xl border border-white/10 bg-slate-950/40 px-4 py-3 text-white outline-none transition focus:border-brand-500/60";
-const labelClass = "mb-1.5 block text-sm font-medium text-slate-200";
+  "w-full min-w-0 rounded-xl border border-white/10 bg-slate-950/40 px-3 py-2.5 text-sm text-white outline-none transition focus:border-brand-500/60";
+const labelClass = "mb-1 block text-xs font-medium text-slate-200";
 
 export default function HomePage() {
   const routerLocation = useLocation();
@@ -177,80 +177,99 @@ apiErrorMessage(requestError, "Your request was not sent. Please check your conn
   }
 
   return (
-    <main className="page-shell py-6 sm:py-10">
-      <section className="fx-hero p-5 sm:p-8">
+    <main className="page-shell pb-4 pt-2.5 sm:py-6">
+      <section className="fx-hero p-3.5 sm:p-6">
         <div className="fx-hero-glow" aria-hidden />
-        <div className="relative grid gap-8 lg:grid-cols-[1.1fr_0.9fr] lg:items-center">
+        <div className="relative grid grid-cols-[minmax(0,1fr)] gap-4 lg:grid-cols-[1.05fr_0.95fr] lg:items-start lg:gap-6">
         <div>
-          <div className="flex items-center gap-3">
-            <FixHubMark size={56} />
-            <p className="inline-flex items-center gap-2 rounded-full border border-brand-500/30 bg-brand-500/10 px-4 py-1.5 text-xs font-semibold uppercase tracking-[0.2em] text-brand-50">
-              <MapPin size={14} /> {location}
-            </p>
-          </div>
-          <h1 className="mt-5 text-4xl font-black leading-[1.05] tracking-tight sm:text-5xl">
+          {/* No second logo here: the app header / web navbar already
+              carries the mark, name, and services line. One location
+              pill only, so the CTA stays above the fold on phones. */}
+          <p className="inline-flex items-center gap-1.5 rounded-full border border-brand-500/30 bg-brand-500/10 px-3 py-1 text-[11px] font-semibold uppercase tracking-[0.18em] text-brand-50">
+            <MapPin size={13} /> {location}
+          </p>
+          <h1 className="mt-2.5 text-[1.45rem] font-black leading-[1.15] tracking-tight sm:mt-3 sm:text-4xl sm:leading-[1.08]">
             {settings.content?.heroTitle || "Phone, laptop, and computer repair, checked first before you pay."}
           </h1>
-          <p className="mt-4 max-w-xl text-base leading-7 text-slate-300">
+          <p className="mt-2 line-clamp-2 max-w-xl text-sm leading-6 text-slate-300 sm:line-clamp-3">
             {settings.content?.heroDescription ||
               `Phone parts, laptop parts and upgrades, desktop computer parts and custom PC builds, plus Windows/OS and software services, by one technician in ${location}. Send the model and the problem, get the price confirmed after check-up, and approve before any work starts.`}
           </p>
-          {settings.content?.announcement ? (
-            <p className="mt-4 inline-flex rounded-full border border-brand-500/30 bg-brand-500/10 px-4 py-2 text-sm font-semibold text-brand-50">
-              {settings.content.announcement}
-            </p>
-          ) : null}
-          <div className="mt-6 flex flex-wrap gap-3">
+          <div className="mt-3.5 flex gap-2.5 sm:mt-4 sm:flex-wrap sm:gap-3">
             <button
               type="button"
               onClick={() => document.getElementById("book")?.scrollIntoView({ behavior: "smooth" })}
-              className="fx-btn-primary"
+              className="fx-btn-primary min-h-11 flex-1 !px-4 sm:flex-none sm:!px-6"
             >
-              <Wrench size={16} /> Book a repair
+              <Wrench size={16} /> Book Repair
             </button>
             <Link
               to="/track-repair"
-              className="fx-btn-ghost"
+              className="fx-btn-ghost min-h-11 flex-1 !px-4 sm:flex-none sm:!px-6"
             >
-              <SearchCheck size={16} /> Track my repair
+              <SearchCheck size={16} /> Track Repair
             </Link>
             {facebookUrl ? (
               <a
                 href={facebookUrl}
                 target="_blank"
                 rel="noreferrer"
-                className="fx-btn-ghost"
+                className="fx-btn-ghost hidden sm:inline-flex"
               >
                 Facebook Page
               </a>
             ) : null}
           </div>
-          <div className="mt-6 grid gap-3 text-sm leading-6 text-slate-300 sm:grid-cols-2">
-            <p className="rounded-2xl border border-white/10 bg-white/5 p-4">
-              <span className="font-semibold">Price:</span> {pricingNote}
+          {settings.content?.announcement ? (
+            <p className="mt-3 rounded-xl border border-brand-500/30 bg-brand-500/10 px-3 py-2 text-xs font-semibold leading-5 text-brand-50 sm:text-sm">
+              <span className="line-clamp-2 sm:line-clamp-none">{settings.content.announcement}</span>
             </p>
-            <p className="rounded-2xl border border-white/10 bg-white/5 p-4">
-              <span className="inline-flex items-center gap-1.5 font-semibold text-white">
-                <ShieldCheck size={15} /> Warranty:
-              </span>{" "}
-              {warrantyNote}
-            </p>
+          ) : null}
+          {/* Price, warranty, and scope in one collapsed row instead of
+              three tall boxes, so the booking form starts higher. */}
+          <details className="fx-accordion mt-3 rounded-xl border border-white/10 bg-white/5">
+            <summary className="flex min-h-11 items-center gap-2 px-3 py-2 text-xs font-semibold text-slate-200 sm:text-sm">
+              <ShieldCheck size={15} className="fx-acctext shrink-0" />
+              <span className="min-w-0 flex-1 truncate">Price confirmed after check-up · warranty confirmed before repair</span>
+              <ChevronDown size={16} className="fx-acc-chevron text-slate-400" />
+            </summary>
+            <div className="space-y-2 border-t border-white/10 px-3 py-2.5 text-xs leading-5 text-slate-300 sm:text-sm sm:leading-6">
+              <p><span className="font-semibold text-white">Price:</span> {pricingNote}</p>
+              <p><span className="font-semibold text-white">Warranty:</span> {warrantyNote}</p>
+              <p>{scopeNote} The final price is confirmed after check-up, before you pay for anything.</p>
+            </div>
+          </details>
+          {/* Desktop only: fills the hero column beside the taller form
+              with the four service groups, tap jumps to Services. */}
+          <div className="mt-3 hidden grid-cols-2 gap-2.5 lg:grid">
+            {serviceGroups.map((group) => {
+              const Icon = CATEGORY_ICONS[group.key] || Wrench;
+              return (
+                <button
+                  key={group.key}
+                  type="button"
+                  onClick={() => document.getElementById("services")?.scrollIntoView({ behavior: "smooth" })}
+                  className="flex items-center gap-2.5 rounded-xl border border-white/10 bg-white/5 px-3 py-2.5 text-left transition hover:bg-white/10"
+                >
+                  <Icon size={17} className="fx-acctext shrink-0" />
+                  <span className="min-w-0">
+                    <span className="block truncate text-sm font-semibold text-white">{group.label}</span>
+                    <span className="block text-xs text-slate-400">{group.services.length} services</span>
+                  </span>
+                </button>
+              );
+            })}
           </div>
-          <p className="mt-4 rounded-2xl border border-amber-300/20 bg-amber-400/10 p-4 text-sm leading-6 text-amber-50">
-            {scopeNote} The final price is confirmed after check-up, before you pay for
-            anything.
-          </p>
         </div>
 
-        <div id="book" className="fx-card scroll-mt-24 rounded-[28px] p-5 sm:p-6">
-          <p className="text-xs uppercase tracking-[0.28em] text-slate-400">Repair request</p>
-          <h2 className="mt-2 text-2xl font-semibold text-white">Book a repair</h2>
-          <p className="mt-1 text-sm leading-6 text-slate-400">
+        <div id="book" className="fx-card min-w-0 scroll-mt-20 rounded-[20px] p-4 sm:p-5">
+          <h2 className="text-xl font-semibold text-white">Book a repair</h2>
+          <p className="mt-0.5 text-xs leading-5 text-slate-400 sm:text-sm">
             No account needed. You will get a request number to track your repair.
           </p>
 
           {result ? (
-            <div className="mt-5 rounded-2xl border border-emerald-300/20 bg-emerald-400/10 p-4 text-sm leading-6 text-emerald-50">
+            <div className="mt-3 rounded-xl border border-emerald-300/20 bg-emerald-400/10 p-4 text-sm leading-6 text-emerald-50">
               <p className="inline-flex items-center gap-2 font-semibold">
                 <CircleCheck size={16} /> Request received
               </p>
@@ -273,13 +292,13 @@ apiErrorMessage(requestError, "Your request was not sent. Please check your conn
             </div>
           ) : null}
           {error ? (
-            <div className="mt-5 rounded-2xl border border-rose-300/20 bg-rose-400/10 p-4 text-sm leading-6 text-rose-50">
+            <div className="mt-3 rounded-xl border border-rose-300/20 bg-rose-400/10 p-4 text-sm leading-6 text-rose-50">
               {error}
             </div>
           ) : null}
 
-          <form onSubmit={handleSubmit} className="mt-5 space-y-4">
-            <div className="grid gap-4 sm:grid-cols-2">
+          <form onSubmit={handleSubmit} className="mt-3.5 space-y-3">
+            <div className="grid gap-3 [&>*]:min-w-0 sm:grid-cols-2">
               <div>
                 <label htmlFor="repair-name" className={labelClass}>Your name</label>
                 <input id="repair-name" required value={form.name} onChange={(e) => update("name", e.target.value)} className={inputClass} placeholder="Juan Dela Cruz" autoComplete="name" />
@@ -289,7 +308,7 @@ apiErrorMessage(requestError, "Your request was not sent. Please check your conn
                 <input id="repair-contact" required value={form.contactNumber} onChange={(e) => update("contactNumber", e.target.value)} className={inputClass} placeholder="09xx xxx xxxx" autoComplete="tel" inputMode="tel" />
               </div>
             </div>
-            <div className="grid gap-4 sm:grid-cols-3">
+            <div className="grid grid-cols-3 gap-2.5 [&>*]:min-w-0 sm:gap-3">
               <div>
                 <label htmlFor="repair-device" className={labelClass}>Device</label>
                 <select id="repair-device" value={form.deviceType} onChange={(e) => update("deviceType", e.target.value)} className={inputClass}>
@@ -309,7 +328,7 @@ apiErrorMessage(requestError, "Your request was not sent. Please check your conn
                 <input id="repair-model" value={form.model} onChange={(e) => update("model", e.target.value)} className={inputClass} placeholder="e.g. Smart 8" />
               </div>
             </div>
-            <div className="grid gap-4 sm:grid-cols-2">
+            <div className="grid gap-3 [&>*]:min-w-0 sm:grid-cols-2">
               <div>
                 <label htmlFor="repair-service" className={labelClass}>Service needed</label>
                 <select id="repair-service" value={form.serviceLabel} onChange={(e) => update("serviceLabel", e.target.value)} className={inputClass}>
@@ -332,7 +351,7 @@ apiErrorMessage(requestError, "Your request was not sent. Please check your conn
               <textarea
                 id="repair-issue"
                 required
-                rows={4}
+                rows={2}
                 value={form.issueDescription}
                 onChange={(e) => update("issueDescription", e.target.value)}
                 className={`${inputClass} resize-y`}
@@ -349,7 +368,7 @@ apiErrorMessage(requestError, "Your request was not sent. Please check your conn
             <button
               type="submit"
               disabled={submitting}
-              className="inline-flex w-full items-center justify-center gap-2 rounded-full bg-brand-500 px-6 py-3.5 text-sm font-semibold text-white transition hover:bg-brand-600 disabled:cursor-not-allowed disabled:opacity-60"
+              className="inline-flex min-h-11 w-full items-center justify-center gap-2 rounded-full bg-brand-500 px-6 py-3 text-sm font-semibold text-white transition hover:bg-brand-600 disabled:cursor-not-allowed disabled:opacity-60"
             >
               {submitting ? <LoaderCircle size={16} className="animate-spin" /> : <Wrench size={16} />}
               {submitting ? "Sending request..." : "Send repair request"}
@@ -362,30 +381,34 @@ apiErrorMessage(requestError, "Your request was not sent. Please check your conn
         </div>
       </section>
 
-      <section className="mt-6 grid grid-cols-2 gap-3 lg:grid-cols-4" aria-label="Quick actions">
+      <section className="mt-3 grid grid-cols-4 gap-2 sm:mt-4 sm:gap-3" aria-label="Quick actions">
         {[
-          { to: "/?book=1", label: "Book a repair", sub: "No account needed", icon: Wrench },
+          { to: "/?book=1", label: "Book repair", sub: "No account needed", icon: Wrench },
           { to: "/track-repair", label: "Track repair", sub: "Request number + contact", icon: SearchCheck },
           { to: "/estimate", label: "Estimate", sub: "Price range calculator", icon: Calculator },
-          { to: "/queue", label: "Walk-in queue", sub: "Live shop queue", icon: Ticket }
+          { to: "/queue", label: "Queue", sub: "Live shop queue", icon: Ticket }
         ].map(({ to, label, sub, icon: Icon }) => (
-          <Link key={label} to={to} className="fx-stat block transition hover:-translate-y-0.5">
-            <span className="fx-acctext inline-flex"><Icon size={20} /></span>
-            <span className="v !text-base sm:!text-lg">{label}</span>
-            <p className="!normal-case !tracking-normal">{sub}</p>
+          <Link key={label} to={to} className="fx-stat block text-center transition hover:-translate-y-0.5 sm:text-left">
+            <span className="fx-acctext inline-flex"><Icon size={18} /></span>
+            <span className="v !text-xs leading-tight [overflow-wrap:normal] sm:!text-lg">{label}</span>
+            <p className="hidden !normal-case !tracking-normal sm:block">{sub}</p>
           </Link>
         ))}
       </section>
 
       {endingSoon.length ? (
-        <section className="mt-14" aria-label="Bidding ending soon">
-          <p className="text-xs uppercase tracking-[0.28em] text-slate-400">Bidding</p>
-          <h2 className="mt-2 text-3xl font-semibold text-white">Ending soon</h2>
-          <p className="mt-2 max-w-2xl text-sm leading-6 text-slate-400">
-            Tested units up for bidding. No account needed to bid, meetup and test before payment
-            in Aurora, Isabela.
-          </p>
-          <div className="mt-6 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+        <section className="mt-5 sm:mt-8" aria-label="Bidding ending soon">
+          <div className="flex items-end justify-between gap-3">
+            <div className="min-w-0">
+              <h2 className="text-xl font-semibold text-white sm:text-2xl">Bidding ending soon</h2>
+              <p className="mt-0.5 line-clamp-1 text-xs leading-5 text-slate-400 sm:text-sm">
+                Tested units, no account needed to bid. Meetup and test before payment in Aurora, Isabela.
+              </p>
+            </div>
+            <Link to="/bidding" className="fx-chip-btn shrink-0">See all</Link>
+          </div>
+          {/* Swipe row on phones so 4 listings take one card of height. */}
+          <div className="fx-scroll-row mt-3 sm:grid-cols-2 lg:grid-cols-4">
             {endingSoon.map((auction) => (
               <AuctionCard
                 key={auction._id}
@@ -396,77 +419,73 @@ apiErrorMessage(requestError, "Your request was not sent. Please check your conn
               />
             ))}
           </div>
-          <Link to="/bidding" className="fx-btn-ghost mt-6">
-            See all bidding listings
-          </Link>
         </section>
       ) : null}
 
-      <section id="services" className="mt-14 scroll-mt-24">
-        <p className="text-xs uppercase tracking-[0.28em] text-slate-400">Services</p>
-        <h2 className="mt-2 text-3xl font-semibold text-white">What we do</h2>
-        <p className="mt-2 max-w-2xl text-sm leading-6 text-slate-400">
-          Four groups: phone, laptop, computer, and software. Price range after check-up;
-          final price confirmed before repair.
+      <section id="services" className="mt-5 scroll-mt-20 sm:mt-8">
+        <h2 className="text-xl font-semibold text-white sm:text-2xl">Services</h2>
+        <p className="mt-0.5 text-xs leading-5 text-slate-400 sm:text-sm">
+          Tap a group to expand. Price range after check-up; final price confirmed before repair.
         </p>
-        <div className="mt-6 grid items-start gap-4 lg:grid-cols-2">
+        {/* Each category is collapsed to one row; expand to see services. */}
+        <div className="mt-3 grid items-start gap-2.5 lg:grid-cols-2">
           {serviceGroups.map((group) => {
             const Icon = CATEGORY_ICONS[group.key] || Wrench;
             return (
-              <article key={group.key} className="fx-card rounded-[24px] p-5 sm:p-6">
-                <div className="flex items-start gap-3">
-                  <span className="inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl border border-brand-500/30 bg-brand-500/10 text-brand-50">
-                    <Icon size={20} />
+              <details key={group.key} className="fx-accordion fx-card overflow-hidden rounded-[18px]">
+                <summary className="flex min-h-[52px] items-center gap-3 px-3.5 py-2.5">
+                  <span className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-brand-500/30 bg-brand-500/10 text-brand-50">
+                    <Icon size={17} />
                   </span>
-                  <div>
-                    <h3 className="text-lg font-semibold text-white">{group.label}</h3>
-                    {group.description ? (
-                      <p className="mt-0.5 text-sm leading-6 text-slate-400">{group.description}</p>
-                    ) : null}
-                  </div>
-                </div>
-                <ul className="mt-4 divide-y divide-white/5">
+                  <span className="min-w-0 flex-1">
+                    <span className="block truncate text-sm font-semibold text-white sm:text-base">{group.label}</span>
+                    <span className="block truncate text-xs text-slate-400">
+                      {group.services.length} services{group.description ? ` · ${group.description}` : ""}
+                    </span>
+                  </span>
+                  <ChevronDown size={18} className="fx-acc-chevron text-slate-400" />
+                </summary>
+                <ul className="grid gap-x-4 border-t border-white/10 px-3.5 py-2 sm:grid-cols-2">
                   {group.services.map((service) => (
-                    <li key={service.key || service.label} className="flex gap-2.5 py-2.5">
-                      <CircleCheck size={16} className="mt-1 shrink-0 text-brand-50" />
-                      <div>
-                        <p className="text-sm font-semibold text-white">{service.label}</p>
+                    <li key={service.key || service.label} className="flex gap-2 border-b border-white/5 py-2 last:border-b-0">
+                      <CircleCheck size={15} className="mt-0.5 shrink-0 text-brand-50" />
+                      <div className="min-w-0">
+                        <p className="text-[13px] font-semibold leading-5 text-white">{service.label}</p>
                         {service.description ? (
-                          <p className="text-sm leading-5 text-slate-400">{service.description}</p>
+                          <p className="line-clamp-2 text-xs leading-4 text-slate-400">{service.description}</p>
                         ) : null}
                       </div>
                     </li>
                   ))}
                 </ul>
-              </article>
+              </details>
             );
           })}
         </div>
       </section>
 
-      <section className="mt-14">
-        <p className="text-xs uppercase tracking-[0.28em] text-slate-400">How it works</p>
-        <h2 className="mt-2 text-3xl font-semibold text-white">How repair works</h2>
-        <ol className="mt-6 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+      <section className="mt-5 sm:mt-8">
+        <h2 className="text-xl font-semibold text-white sm:text-2xl">How repair works</h2>
+        <ol className="mt-3 grid grid-cols-2 gap-2.5 lg:grid-cols-4">
           {STEPS.map((step, index) => (
-            <li key={step.title} className="fx-card rounded-[24px] p-5 transition hover:-translate-y-0.5">
-              <span className="inline-flex h-9 w-9 items-center justify-center rounded-full bg-brand-500 text-sm font-bold">
+            <li key={step.title} className="fx-card rounded-[18px] p-3.5 transition hover:-translate-y-0.5 sm:p-4">
+              <span className="inline-flex h-7 w-7 items-center justify-center rounded-full bg-brand-500 text-xs font-bold">
                 {index + 1}
               </span>
-              <h3 className="mt-3 font-semibold text-white">{step.title}</h3>
-              <p className="mt-1.5 text-sm leading-6 text-slate-400">{step.text}</p>
+              <h3 className="mt-2 text-sm font-semibold text-white">{step.title}</h3>
+              <p className="mt-1 text-xs leading-5 text-slate-400">{step.text}</p>
             </li>
           ))}
         </ol>
-        <div className="mt-6 flex flex-wrap gap-3">
+        <div className="mt-4 flex flex-wrap gap-2.5">
           <button
             type="button"
             onClick={() => document.getElementById("book")?.scrollIntoView({ behavior: "smooth" })}
-            className="fx-btn-primary"
+            className="fx-btn-primary min-h-11 !py-2.5"
           >
             <Wrench size={16} /> Book a repair
           </button>
-          <Link to="/contact" className="fx-btn-ghost">
+          <Link to="/contact" className="fx-btn-ghost min-h-11 !py-2.5">
             Contact / message us
           </Link>
         </div>

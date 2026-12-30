@@ -42,19 +42,19 @@ export default function Navbar() {
 
   return (
     <header className="fx-topbar">
-      <div className="page-shell py-2.5 sm:py-3">
+      <div className="page-shell py-2">
         <div className="flex items-center gap-3">
           <Link to="/" className="flex min-w-0 flex-1 items-center lg:flex-none" aria-label="FixHub Isabela home">
             {settings.logo?.url ? (
               <span className="flex items-center gap-2.5">
-                <img src={resolveMediaUrl(settings.logo.url)} alt={settings.logo.alt || settings.storeName} className="h-10 w-10 shrink-0 rounded-2xl object-cover" />
+                <img src={resolveMediaUrl(settings.logo.url)} alt={settings.logo.alt || settings.storeName} className="h-9 w-9 shrink-0 rounded-xl object-cover" />
                 <span className="min-w-0">
                   <span className="block truncate text-sm font-bold leading-tight">{settings.storeName}</span>
                   <span className="fx-logo-sub block">Phone, laptop &amp; PC services</span>
                 </span>
               </span>
             ) : (
-              <FixHubLogo size={42} subtitle="Phone, laptop & PC services" />
+              <FixHubLogo size={38} subtitle="Phone, laptop & PC services" />
             )}
           </Link>
 

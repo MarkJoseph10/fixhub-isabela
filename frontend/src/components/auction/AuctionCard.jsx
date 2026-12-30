@@ -70,9 +70,9 @@ export default function AuctionCard({ auction, offsetMs = 0, watched = false, on
   }
 
   return (
-    <article className="fx-card flex flex-col overflow-hidden rounded-[24px] transition hover:-translate-y-0.5">
+    <article className="fx-card flex h-full flex-col overflow-hidden rounded-[18px] transition hover:-translate-y-0.5">
       <Link to={`/bidding/${auction._id}`} className="block">
-        <div className="relative aspect-[4/3] w-full overflow-hidden bg-slate-900/60">
+        <div className="relative aspect-[16/10] w-full overflow-hidden bg-slate-900/60">
           {photo?.url ? (
             <img
               src={resolveMediaUrl(photo.url)}
@@ -85,7 +85,7 @@ export default function AuctionCard({ auction, offsetMs = 0, watched = false, on
               <Gavel size={40} />
             </div>
           )}
-          <div className="absolute left-3 top-3 flex gap-1.5">
+          <div className="absolute left-2 top-2 flex gap-1.5">
             <StatusPill status={auction.status} />
             <span className="inline-flex items-center rounded-full border border-white/15 bg-black/50 px-2.5 py-1 text-[11px] font-bold uppercase tracking-wide text-white">
               {CATEGORY_LABELS[auction.category] || auction.category}
@@ -93,36 +93,36 @@ export default function AuctionCard({ auction, offsetMs = 0, watched = false, on
           </div>
         </div>
       </Link>
-      <div className="flex flex-1 flex-col gap-2 p-4">
-        <Link to={`/bidding/${auction._id}`} className="text-base font-bold leading-snug text-white hover:underline">
+      <div className="flex flex-1 flex-col gap-1.5 p-3">
+        <Link to={`/bidding/${auction._id}`} className="line-clamp-2 text-sm font-bold leading-snug text-white hover:underline sm:text-base">
           {auction.title}
         </Link>
-        {auction.condition ? <p className="text-sm text-slate-400">{auction.condition}</p> : null}
+        {auction.condition ? <p className="line-clamp-1 text-xs text-slate-400 sm:text-sm">{auction.condition}</p> : null}
         {auction.repairedIssue ? (
-          <p className="text-sm text-slate-400">
+          <p className="line-clamp-1 text-xs text-slate-400 sm:text-sm">
             <span className="font-semibold text-slate-200">Repaired:</span> {auction.repairedIssue}
           </p>
         ) : null}
-        <div className="mt-auto space-y-1.5 pt-2">
+        <div className="mt-auto space-y-1 pt-1.5">
           {auction.status === "sold" ? (
-            <p className="text-lg font-extrabold text-white">
+            <p className="text-base font-extrabold text-white sm:text-lg">
               Sold for {peso(auction.soldPrice || auction.currentBid || 0)}
             </p>
           ) : (
             <>
-              <p className="text-lg font-extrabold text-white">
+              <p className="text-base font-extrabold text-white sm:text-lg">
                 {auction.currentBid ? peso(auction.currentBid) : peso(auction.startingBid)}
                 <span className="ml-2 text-xs font-semibold uppercase tracking-wide text-slate-400">
                   {auction.currentBid ? "current bid" : "starting bid"}
                 </span>
               </p>
-              <p className="text-sm text-slate-400">
+              <p className="text-xs text-slate-400 sm:text-sm">
                 {auction.bidCount} bid{auction.bidCount === 1 ? "" : "s"}
                 {!ended ? ` · next bid at least ${peso(auction.minimumNextBid)}` : ""}
               </p>
             </>
           )}
-          <p className="inline-flex items-center gap-1.5 text-sm font-medium text-slate-300">
+          <p className="inline-flex items-center gap-1.5 text-xs font-medium text-slate-300 sm:text-sm">
             <Clock3 size={14} className="fx-acctext" />
             {ended
               ? `Ended ${formatDateTime(auction.endsAt)}`
@@ -135,8 +135,8 @@ export default function AuctionCard({ auction, offsetMs = 0, watched = false, on
             <span className="inline-flex items-center gap-1"><Eye size={12} /> {auction.watchCount || 0} watching</span>
           </p>
         </div>
-        <div className="mt-2 flex items-center gap-2">
-          <Link to={`/bidding/${auction._id}`} className="fx-btn-primary flex-1 !px-4 !py-2.5 text-sm">
+        <div className="mt-1.5 flex items-center gap-2">
+          <Link to={`/bidding/${auction._id}`} className="fx-btn-primary min-h-10 flex-1 !px-3 !py-2 text-sm">
             <Gavel size={15} /> {ended ? "View listing" : "Place a bid"}
           </Link>
           {onToggleWatch ? (

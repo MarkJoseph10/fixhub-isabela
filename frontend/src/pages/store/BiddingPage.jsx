@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { Link } from "react-router-dom";
-import { Gavel, Heart, LoaderCircle, Search } from "lucide-react";
+import { ChevronDown, Gavel, Heart, LoaderCircle, Search } from "lucide-react";
 import api from "../../api/client";
 import AuctionCard from "../../components/auction/AuctionCard";
 import { apiErrorMessage } from "../../utils/apiError";
@@ -76,23 +76,30 @@ export default function BiddingPage() {
   );
 
   return (
-    <main className="page-shell py-8 sm:py-12">
-      <p className="fx-eyebrow">FixHub Isabela bidding</p>
-      <h1 className="mt-2 text-3xl font-bold text-white sm:text-4xl">Bid on tested units</h1>
-      <p className="mt-2 max-w-2xl text-sm leading-6 text-slate-400">
-        Phones, laptops, computers, PC parts, and repaired units from FixHub. Bidding runs for
-        days, not minutes. Each listing shows its own end date. Starting bid is at least ₱1,000
-        and every next bid is at least ₱100 higher. No buy now, and no account needed to bid.
-        Meetup in Aurora, Isabela and test the unit before payment.{" "}
+    <main className="page-shell py-4 sm:py-8">
+      <h1 className="text-2xl font-bold text-white sm:text-3xl">Bid on tested units</h1>
+      <p className="mt-1 max-w-2xl text-xs leading-5 text-slate-400 sm:text-sm sm:leading-6">
+        No account needed to bid. Meetup in Aurora, Isabela, test before payment.{" "}
         <Link to="/bidding-rules" className="fx-acctext font-semibold underline">
-          Read the bidding rules
+          Bidding rules
         </Link>
       </p>
+      <details className="fx-accordion mt-3 max-w-2xl rounded-xl border border-white/10 bg-white/5">
+        <summary className="flex min-h-11 items-center gap-2 px-3 py-2 text-xs font-semibold text-slate-200 sm:text-sm">
+          <span className="flex-1">How bidding works</span>
+          <ChevronDown size={16} className="fx-acc-chevron text-slate-400" />
+        </summary>
+        <p className="border-t border-white/10 px-3 py-2.5 text-xs leading-5 text-slate-300 sm:text-sm sm:leading-6">
+          Phones, laptops, computers, PC parts, and repaired units from FixHub. Bidding runs for
+          days, not minutes. Each listing shows its own end date. Starting bid is at least ₱1,000
+          and every next bid is at least ₱100 higher. No buy now, and no account needed to bid.
+        </p>
+      </details>
 
       {endingSoon.length && tab === "live" ? (
-        <section className="mt-8" aria-label="Ending soon">
-          <h2 className="text-xl font-bold text-white">Ending soon</h2>
-          <div className="mt-4 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+        <section className="mt-5" aria-label="Ending soon">
+          <h2 className="text-lg font-bold text-white sm:text-xl">Ending soon</h2>
+          <div className="fx-scroll-row mt-3 sm:grid-cols-2 lg:grid-cols-4">
             {endingSoon.map((auction) => (
               <AuctionCard
                 key={auction._id}
@@ -106,7 +113,7 @@ export default function BiddingPage() {
         </section>
       ) : null}
 
-      <div className="mt-8 flex flex-wrap items-center gap-2" role="tablist" aria-label="Bidding sections">
+      <div className="fx-chip-row mt-5 items-center" role="tablist" aria-label="Bidding sections">
         {[
           { key: "live", label: "Live listings" },
           { key: "watchlist", label: `Watchlist (${watchlist.length})` },
@@ -125,7 +132,7 @@ export default function BiddingPage() {
         ))}
       </div>
 
-      <div className="mt-4 flex flex-wrap items-center gap-2">
+      <div className="fx-chip-row mt-2.5 items-center">
         {AUCTION_CATEGORIES.map(({ key, label }) => (
           <button
             key={key}
@@ -137,30 +144,30 @@ export default function BiddingPage() {
             {label}
           </button>
         ))}
-        <label className="relative ml-auto w-full sm:w-64">
+        <label className="relative ml-auto min-w-[170px] flex-1 sm:w-64 sm:flex-none">
           <Search size={15} className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-slate-500" />
           <input
             value={search}
             onChange={(event) => setSearch(event.target.value)}
             placeholder="Search model..."
-            className="w-full rounded-full border border-white/10 bg-slate-950/40 py-2.5 pl-9 pr-4 text-sm text-white outline-none transition focus:border-brand-500/60"
+            className="w-full rounded-full border border-white/10 bg-slate-950/40 py-2 pl-9 pr-4 text-sm text-white outline-none transition focus:border-brand-500/60"
           />
         </label>
       </div>
 
       {loading ? (
-        <p className="mt-12 inline-flex items-center gap-2 text-sm text-slate-300">
+        <p className="mt-8 inline-flex items-center gap-2 text-sm text-slate-300">
           <LoaderCircle size={16} className="animate-spin" /> Loading bidding listings...
         </p>
       ) : error ? (
-        <div className="fx-card mt-8 rounded-[24px] p-6 text-center">
+        <div className="fx-card mt-5 rounded-[18px] p-5 text-center">
           <p className="text-sm text-slate-300">{error}</p>
           <button type="button" onClick={load} className="fx-btn-primary mt-4 !px-5 !py-2.5 text-sm">
             Retry
           </button>
         </div>
       ) : visible.length ? (
-        <div className="mt-6 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+        <div className="mt-4 grid grid-cols-2 gap-2.5 sm:gap-4 lg:grid-cols-3">
           {visible.map((auction) => (
             <AuctionCard
               key={auction._id}
@@ -172,8 +179,8 @@ export default function BiddingPage() {
           ))}
         </div>
       ) : (
-        <div className="fx-card mt-8 rounded-[24px] p-8 text-center">
-          <Gavel size={32} className="mx-auto text-slate-500" />
+        <div className="fx-card mt-5 rounded-[18px] p-6 text-center">
+          <Gavel size={28} className="mx-auto text-slate-500" />
           <p className="mt-3 font-semibold text-white">
             {tab === "sold"
               ? "No sold listings yet"

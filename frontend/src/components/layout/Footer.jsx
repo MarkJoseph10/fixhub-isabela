@@ -1,7 +1,6 @@
 import { Facebook, MapPin } from "lucide-react";
 import { Link } from "react-router-dom";
 import { useStoreSettings } from "../../context/StoreSettingsContext";
-import FixHubLogo from "../common/FixHubLogo";
 
 // Phase 2 repair-only footer. Only real links are shown: the Facebook
 // button appears only when MJ sets the actual Page URL in admin settings.
@@ -10,12 +9,11 @@ export default function Footer() {
   const facebookUrl = settings.socialLinks?.facebook || "";
 
   return (
-    <footer className="border-t py-10" style={{ borderColor: "var(--fx-line)" }}>
-      <div className="page-shell space-y-6 text-sm text-slate-400">
-        <div className="grid gap-6 sm:grid-cols-2 lg:grid-cols-3">
-          <div className="space-y-3">
-            <FixHubLogo size={44} subtitle="Phone, laptop & PC services" />
-            <p className="text-xs uppercase tracking-[0.28em] text-slate-500">About</p>
+    <footer className="border-t py-6" style={{ borderColor: "var(--fx-line)" }}>
+      <div className="page-shell space-y-4 text-sm text-slate-400">
+        <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
+          <div className="space-y-2">
+            <p className="font-bold text-white">{settings.storeName}</p>
             <p>
               {settings.storeName} is a solo phone, laptop, and computer service shop in Aurora,
               Isabela. Phone and laptop parts and upgrades, desktop computer parts and custom PC
@@ -26,9 +24,9 @@ export default function Footer() {
             </p>
           </div>
 
-          <div className="space-y-3">
-            <p className="text-xs uppercase tracking-[0.28em] text-slate-500">Repair</p>
-            <div className="flex flex-col gap-2">
+          <div className="space-y-2">
+            <p className="text-xs font-bold uppercase tracking-[0.18em] text-slate-500">Repair</p>
+            <div className="grid grid-cols-2 gap-x-3 gap-y-1.5 lg:flex lg:flex-col">
               <Link to="/?book=1" className="transition fx-acctext-hover">Book a repair</Link>
               <Link to="/track-repair" className="transition fx-acctext-hover">Track my repair</Link>
               <Link to="/estimate" className="transition fx-acctext-hover">Estimate calculator</Link>
@@ -38,9 +36,9 @@ export default function Footer() {
             </div>
           </div>
 
-          <div className="space-y-3">
-            <p className="text-xs uppercase tracking-[0.28em] text-slate-500">Info</p>
-            <div className="flex flex-col gap-2">
+          <div className="space-y-2">
+            <p className="text-xs font-bold uppercase tracking-[0.18em] text-slate-500">Info</p>
+            <div className="flex flex-col gap-1.5">
               <Link to="/privacy-policy" className="transition fx-acctext-hover">Privacy Policy</Link>
               <Link to="/terms" className="transition fx-acctext-hover">Terms</Link>
               {facebookUrl ? (
@@ -58,7 +56,7 @@ export default function Footer() {
           </div>
         </div>
 
-        <div className="flex flex-wrap gap-4 border-t border-white/10 pt-4 text-xs sm:text-sm">
+        <div className="flex flex-wrap gap-x-4 gap-y-1 border-t border-white/10 pt-3 text-xs">
           <span className="text-slate-500">© {new Date().getFullYear()} {settings.storeName}</span>
           <span className="text-slate-500">All rights reserved.</span>
         </div>

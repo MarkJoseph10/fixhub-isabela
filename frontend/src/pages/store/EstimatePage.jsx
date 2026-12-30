@@ -45,15 +45,14 @@ export default function EstimatePage() {
   }
 
   return (
-    <main className="page-shell py-8 sm:py-12">
+    <main className="page-shell py-4 sm:py-8">
       <div className="mx-auto max-w-2xl">
-        <p className="text-xs uppercase tracking-[0.28em] text-slate-400">Estimate</p>
-        <h1 className="mt-2 text-3xl font-semibold text-white sm:text-4xl">How much is the repair?</h1>
-        <p className="mt-3 text-sm leading-6 text-slate-400">
+        <h1 className="text-2xl font-semibold text-white sm:text-3xl">How much is the repair?</h1>
+        <p className="mt-1 text-xs leading-5 text-slate-400 sm:text-sm sm:leading-6">
           Pick a service and device. You will see a price range only if one is set; the final price is confirmed after the unit is checked, before any repair starts.
         </p>
 
-        <form onSubmit={submit} className="mt-6 space-y-4 rounded-[28px] border border-white/10 bg-white/5 p-5 sm:p-6">
+        <form onSubmit={submit} className="mt-4 space-y-3 rounded-[20px] border border-white/10 bg-white/5 p-4 sm:p-5">
           <div>
             <label className={opsLabelClass} htmlFor="est-service">Service</label>
             <select id="est-service" value={form.serviceKey} onChange={(e) => setForm((c) => ({ ...c, serviceKey: e.target.value }))} className={opsInputClass}>
@@ -88,7 +87,7 @@ export default function EstimatePage() {
         </form>
 
         {result ? (
-          <section className="mt-6 rounded-[28px] border border-white/10 bg-white/5 p-5 sm:p-6">
+          <section className="mt-4 rounded-[20px] border border-white/10 bg-white/5 p-4 sm:p-5">
             {result.hasEstimate ? (
               <>
                 <p className="text-sm text-slate-400">Estimated price range</p>
@@ -106,7 +105,7 @@ export default function EstimatePage() {
           </section>
         ) : null}
 
-        <div className="mt-6 flex flex-wrap gap-3">
+        <div className="mt-4 flex flex-wrap gap-2.5">
           <Link to="/?book=1" className={opsGhostBtn}><Wrench size={15} /> Book a repair</Link>
           <Link to="/track-repair" className={opsGhostBtn}>Track my repair</Link>
           <Link to="/queue" className={opsGhostBtn}>Walk-in queue</Link>

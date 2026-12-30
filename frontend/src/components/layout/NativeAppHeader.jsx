@@ -41,7 +41,7 @@ export default function NativeAppHeader() {
 
   return (
     <header className="fx-topbar">
-      <div className="flex items-center gap-2 px-3 py-2.5">
+      <div className="flex items-center gap-2 px-3 py-2">
         {showBack ? (
           <button
             type="button"
@@ -52,7 +52,7 @@ export default function NativeAppHeader() {
             <ArrowLeft size={18} />
           </button>
         ) : null}
-        {!showBack ? <FixHubMark size={38} /> : null}
+        {!showBack ? <FixHubMark size={34} /> : null}
         <div className="min-w-0 flex-1">
           <p className="truncate text-sm font-bold">{meta.title}</p>
           <p className="fx-dim truncate text-xs">{meta.subtitle}</p>

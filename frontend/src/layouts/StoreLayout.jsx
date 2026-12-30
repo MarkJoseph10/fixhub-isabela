@@ -12,7 +12,7 @@ export default function StoreLayout() {
   const isNativeApp = Capacitor.isNativePlatform();
 
   return (
-    <div className={`min-h-screen ${isNativeApp ? "pb-[calc(6rem+env(safe-area-inset-bottom))]" : "pb-28 md:pb-0"}`}>
+    <div className={`min-h-[100dvh] ${isNativeApp ? "pb-[calc(4.75rem+env(safe-area-inset-bottom,0px))]" : "pb-[calc(4.75rem+env(safe-area-inset-bottom,0px))] md:pb-0"}`}>
       {isNativeApp ? <Suspense fallback={null}><NativeAppHeader /></Suspense> : <Navbar />}
       <Outlet />
       {!isNativeApp ? (

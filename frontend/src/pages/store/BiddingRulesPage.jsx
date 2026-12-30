@@ -1,5 +1,5 @@
 import { Link } from "react-router-dom";
-import { Gavel } from "lucide-react";
+import { ChevronDown, Gavel } from "lucide-react";
 
 // Bidding rules page (English). Mirrors the server-side rules exactly:
 // long-term bidding, no buy now, PHP 1,000 starting minimum, +PHP 100
@@ -51,18 +51,21 @@ const RULES = [
 
 export default function BiddingRulesPage() {
   return (
-    <main className="page-shell py-8 sm:py-12">
-      <p className="fx-eyebrow">FixHub Isabela bidding</p>
-      <h1 className="mt-2 text-3xl font-bold text-white sm:text-4xl">Bidding rules</h1>
-      <p className="mt-2 max-w-2xl text-sm leading-6 text-slate-400">
+    <main className="page-shell py-4 sm:py-8">
+      <h1 className="text-2xl font-bold text-white sm:text-3xl">Bidding rules</h1>
+      <p className="mt-1 max-w-2xl text-xs leading-5 text-slate-400 sm:text-sm sm:leading-6">
         Fair and simple: tested units, honest condition, real photos, and meetup test before
         payment in Aurora, Isabela.
       </p>
-      <div className="mt-8 grid gap-4 lg:grid-cols-2">
+      <div className="mt-4 grid items-start gap-2.5 lg:grid-cols-2">
         {RULES.map((section) => (
-          <section key={section.title} className="fx-card rounded-[24px] p-5 sm:p-6">
-            <h2 className="font-bold text-white">{section.title}</h2>
-            <ul className="mt-3 space-y-2.5 text-sm leading-6 text-slate-300">
+          <details key={section.title} className="fx-accordion fx-card overflow-hidden rounded-[18px]" open={section === RULES[0]}>
+            <summary className="flex min-h-[52px] items-center gap-2 px-4 py-3">
+              <span className="flex-1 font-bold text-white">{section.title}</span>
+              <span className="text-xs text-slate-400">{section.items.length} rules</span>
+              <ChevronDown size={18} className="fx-acc-chevron text-slate-400" />
+            </summary>
+            <ul className="space-y-2 border-t border-white/10 px-4 py-3 text-sm leading-6 text-slate-300">
               {section.items.map((item) => (
                 <li key={item} className="flex gap-2">
                   <Gavel size={14} className="fx-acctext mt-1 shrink-0" />
@@ -70,10 +73,10 @@ export default function BiddingRulesPage() {
                 </li>
               ))}
             </ul>
-          </section>
+          </details>
         ))}
       </div>
-      <Link to="/bidding" className="fx-btn-primary mt-8">
+      <Link to="/bidding" className="fx-btn-primary mt-5 min-h-11 !py-2.5">
         <Gavel size={16} /> See live bidding listings
       </Link>
     </main>
