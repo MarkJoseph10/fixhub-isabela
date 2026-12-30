@@ -57,10 +57,13 @@ const FIXHUB_TABLES = [
   "store_settings",
   "activity_logs",
   "contact_messages",
-  "newsletter_subscribers"
+  "newsletter_subscribers",
+  "parts_inventory",
+  "walk_in_queue",
+  "repair_estimate_rates"
 ];
 
-test("schema.sql defines all 11 tables in the fixhub schema only, with RLS and no anon access", () => {
+test("schema.sql defines all 14 tables in the fixhub schema only, with RLS and no anon access", () => {
   const sql = fs.readFileSync(path.join(backendDir, "db/schema.sql"), "utf8");
   // Statements only: comments may mention public/other schemas in prose.
   const statements = sql
@@ -458,7 +461,7 @@ function freePort() {
   });
 }
 
-test("HTTP core flows: settings, register/login, repair, order, chat", async () => {
+test("HTTP core flows: settings, register/login, repair, chat; shop disabled (Phase 2)", async () => {
   const port = await freePort();
   const base = `http://127.0.0.1:${port}/api`;
   const child = spawn(process.execPath, ["src/server.js"], {
@@ -543,20 +546,12 @@ test("HTTP core flows: settings, register/login, repair, order, chat", async () 
     const adminSettings = await request("GET", "/settings", { token: adminToken });
     assert.equal(adminSettings.status, 200, adminSettings.text);
 
+    // Phase 2 repair-only: creating shop products is disabled.
     const product = await request("POST", "/products", {
       token: adminToken,
-      body: {
-        name: "Flow LCD",
-        shortDescription: "Replacement screen",
-        description: "Replacement screen for flow test",
-        category: "Parts",
-        price: 1500,
-        stock: 3
-      }
+      body: { name: "Flow LCD", price: 1500, stock: 3 }
     });
-    assert.equal(product.status, 201, product.text);
-    const productId = product.json._id || product.json.id;
-    assert.ok(productId);
+    assert.equal(product.status, 410, product.text);
 
     const repair = await request("POST", "/repairs", {
       token: customerToken,
@@ -573,6 +568,45 @@ test("HTTP core flows: settings, register/login, repair, order, chat", async () 
     assert.ok(repairId, repair.text);
     assert.match(repair.json.repairRequest.requestNumber, /^RPR-/);
 
+    // Phase 2 guest flow: book without an account, track with request
+    // number + contact number, admin sees the guest name/contact.
+    const guestRepair = await request("POST", "/repairs/public", {
+      body: {
+        name: "Guest Customer",
+        deviceType: "laptop",
+        brand: "Asus",
+        model: "Vivobook",
+        serviceLabel: "Laptop keyboard replacement",
+        issueDescription: "Several keys not working",
+        contactNumber: "09998887777"
+      }
+    });
+    assert.equal(guestRepair.status, 201, guestRepair.text);
+    assert.match(guestRepair.json.requestNumber, /^RPR-/);
+    assert.equal(JSON.stringify(guestRepair.json).includes("09998887777"), false);
+
+    const tracked = await request("POST", "/repairs/track", {
+      body: { requestNumber: guestRepair.json.requestNumber, contactNumber: "0999 888 7777" }
+    });
+    assert.equal(tracked.status, 200, tracked.text);
+    assert.equal(tracked.json.repairRequest.status, "pending");
+    assert.equal(JSON.stringify(tracked.json).includes("09998887777"), false);
+
+    const wrongTrack = await request("POST", "/repairs/track", {
+      body: { requestNumber: guestRepair.json.requestNumber, contactNumber: "09170000000" }
+    });
+    assert.equal(wrongTrack.status, 404, wrongTrack.text);
+
+    const adminRepairs = await request("GET", "/repairs", { token: adminToken });
+    assert.equal(adminRepairs.status, 200, adminRepairs.text);
+    const guestInAdmin = adminRepairs.json.repairRequests.find(
+      (item) => item.requestNumber === guestRepair.json.requestNumber
+    );
+    assert.ok(guestInAdmin, "guest repair must appear in admin list");
+    assert.equal(guestInAdmin.customerName, "Guest Customer");
+    assert.equal(guestInAdmin.contactNumber, "09998887777");
+    assert.equal(guestInAdmin.seller, null);
+
     const myRepairs = await request("GET", "/repairs/mine", { token: customerToken });
     assert.equal(myRepairs.status, 200, myRepairs.text);
     assert.equal(JSON.stringify(myRepairs.json).includes(repairId), true);
@@ -586,22 +620,9 @@ test("HTTP core flows: settings, register/login, repair, order, chat", async () 
 
     const order = await request("POST", "/orders", {
       token: customerToken,
-      body: {
-        items: [{ productId, quantity: 1 }],
-        shippingAddress: {
-          fullName: "Flow Customer",
-          email: "flow-customer@example.com",
-          phone: "09171234567",
-          line1: "San Jose",
-          city: "Aurora",
-          province: "Isabela",
-          postalCode: "3316"
-        },
-        paymentMethod: "cod"
-      }
+      body: { items: [], paymentMethod: "cod" }
     });
-    assert.equal(order.status, 201, order.text);
-    assert.match(order.json.orderNumber, /^MC-/);
+    assert.equal(order.status, 410, order.text);
 
     const conversation = await request("POST", "/conversations", {
       token: customerToken,
@@ -620,14 +641,7 @@ test("HTTP core flows: settings, register/login, repair, order, chat", async () 
 
     // Read sweep: list/detail endpoints that populate, select, sort, and
     // aggregate must all answer on the new database layer.
-    const productSlug = product.json.slug;
     const reads = [
-      ["GET", "/products", null],
-      ["GET", `/products/${productSlug}`, null],
-      ["GET", "/products/admin", adminToken],
-      ["GET", `/reviews/${productId}`, null],
-      ["GET", "/orders/mine", customerToken],
-      ["GET", "/orders", adminToken],
       ["GET", "/repairs", adminToken],
       ["GET", `/repairs/${repairId}`, customerToken],
       ["GET", "/conversations", customerToken],
@@ -635,10 +649,13 @@ test("HTTP core flows: settings, register/login, repair, order, chat", async () 
       ["GET", "/notifications", customerToken],
       ["GET", "/users", adminToken],
       ["GET", "/users/me/profile", customerToken],
-      ["GET", "/stats", adminToken],
-      ["GET", "/activity-logs", adminToken],
-      ["GET", "/settings/checkout", customerToken]
+      ["GET", "/activity-logs", adminToken]
     ];
+    // Phase 2: marketplace reads are gone for everyone, admin included.
+    for (const route of ["/products", "/orders", "/orders/mine", "/stats", "/settings/checkout", "/users/seller/dashboard", "/users/wishlist", "/suppliers/import"]) {
+      const result = await request("GET", route, { token: adminToken });
+      assert.equal(result.status, 410, `${route}: ${result.text}`);
+    }
     for (const [method, route, token] of reads) {
       const result = await request(method, route, { token });
       assert.equal(result.status, 200, `${route}: ${result.text}`);

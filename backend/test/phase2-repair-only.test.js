@@ -1,0 +1,236 @@
+// Phase 2 solo repair shop scope tests (MJ decision Dec 30, 2026:
+// "Repair only, walang parts shop"). No database or secrets required:
+// disabled-route and validation checks run against the Express app
+// in-process; DB-backed repair creation is covered by supabase-db tests.
+import assert from "node:assert/strict";
+import fs from "node:fs";
+import path from "node:path";
+import test, { after, before } from "node:test";
+import { fileURLToPath } from "node:url";
+
+process.env.NODE_ENV = "test";
+
+const backendDir = path.dirname(path.dirname(fileURLToPath(import.meta.url)));
+const repoDir = path.dirname(backendDir);
+const read = (relative) => fs.readFileSync(path.join(repoDir, relative), "utf8");
+
+let server;
+let base;
+
+before(async () => {
+  const { createApp } = await import("../src/app.js");
+  const { markRuntimeReady } = await import("../src/services/runtimeState.js");
+  markRuntimeReady();
+  server = createApp().listen(0, "127.0.0.1");
+  await new Promise((resolve) => server.once("listening", resolve));
+  base = `http://127.0.0.1:${server.address().port}/api`;
+});
+
+after(async () => {
+  await new Promise((resolve) => server.close(resolve));
+});
+
+async function request(method, route, body) {
+  const response = await fetch(`${base}${route}`, {
+    method,
+    headers: { "Content-Type": "application/json" },
+    body: body === undefined || method === "GET" ? undefined : JSON.stringify(body)
+  });
+  const text = await response.text();
+  let json = null;
+  try {
+    json = JSON.parse(text);
+  } catch {
+    // keep null
+  }
+  return { status: response.status, json, text };
+}
+
+test("marketplace, seller, dropshipping, and installment APIs answer 410", async () => {
+  const disabled = [
+    ["GET", "/products"],
+    ["POST", "/products"],
+    ["GET", "/orders"],
+    ["POST", "/orders"],
+    ["GET", "/orders/installments/mine"],
+    ["POST", "/payments/intent"],
+    ["POST", "/suppliers/import"],
+    ["POST", "/suppliers/connect"],
+    ["GET", "/reviews/some-product"],
+    ["POST", "/analytics/cart-add"],
+    ["POST", "/newsletter"],
+    ["GET", "/stats"],
+    ["GET", "/settings/checkout"],
+    ["POST", "/users/seller/apply"],
+    ["GET", "/users/seller/dashboard"],
+    ["POST", "/users/seller/payout-requests"],
+    ["POST", "/users/seller/appeal"],
+    ["GET", "/users/seller/applications"],
+    ["GET", "/users/wishlist"],
+    ["GET", "/repairs/seller/mine"],
+    ["PATCH", "/repairs/service-points"],
+    ["PATCH", "/repairs/some-id/assign"]
+  ];
+  for (const [method, route] of disabled) {
+    const result = await request(method, route, {});
+    assert.equal(result.status, 410, `${method} ${route}: ${result.text}`);
+    assert.match(result.json.message, /repair only|solo repair shop/i, route);
+  }
+});
+
+test("public repair options need no account and carry true scope/pricing/warranty", async () => {
+  const result = await request("GET", "/repairs/options");
+  assert.equal(result.status, 200, result.text);
+  assert.equal(result.json.shop.location, "Aurora, Isabela");
+  assert.match(result.json.shop.scopeNote, /Replacement-part repairs only/);
+  assert.match(result.json.shop.scopeNote, /Board-level repair and water-damage repair are not offered/);
+  assert.match(result.json.shop.pricingNote, /price range after the unit is checked/);
+  assert.match(result.json.shop.pricingNote, /final price is confirmed/);
+  assert.equal(result.json.shop.warrantyNote, "Warranty details are confirmed before repair.");
+  assert.deepEqual(result.json.sellers, []);
+  assert.deepEqual(
+    result.json.services.map((service) => service.key),
+    ["lcd", "battery", "buttons", "keyboard", "software", "checkup"]
+  );
+  // No invented exact prices or warranty days anywhere in the payload.
+  assert.doesNotMatch(JSON.stringify(result.json), /₱\s?\d|\d+\s*days?\s*warranty/i);
+});
+
+test("public booking and tracking validate before touching the database", async () => {
+  const noName = await request("POST", "/repairs/public", {
+    deviceType: "phone",
+    issueDescription: "Broken LCD",
+    contactNumber: "09171234567"
+  });
+  assert.equal(noName.status, 400, noName.text);
+  assert.match(noName.json.message, /name is required/i);
+
+  const incomplete = await request("POST", "/repairs/public", { name: "Test Customer" });
+  assert.equal(incomplete.status, 400, incomplete.text);
+
+  const trackMissing = await request("POST", "/repairs/track", { requestNumber: "RPR-1" });
+  assert.equal(trackMissing.status, 400, trackMissing.text);
+});
+
+test("public repair status never leaks claim code, contact, or customer data", async () => {
+  const { serializePublicRepairStatus, serializeRepairRequest } = await import(
+    "../src/controllers/repairController.js"
+  );
+  const repair = {
+    _id: "r1",
+    requestNumber: "RPR-20261230-ABC123",
+    status: "ready_for_pickup",
+    customer: { _id: "cust-a", name: "A", email: "a@example.com" },
+    customerName: "Guest Name",
+    seller: null,
+    contactNumber: "09171234567",
+    alternateContact: "09990001111",
+    claimOtp: "123456",
+    device: { type: "phone", brand: "Infinix", model: "Smart 8", serialNumber: "SN123" },
+    issueDescription: "LCD replacement: basag",
+    quote: { status: "approved", laborFee: 300, partsFee: 700, otherFee: 0, approvedAmount: 1000 },
+    timeline: [{ status: "pending", label: "Repair booking submitted", message: "", createdAt: new Date() }],
+    attachments: {},
+    createdAt: new Date(),
+    updatedAt: new Date()
+  };
+  const publicJson = JSON.stringify(serializePublicRepairStatus(repair));
+  for (const forbidden of ["123456", "09171234567", "09990001111", "a@example.com", "SN123", "Guest Name"]) {
+    assert.equal(publicJson.includes(forbidden), false, forbidden);
+  }
+  assert.equal(serializePublicRepairStatus(repair).quote.total, 1000);
+
+  // Admin serialization shows the guest name; workflow rights are admin-only.
+  const asAdmin = serializeRepairRequest(repair, { _id: "admin-1", role: "admin" });
+  assert.equal(asAdmin.customerName, "Guest Name");
+  assert.equal(asAdmin.permissions.canManageQuote, true);
+  assert.equal(asAdmin.permissions.canManageServicePoints, false);
+  const asSeller = serializeRepairRequest(repair, { _id: "seller-a", role: "seller" });
+  assert.equal(asSeller.permissions.canManageQuote, false);
+  assert.equal(asSeller.permissions.canManageWorkflowStatus, false);
+  assert.equal(asSeller.claim.otp, "");
+});
+
+test("repair workflow guards: quote lock, no past slots, customer upload category", () => {
+  const controller = read("backend/src/controllers/repairController.js");
+  assert.match(controller, /already approved by the customer and is locked/);
+  assert.match(controller, /Repair slots cannot be in the past/);
+  assert.match(controller, /Customers can only upload issue photos or videos/);
+  assert.match(controller, /seller: null/);
+});
+
+test("settings migration turns shop defaults into repair defaults, custom values stay", async () => {
+  const { planStoreSettingsRebrandMigration } = await import(
+    "../src/services/storeSettingsService.js"
+  );
+  const changes = planStoreSettingsRebrandMigration({
+    content: {
+      announcement: "Affordable gadget deals are live.",
+      heroTitle: "FixHub Isabela makes phones, laptops, and trending tech feel reachable.",
+      primaryCtaLabel: "Shop gadgets",
+      secondaryCtaLabel: "Track an order"
+    },
+    seo: {
+      description: "Shop phones, laptops, gadgets, and installment-ready deals from FixHub Isabela."
+    },
+    socialLinks: {
+      facebook: "https://www.facebook.com/",
+      instagram: "https://www.instagram.com/real-page"
+    },
+    installment: { enabled: true }
+  });
+  const byPath = Object.fromEntries(changes.map((change) => [change.path, change.to]));
+  assert.equal(byPath["content.primaryCtaLabel"], "Book a repair");
+  assert.equal(byPath["content.secondaryCtaLabel"], "Track my repair");
+  assert.match(byPath["content.heroTitle"], /repair/i);
+  assert.match(byPath["seo.description"], /repair/i);
+  assert.equal(byPath["socialLinks.facebook"], "");
+  assert.equal(byPath["installment.enabled"], false);
+  assert.equal("socialLinks.instagram" in byPath, false, "real social URL must stay");
+});
+
+test("frontend routes and nav expose repair only; old shop URLs redirect", () => {
+  const app = read("frontend/src/App.jsx");
+  for (const forbidden of [
+    "SellerApplyPage",
+    "SellerDashboardPage",
+    "ProductDetailsPage",
+    "CheckoutPage",
+    "CartPage",
+    "InstallmentsPage",
+    "DropshippingPage",
+    "AdminOrdersPage",
+    "ProductsPage"
+  ]) {
+    assert.equal(app.includes(forbidden), false, forbidden);
+  }
+  assert.match(app, /path="\/track-repair"/);
+  assert.match(app, /path="\/seller\/\*" element=\{redirect\("\/repairs"\)\}/);
+  assert.match(app, /path="\/admin" element=\{<LazyBoundary label="Loading admin repairs\.\.\."><AdminRepairsPage \/>/);
+
+  for (const file of [
+    "frontend/src/components/layout/Navbar.jsx",
+    "frontend/src/components/layout/Footer.jsx",
+    "frontend/src/components/layout/MobileBottomNav.jsx",
+    "frontend/src/components/layout/AdminSidebar.jsx",
+    "frontend/src/components/layout/NativeAppHeader.jsx"
+  ]) {
+    const source = read(file);
+    for (const forbidden of ["/cart", "/wishlist", "/become-seller", "/seller", "/orders", "/installments", "/admin/products", "/admin/dropshipping"]) {
+      assert.equal(source.includes(`"${forbidden}`), false, `${file} ${forbidden}`);
+    }
+  }
+
+  const home = read("frontend/src/pages/store/HomePage.jsx");
+  assert.match(home, /Aurora, Isabela|location/);
+  assert.match(home, /board-level/);
+  assert.match(home, /Warranty details are confirmed before repair/);
+  assert.match(home, /\/repairs\/public/);
+  for (const forbidden of [/testimonial/i, /sandbox/i, /sold count/i, /₱\s?\d/]) {
+    assert.doesNotMatch(home, forbidden);
+  }
+
+  const main = read("frontend/src/main.jsx");
+  assert.equal(main.includes("CartProvider"), false);
+  assert.equal(main.includes("WishlistProvider"), false);
+});
