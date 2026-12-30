@@ -24,7 +24,7 @@ const fallbackSettings = {
     alt: "FixHub Isabela storefront background"
   },
   favicon: {
-    url: "/favicon.svg",
+    url: "/favicon.svg?v=20261230",
     alt: "FixHub Isabela favicon"
   },
   backgroundOverlay: 0.5,
