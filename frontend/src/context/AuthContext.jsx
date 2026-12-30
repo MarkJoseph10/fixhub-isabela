@@ -1,7 +1,7 @@
-import { createContext, useContext, useEffect, useMemo, useState } from "react";
+import { createContext, useContext, useEffect, useMemo, useRef, useState } from "react";
 import api from "../api/client";
 import { getStoredPushDeviceIdSync } from "../utils/pushDeviceStorage";
-import { clearStoredAuthToken, hydrateStoredAuthToken, persistAuthToken } from "../utils/authStorage";
+import { clearStoredAuthToken, getStoredAuthTokenSync, hydrateStoredAuthToken, persistAuthToken } from "../utils/authStorage";
 import { getStoredPushTokenSync } from "../utils/pushTokenStorage";
 
 const AuthContext = createContext(null);
@@ -10,10 +10,25 @@ export function AuthProvider({ children }) {
   const [user, setUser] = useState(null);
   const [loading, setLoading] = useState(true);
   const [sessionCheckFailed, setSessionCheckFailed] = useState(false);
+  // Bumped on every sign-in/sign-out. A session check that started
+  // before the latest sign-in must not apply its result afterwards:
+  // with a sleeping server the initial /auth/me can resolve AFTER a
+  // fresh login, and its 401 (dead old token) used to clear the new
+  // token, so the next admin request bounced straight back to login.
+  // A stale success likewise overwrote the new user (admin -> old
+  // account -> guard sent them home).
+  const authEpochRef = useRef(0);
 
   useEffect(() => {
+    const epoch = authEpochRef.current;
+    const isCurrent = () => authEpochRef.current === epoch;
+
     async function loadCurrentUser() {
       const token = await hydrateStoredAuthToken();
+
+      if (!isCurrent()) {
+        return;
+      }
 
       if (!token) {
         setLoading(false);
@@ -22,50 +37,80 @@ export function AuthProvider({ children }) {
 
       try {
         const { data } = await api.get("/auth/me", { timeout: 12000 });
+        if (!isCurrent()) {
+          return;
+        }
         setUser(data);
         setSessionCheckFailed(false);
       } catch (error) {
+        if (!isCurrent()) {
+          return;
+        }
         // A sleeping server or lost connection must not log the user out.
         // Only a real 401/403 means the saved session is no longer valid.
         const status = error?.response?.status;
         if (status === 401 || status === 403) {
-          await clearStoredAuthToken();
+          await clearStoredAuthToken(token);
           setSessionCheckFailed(false);
         } else {
           setSessionCheckFailed(true);
         }
       } finally {
-        setLoading(false);
+        if (isCurrent()) {
+          setLoading(false);
+        }
       }
     }
 
     loadCurrentUser();
     // Safety net: protected pages never wait on the session check
     // longer than this, even if storage/network stalls.
-    const timer = window.setTimeout(() => setLoading(false), 15000);
+    const timer = window.setTimeout(() => {
+      if (isCurrent()) {
+        setLoading(false);
+      }
+    }, 15000);
     return () => window.clearTimeout(timer);
   }, []);
 
   async function refreshUser() {
+    const epoch = authEpochRef.current;
+    const token = getStoredAuthTokenSync();
+    const isCurrent = () => authEpochRef.current === epoch;
     setLoading(true);
     try {
       const { data } = await api.get("/auth/me", { timeout: 20000 });
-      setUser(data);
-      setSessionCheckFailed(false);
+      if (isCurrent()) {
+        setUser(data);
+        setSessionCheckFailed(false);
+      }
       return data;
     } catch (error) {
-      const status = error?.response?.status;
-      if (status === 401 || status === 403) {
-        await clearStoredAuthToken();
-        setUser(null);
-        setSessionCheckFailed(false);
-      } else {
-        setSessionCheckFailed(true);
+      if (isCurrent()) {
+        const status = error?.response?.status;
+        if (status === 401 || status === 403) {
+          await clearStoredAuthToken(token);
+          setUser(null);
+          setSessionCheckFailed(false);
+        } else {
+          setSessionCheckFailed(true);
+        }
       }
       throw error;
     } finally {
-      setLoading(false);
+      if (isCurrent()) {
+        setLoading(false);
+      }
     }
+  }
+
+  async function applySession(data) {
+    authEpochRef.current += 1;
+    await persistAuthToken(data.token);
+    setUser(data.user);
+    setSessionCheckFailed(false);
+    setLoading(false);
+    return data;
   }
 
   const value = useMemo(
@@ -83,34 +128,26 @@ export function AuthProvider({ children }) {
         user?.technicianApplication?.status === "approved",
       async login(credentials) {
         const { data } = await api.post("/auth/login", { ...credentials, email: String(credentials?.email || "").trim() });
-        await persistAuthToken(data.token);
-        setUser(data.user);
-        setSessionCheckFailed(false);
-        return data;
+        return applySession(data);
       },
       async register(payload) {
         const { data } = await api.post("/auth/register", payload);
-        await persistAuthToken(data.token);
-        setUser(data.user);
-        return data;
+        return applySession(data);
       },
       async loginWithGoogle(payload) {
         const { data } = await api.post("/auth/google", payload);
-        await persistAuthToken(data.token);
-        setUser(data.user);
-        return data;
+        return applySession(data);
       },
       async loginWithFacebook(payload) {
         const { data } = await api.post("/auth/facebook", payload);
-        await persistAuthToken(data.token);
-        setUser(data.user);
-        return data;
+        return applySession(data);
       },
       refreshUser,
       setUserData(nextUser) {
         setUser(nextUser);
       },
       async logout() {
+        authEpochRef.current += 1;
         const pushToken = getStoredPushTokenSync();
         const deviceId = getStoredPushDeviceIdSync();
 
@@ -126,6 +163,7 @@ export function AuthProvider({ children }) {
         await clearStoredAuthToken();
         setUser(null);
         setSessionCheckFailed(false);
+        setLoading(false);
       }
     }),
     [loading, sessionCheckFailed, user]

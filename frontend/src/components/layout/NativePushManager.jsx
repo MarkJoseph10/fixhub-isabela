@@ -9,13 +9,21 @@ import { useNotifications } from "../../context/NotificationContext";
 import { getOrCreatePushDeviceId } from "../../utils/pushDeviceStorage";
 import { clearStoredPushToken, getStoredPushTokenSync, persistPushToken } from "../../utils/pushTokenStorage";
 
+// PushNotifications.register() crashes the whole app natively (uncaught
+// IllegalStateException on the CapacitorPlugins thread, which no JS
+// try/catch can intercept) when FirebaseApp is not initialized, i.e. when
+// the Android build has no google-services.json. That is the current build,
+// so push registration stays off until Firebase config is added to
+// frontend/android/app AND this flag is set to "true" for the build.
+const FIREBASE_PUSH_CONFIGURED = import.meta.env.VITE_FIREBASE_PUSH_CONFIGURED === "true";
+
 export default function NativePushManager() {
   const navigate = useNavigate();
   const { user } = useAuth();
   const { refreshNotifications } = useNotifications();
 
   useEffect(() => {
-    if (!Capacitor.isNativePlatform() || !user) {
+    if (!Capacitor.isNativePlatform() || !user || !FIREBASE_PUSH_CONFIGURED) {
       return undefined;
     }
 
@@ -83,7 +91,8 @@ export default function NativePushManager() {
 
         await PushNotifications.register();
       } catch {
-        // Leave push registration best-effort only until Firebase config is provided.
+        // Best-effort only. Note: a missing FirebaseApp does NOT land here,
+        // it crashes natively in register(), hence the flag guard above.
       }
     }
 

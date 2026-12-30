@@ -1,6 +1,7 @@
 import axios from "axios";
 import { resolveApiBaseUrl } from "./baseUrl";
 import { clearStoredAuthToken, getStoredAuthTokenSync } from "../utils/authStorage";
+import { shouldHandleUnauthorized } from "../utils/authSession";
 
 // Hard timeout so no screen (login included) can spin forever when the
 // API is asleep or unreachable. 30s still leaves room for a Render
@@ -20,6 +21,9 @@ api.interceptors.request.use((config) => {
   if (token) {
     config.headers.Authorization = `Bearer ${token}`;
   }
+  // Remember which session this request belongs to, so a late 401 from
+  // an old session cannot clear a token saved by a newer sign-in.
+  config.__fixhubAuthToken = token;
 
   return config;
 });
@@ -28,10 +32,15 @@ api.interceptors.response.use(
   (response) => response,
   (error) => {
     const requestUrl = error?.config?.url || "";
-    const isAuthAttempt = /\/auth\/(login|register|google|facebook|forgot-password|reset-password)/.test(requestUrl);
-    if (error?.response?.status === 401 && !isAuthAttempt && !isHandlingUnauthorized) {
+    // /auth/me is the session check itself; AuthContext owns its result
+    // (including clearing a dead token), so the interceptor must not
+    // also bounce the user for it.
+    const isAuthAttempt = /\/auth\/(login|register|google|facebook|forgot-password|reset-password|me)(\?|$)/.test(requestUrl);
+    const sentToken = error?.config?.__fixhubAuthToken || "";
+    const isCurrentSession = shouldHandleUnauthorized(sentToken, getStoredAuthTokenSync());
+    if (error?.response?.status === 401 && !isAuthAttempt && isCurrentSession && !isHandlingUnauthorized) {
       isHandlingUnauthorized = true;
-      void clearStoredAuthToken();
+      void clearStoredAuthToken(sentToken);
 
       if (typeof window !== "undefined") {
         // Native builds use hash routing: the pathname stays "/" and the

@@ -214,8 +214,8 @@ def main():
     app_mf = ET.parse(ANDROID / "app/src/main/AndroidManifest.xml")
     root = app_mf.getroot()
     root.set("package", "com.fixhub.app")
-    root.set(f"{{{ANDROID_NS}}}versionCode", "5")  # keep in sync with app/build.gradle
-    root.set(f"{{{ANDROID_NS}}}versionName", "1.1.3")
+    root.set(f"{{{ANDROID_NS}}}versionCode", "6")  # keep in sync with app/build.gradle
+    root.set(f"{{{ANDROID_NS}}}versionName", "1.1.4")
     uses_sdk = ET.SubElement(root, "uses-sdk")
     uses_sdk.set(f"{{{ANDROID_NS}}}minSdkVersion", "24")
     uses_sdk.set(f"{{{ANDROID_NS}}}targetSdkVersion", "36")
@@ -307,7 +307,7 @@ def main():
            "--manifest", merged, "-A", assets,
            "--java", gen, "--extra-packages", ":".join(packages),
            "--min-sdk-version", "24", "--target-sdk-version", "36",
-           "--version-code", "5", "--version-name", "1.1.3",
+           "--version-code", "6", "--version-name", "1.1.4",
            "--auto-add-overlay"]
     zips = sorted(flat.glob('*.zip'), key=lambda p: int(p.stem[3:]))
     for z in zips[1:]:

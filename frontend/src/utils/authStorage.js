@@ -26,6 +26,12 @@ export async function hydrateStoredAuthToken() {
   }
 
   const { value } = await withTimeout(Preferences.get({ key: AUTH_TOKEN_KEY }), 3000, { value: "" });
+  // A sign-in may have saved a fresh token while Preferences was being
+  // read; never overwrite it with the older native copy.
+  const current = getStoredAuthTokenSync();
+  if (current) {
+    return current;
+  }
   if (value && canUseWindow()) {
     window.localStorage.setItem(AUTH_TOKEN_KEY, value);
   }
@@ -40,6 +46,10 @@ function withTimeout(promise, ms, fallback) {
   ]);
 }
 
+// Native Preferences writes are serialized so a slow remove from an
+// old session can never land after (and erase) a newer sign-in's set.
+let nativeWriteQueue = Promise.resolve();
+
 export async function persistAuthToken(token) {
   if (canUseWindow()) {
     if (token) {
@@ -53,16 +63,29 @@ export async function persistAuthToken(token) {
     // localStorage above already saved the token synchronously; the
     // native Preferences copy is best-effort and must never hang or
     // fail an otherwise successful login.
-    await withTimeout(
-      token
-        ? Preferences.set({ key: AUTH_TOKEN_KEY, value: token })
-        : Preferences.remove({ key: AUTH_TOKEN_KEY }),
-      3000,
-      null
+    const write = nativeWriteQueue.then(() =>
+      withTimeout(
+        token
+          ? Preferences.set({ key: AUTH_TOKEN_KEY, value: token })
+          : Preferences.remove({ key: AUTH_TOKEN_KEY }),
+        3000,
+        null
+      )
     );
+    nativeWriteQueue = write.catch(() => {});
+    await write;
   }
 }
 
-export async function clearStoredAuthToken() {
+export async function clearStoredAuthToken(expectedToken) {
+  // When the caller names the token it meant to clear, only clear if
+  // that token is still the stored one. A newer sign-in may have saved
+  // a fresh token while a stale session check was in flight; clearing
+  // unconditionally would log the new session straight back out.
+  if (expectedToken !== undefined && getStoredAuthTokenSync() !== (expectedToken || "")) {
+    return false;
+  }
+
   await persistAuthToken("");
+  return true;
 }
