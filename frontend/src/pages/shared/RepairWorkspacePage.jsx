@@ -1652,7 +1652,7 @@ export default function RepairWorkspacePage({ mode = "customer" }) {
       : { label: "Parts", value: "Parts stage clear", tone: "white" },
     selectedRepair?.queueFlags?.isReadyForPickup
       ? { label: "Release", value: "Ready for pickup with claim code", tone: "emerald" }
-      : { label: "Release", value: selectedRepair?.claim?.otp ? "Claim code generated" : "Not yet ready for pickup", tone: "white" },
+      : { label: "Release", value: selectedRepair?.claim?.hasOtp || selectedRepair?.claim?.otp ? "Claim code generated" : "Not yet ready for pickup", tone: "white" },
     selectedRepair?.queueFlags?.isDisputed
       ? { label: "Dispute", value: "Open and waiting for admin resolution", tone: "rose" }
       : { label: "Dispute", value: "No active dispute", tone: "white" }
@@ -2087,7 +2087,7 @@ export default function RepairWorkspacePage({ mode = "customer" }) {
                         <StatusBadge status={selectedRepair.status} label={getCustomerFriendlyStatusLabel(selectedRepair.status)} />
                         <span className="rounded-full border border-white/10 bg-white/5 px-3 py-1.5 text-xs text-slate-200">{humanizePickupMethod(selectedRepair.pickupMethod)}</span>
                         {selectedRepair.dispute?.status === "open" ? <span className="rounded-full border border-rose-400/20 bg-rose-500/10 px-3 py-1.5 text-xs text-rose-100">Dispute open</span> : null}
-                        {selectedRepair.claim?.otp ? <span className="rounded-full border border-cyan-400/20 bg-cyan-500/10 px-3 py-1.5 text-xs text-cyan-100">Claim code ready</span> : null}
+                        {selectedRepair.claim?.hasOtp || selectedRepair.claim?.otp ? <span className="rounded-full border border-cyan-400/20 bg-cyan-500/10 px-3 py-1.5 text-xs text-cyan-100">Claim code ready</span> : null}
                       </div>
                       <div className={classNames("mt-5 grid gap-4 xl:grid-cols-3", isNativeApp ? "gap-2" : "")}>
                         <div className={classNames("border border-white/10 bg-white/5", isNativeApp ? "rounded-[20px] p-3" : "rounded-[24px] p-4")}>
@@ -2140,7 +2140,7 @@ export default function RepairWorkspacePage({ mode = "customer" }) {
                       <span className="rounded-full border border-white/10 bg-white/5 px-3 py-1.5 text-xs text-slate-200">{humanizePickupMethod(selectedRepair.pickupMethod)}</span>
                       <span className="rounded-full border border-white/10 bg-white/5 px-3 py-1.5 text-xs text-slate-200">{getRepairWaitingBadge(selectedRepair)}</span>
                       {selectedRepair.dispute?.status === "open" ? <span className="rounded-full border border-rose-400/20 bg-rose-500/10 px-3 py-1.5 text-xs text-rose-100">Dispute open</span> : null}
-                      {selectedRepair.claim?.otp ? <span className="rounded-full border border-cyan-400/20 bg-cyan-500/10 px-3 py-1.5 text-xs text-cyan-100">Claim code ready</span> : null}
+                      {selectedRepair.claim?.hasOtp || selectedRepair.claim?.otp ? <span className="rounded-full border border-cyan-400/20 bg-cyan-500/10 px-3 py-1.5 text-xs text-cyan-100">Claim code ready</span> : null}
                     </div>
                     <div className="mt-5 grid gap-4 xl:grid-cols-3">
                       <div className="rounded-[24px] border border-white/10 bg-white/5 p-4">
@@ -3059,8 +3059,9 @@ export default function RepairWorkspacePage({ mode = "customer" }) {
                     </SectionCard>
                   ) : null}
 
-                  {selectedRepair.claim?.otp ? (
+                  {selectedRepair.claim?.hasOtp || selectedRepair.claim?.otp ? (
                     <SectionCard sectionId="repair-claim" eyebrow="Pickup" title={isCustomerMode ? "Claim your repaired device" : "Claim code and release verification"} description={isCustomerMode ? "When your device is ready, use this code to verify pickup quickly and securely." : "Use the claim code for secure pickup. Both the customer and the release desk can verify the code from this booking."}>
+                      {selectedRepair.claim?.otp ? (
                       <div className="rounded-[24px] border border-cyan-400/20 bg-cyan-500/10 p-4">
                         <p className="text-xs uppercase tracking-[0.28em] text-cyan-100/80">Claim code</p>
                         <p className="mt-3 text-3xl font-semibold tracking-[0.18em] text-white">{selectedRepair.claim.otp}</p>
@@ -3068,6 +3069,9 @@ export default function RepairWorkspacePage({ mode = "customer" }) {
                           Expires {selectedRepair.claim?.expiresAt ? formatRepairDateTime(selectedRepair.claim.expiresAt) : "when picked up"}.
                         </p>
                       </div>
+                      ) : (
+                        <p className="text-sm leading-6 text-slate-300">Ask the customer for their claim code and enter it below to verify release.</p>
+                      )}
                       {(isCustomerMode || canOperatorManage) && selectedRepair.status !== "completed" ? (
                         <div className="mt-4 space-y-4">
                           <Field label={isCustomerMode ? "Enter claim code" : "Verify customer claim code"}>

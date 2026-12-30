@@ -166,7 +166,7 @@ export default function OrdersPage() {
                     Copy Order ID
                   </button>
                   <Link
-                    to={buildTrackOrderUrl(getOrderReference(order), order.shippingAddress?.email || "")}
+                    to={buildTrackOrderUrl(getOrderReference(order))}
                     className="inline-flex items-center rounded-full border border-brand-400/20 bg-brand-500/10 px-4 py-2 text-sm text-brand-50 transition duration-300 hover:bg-brand-500/15"
                   >
                     <SearchCheck size={15} className="mr-2" />

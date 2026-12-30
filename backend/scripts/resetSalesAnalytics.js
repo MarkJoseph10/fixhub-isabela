@@ -1,13 +1,13 @@
 import dotenv from "dotenv";
-import mongoose from "mongoose";
 
-import { connectDB } from "../src/config/db.js";
+import { closeDB, connectDB } from "../src/config/db.js";
+import { env } from "../src/config/env.js";
 import { resetSalesAnalytics } from "../src/services/analyticsService.js";
 
 dotenv.config();
 
 async function run() {
-  await connectDB(process.env.MONGO_URI);
+  await connectDB(env.databaseUrl, env.databaseSchema);
   const result = await resetSalesAnalytics();
   console.log(`Sales analytics reset. Fresh tracking starts at ${result.resetAt.toISOString()}.`);
 }
@@ -18,5 +18,5 @@ run()
     process.exitCode = 1;
   })
   .finally(async () => {
-    await mongoose.connection.close();
+    await closeDB();
   });

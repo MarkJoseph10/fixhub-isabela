@@ -507,13 +507,16 @@ function assertAdmin(user) {
   }
 }
 
-function serializeRepairRequest(repairRequest, currentUser = null) {
+export function serializeRepairRequest(repairRequest, currentUser = null) {
   const quoteTotal = roundMoney(
     Number(repairRequest.quote?.laborFee || 0)
       + Number(repairRequest.quote?.partsFee || 0)
       + Number(repairRequest.quote?.otherFee || 0)
   );
 
+  const isCustomerOwner =
+    currentUser?.role === "customer" &&
+    String(repairRequest.customer?._id || repairRequest.customer || "") === String(currentUser._id);
   const canApproveQuote = currentUser?.role === "customer" && repairRequest.quote?.status === "pending_customer";
   const canRate = currentUser?.role === "customer" && repairRequest.status === "completed" && !repairRequest.rating?.createdAt;
   const canSubmitDispute = ["customer", "seller"].includes(currentUser?.role) && repairRequest.dispute?.status !== "open";
@@ -625,7 +628,10 @@ function serializeRepairRequest(repairRequest, currentUser = null) {
       resolutionNote: repairRequest.dispute?.resolutionNote || ""
     },
     claim: {
-      otp: repairRequest.claimOtp || "",
+      // The pickup code proves the customer; the technician/admin who
+      // verifies it must not be able to read it from the API.
+      otp: isCustomerOwner ? repairRequest.claimOtp || "" : "",
+      hasOtp: Boolean(repairRequest.claimOtp),
       expiresAt: repairRequest.claimOtpExpiresAt || null,
       pickedUpAt: repairRequest.pickedUpAt || null
     },
@@ -956,7 +962,7 @@ export const createRepairRequest = asyncHandler(async (req, res) => {
   });
 });
 
-function buildRepairAccessFilter(user, query = {}) {
+export function buildRepairAccessFilter(user, query = {}) {
   const filter = {};
 
   if (user.role === "seller") {
@@ -984,7 +990,10 @@ function buildRepairAccessFilter(user, query = {}) {
     ];
   }
 
-  if (trimText(query.sellerId)) {
+  // Only admin may list another technician's queue. For sellers and
+  // customers the access filter above is final; a sellerId query param
+  // must never overwrite it.
+  if (user.role === "admin" && trimText(query.sellerId)) {
     filter.seller = trimText(query.sellerId);
   }
 
@@ -1902,7 +1911,12 @@ export const claimRepairRequest = asyncHandler(async (req, res) => {
     throw new ApiError(400, "Claim code is required");
   }
 
-  if (!repairRequest.claimOtp || otp !== repairRequest.claimOtp) {
+  const expectedOtp = String(repairRequest.claimOtp || "");
+  const otpMatches =
+    expectedOtp.length > 0 &&
+    expectedOtp.length === otp.length &&
+    crypto.timingSafeEqual(Buffer.from(expectedOtp), Buffer.from(otp));
+  if (!otpMatches) {
     throw new ApiError(400, "Invalid claim code");
   }
 
@@ -1911,6 +1925,9 @@ export const claimRepairRequest = asyncHandler(async (req, res) => {
   }
 
   repairRequest.pickedUpAt = new Date();
+  // One-time code: clear it so it can never be reused after pickup.
+  repairRequest.claimOtp = "";
+  repairRequest.claimOtpExpiresAt = null;
   repairRequest.status = "completed";
   repairRequest.completedAt = repairRequest.completedAt || new Date();
 

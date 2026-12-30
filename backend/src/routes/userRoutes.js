@@ -23,13 +23,19 @@ import {
 } from "../controllers/userController.js";
 import { authorize, protect } from "../middleware/auth.js";
 import { upload } from "../config/multer.js";
+import { createRateLimiter } from "../middleware/rateLimit.js";
 
 const router = Router();
+const profileUploadLimit = createRateLimiter({
+  windowMs: 10 * 60 * 1000,
+  maxAttempts: 20,
+  message: "Too many profile updates. Please try again in a few minutes."
+});
 
 // Seller appeal endpoints stay under /api/users to reuse the authenticated user context.
 router.get("/", protect, authorize("admin"), getUsers);
 router.get("/me/profile", protect, getMyAccountProfile);
-router.put("/me/profile", protect, upload.single("avatar"), updateMyAccountProfile);
+router.put("/me/profile", protect, profileUploadLimit, upload.single("avatar"), updateMyAccountProfile);
 router.put("/me/password", protect, updateMyPassword);
 router.patch("/me/chat-preferences", protect, updateMyChatPreferences);
 router.post("/seller/apply", protect, applyAsSeller);

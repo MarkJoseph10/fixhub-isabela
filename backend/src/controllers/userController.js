@@ -10,6 +10,7 @@ import { createNotifications } from "../services/notificationService.js";
 import { getOrCreateStoreSettings } from "../services/storeSettingsService.js";
 import { recordActivity } from "../services/activityLogService.js";
 import { isValidEmail, isValidPhone, normalizePhilippinePhone } from "../utils/validators.js";
+import { sanitizeSellerApplication, sanitizeSellerProfile } from "../utils/sanitizeUser.js";
 
 function generatePayoutReference(prefix = "PO") {
   const now = new Date();
@@ -143,8 +144,8 @@ function formatAccountUser(user) {
     authProvider: user.authProvider || "local",
     hasPassword: Boolean(user.password),
     chatPreferences: user.chatPreferences || null,
-    sellerProfile: user.sellerProfile || null,
-    sellerApplication: user.sellerApplication || null,
+    sellerProfile: sanitizeSellerProfile(user.sellerProfile),
+    sellerApplication: sanitizeSellerApplication(user.sellerApplication),
     technicianApplication: user.technicianApplication || null
   };
 }
@@ -429,7 +430,7 @@ export const applyAsSeller = asyncHandler(async (req, res) => {
 
   res.status(201).json({
     message: "Seller application submitted successfully.",
-    sellerApplication: user.sellerApplication
+    sellerApplication: sanitizeSellerApplication(user.sellerApplication)
   });
 });
 

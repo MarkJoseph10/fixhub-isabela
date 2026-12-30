@@ -17,16 +17,34 @@ import {
   updateRefundStatus,
   updateOrderStatus
 } from "../controllers/orderController.js";
-import { authorize, optionalAuth, protect } from "../middleware/auth.js";
+import { authorize, protect } from "../middleware/auth.js";
+import { createRateLimiter } from "../middleware/rateLimit.js";
 import { upload } from "../config/multer.js";
 
 const router = Router();
+const orderCreateLimit = createRateLimiter({
+  windowMs: 10 * 60 * 1000,
+  maxAttempts: 20,
+  message: "Too many orders placed. Please try again in a few minutes."
+});
+const orderTrackLimit = createRateLimiter({
+  windowMs: 10 * 60 * 1000,
+  maxAttempts: 30,
+  message: "Too many tracking attempts. Please try again in a few minutes."
+});
+const paymentProofLimit = createRateLimiter({
+  windowMs: 10 * 60 * 1000,
+  maxAttempts: 10,
+  message: "Too many payment proof uploads. Please try again in a few minutes."
+});
 
-router.post("/", protect, createOrder);
-router.get("/track/:id", optionalAuth, trackOrder);
-router.post("/:id/payment-proof", optionalAuth, upload.single("image"), uploadPaymentProof);
-router.post("/:id/installment-payments", protect, upload.single("image"), submitInstallmentPayment);
-router.post("/:id/refund-request", protect, upload.single("image"), requestRefund);
+// Order tracking and payment proof require the logged-in owner (or
+// admin). Email knowledge alone never grants access.
+router.post("/", protect, orderCreateLimit, createOrder);
+router.get("/track/:id", protect, orderTrackLimit, trackOrder);
+router.post("/:id/payment-proof", protect, paymentProofLimit, upload.single("image"), uploadPaymentProof);
+router.post("/:id/installment-payments", protect, paymentProofLimit, upload.single("image"), submitInstallmentPayment);
+router.post("/:id/refund-request", protect, paymentProofLimit, upload.single("image"), requestRefund);
 router.get("/installments/mine", protect, getMyInstallments);
 router.get("/seller/mine", protect, authorize("seller"), getSellerOrders);
 router.get("/mine", protect, getMyOrders);

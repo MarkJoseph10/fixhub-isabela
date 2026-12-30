@@ -1,6 +1,6 @@
-import mongoose from "mongoose";
+import { Schema, defineModel } from "../db/model.js";
 
-const contactMessageSchema = new mongoose.Schema(
+const contactMessageSchema = new Schema(
   {
     name: {
       type: String,
@@ -27,4 +27,4 @@ const contactMessageSchema = new mongoose.Schema(
   { timestamps: true }
 );
 
-export const ContactMessage = mongoose.model("ContactMessage", contactMessageSchema);
+export const ContactMessage = defineModel("ContactMessage", contactMessageSchema, { table: "contact_messages" });

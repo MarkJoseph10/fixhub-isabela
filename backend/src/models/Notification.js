@@ -1,9 +1,9 @@
-import mongoose from "mongoose";
+import { Schema, defineModel, ObjectId, Mixed } from "../db/model.js";
 
-const notificationSchema = new mongoose.Schema(
+const notificationSchema = new Schema(
   {
     recipientUser: {
-      type: mongoose.Schema.Types.ObjectId,
+      type: ObjectId,
       ref: "User",
       default: null,
       index: true
@@ -36,11 +36,11 @@ const notificationSchema = new mongoose.Schema(
       trim: true
     },
     data: {
-      type: mongoose.Schema.Types.Mixed,
+      type: Mixed,
       default: {}
     },
     createdBy: {
-      type: mongoose.Schema.Types.ObjectId,
+      type: ObjectId,
       ref: "User",
       default: null
     },
@@ -56,4 +56,4 @@ const notificationSchema = new mongoose.Schema(
 notificationSchema.index({ recipientUser: 1, readAt: 1, createdAt: -1 });
 notificationSchema.index({ recipientRole: 1, readAt: 1, createdAt: -1 });
 
-export const Notification = mongoose.model("Notification", notificationSchema);
+export const Notification = defineModel("Notification", notificationSchema, { table: "notifications" });

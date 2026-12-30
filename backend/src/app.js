@@ -36,6 +36,10 @@ export function createApp() {
     !origin || allowedOrigins.has(origin) || isSafeLocalOrigin(origin) || isSafeNativeOrigin(origin);
 
   app.disable("x-powered-by");
+  // Behind Render's proxy (1 hop in production) req.ip must come from the
+  // trusted hop only, otherwise X-Forwarded-For could be spoofed to
+  // bypass rate limits.
+  app.set("trust proxy", env.trustProxy);
   app.use((_, res, next) => {
     res.setHeader("X-Content-Type-Options", "nosniff");
     res.setHeader("X-Frame-Options", "SAMEORIGIN");
@@ -76,7 +80,15 @@ export function createApp() {
     next();
   });
   app.use(express.json({ limit: "1mb" }));
-  app.use(morgan("dev"));
+  // Log requests without ever writing credentials that might appear in a
+  // query string (realtime tickets, reset tokens) into server logs.
+  morgan.token("redacted-url", (req) =>
+    String(req.originalUrl || req.url || "").replace(
+      /([?&](?:token|ticket|access_token)=)[^&]*/gi,
+      "$1[redacted]"
+    )
+  );
+  app.use(morgan(":method :redacted-url :status :response-time ms - :res[content-length]"));
   app.use("/uploads", express.static(path.join(__dirname, "../uploads")));
   app.use("/downloads", express.static(path.join(__dirname, "../public/downloads")));
 

@@ -91,6 +91,25 @@ export default function CheckoutPage() {
   const [error, setError] = useState("");
   const [submitting, setSubmitting] = useState(false);
   const [installmentAgreementAccepted, setInstallmentAgreementAccepted] = useState(false);
+  const [checkoutPaymentDetails, setCheckoutPaymentDetails] = useState(null);
+
+  useEffect(() => {
+    let cancelled = false;
+    api
+      .get("/settings/checkout")
+      .then(({ data }) => {
+        if (!cancelled) {
+          setCheckoutPaymentDetails(data?.paymentDetails || null);
+        }
+      })
+      .catch(() => {
+        // Payment details also arrive with the order's payment
+        // instructions after checkout, so a failed fetch is not fatal.
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
   const isNativeApp = Capacitor.isNativePlatform();
 
   useEffect(() => {
@@ -138,6 +157,12 @@ export default function CheckoutPage() {
 
     return paymentMethods.filter((method) => method.value !== "cod");
   }, [paymentMethods, purchaseMode]);
+  const settingsWithPaymentDetails = useMemo(
+    () => checkoutPaymentDetails
+      ? { ...settings, paymentDetails: checkoutPaymentDetails }
+      : settings,
+    [checkoutPaymentDetails, settings]
+  );
   const paymentInstructionBlock = useMemo(
     () => purchaseMode === "installment"
       ? {
@@ -148,8 +173,8 @@ export default function CheckoutPage() {
             "Payments made are non-refundable under the installment agreement."
           ]
         }
-      : getPaymentInstructionBlock(settings, paymentMethod),
-    [installmentPlan.downPaymentAmount, installmentPlan.frequency, installmentPlan.installmentAmount, installmentPlan.paymentCount, paymentMethod, purchaseMode, settings]
+      : getPaymentInstructionBlock(settingsWithPaymentDetails, paymentMethod),
+    [installmentPlan.downPaymentAmount, installmentPlan.frequency, installmentPlan.installmentAmount, installmentPlan.paymentCount, paymentMethod, purchaseMode, settingsWithPaymentDetails]
   );
 
   useEffect(() => {

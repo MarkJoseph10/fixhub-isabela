@@ -908,7 +908,7 @@ function validateSendAccess(conversation, user) {
   }
 }
 
-function buildOpenConversationFilter({ productId, orderId, repairRequestId, user }) {
+export function buildOpenConversationFilter({ productId, orderId, repairRequestId, user }) {
   const filter = {};
 
   if (repairRequestId) {
@@ -919,8 +919,14 @@ function buildOpenConversationFilter({ productId, orderId, repairRequestId, user
     filter.product = productId;
   }
 
+  // Scope the lookup to the requester: a customer only ever finds their
+  // own thread and a seller only threads assigned to them. Without the
+  // seller scope, any seller could open (and read) another seller's or
+  // the admin's conversation for a product. Admin keeps full access.
   if (user.role === "customer") {
     filter.customer = user._id;
+  } else if (user.role === "seller") {
+    filter.seller = user._id;
   }
 
   return filter;
@@ -1009,6 +1015,10 @@ export const createOrOpenConversation = asyncHandler(async (req, res) => {
   });
 
   let conversation = await Conversation.findOne(filter).sort({ lastMessageAt: -1 }).populate(conversationPopulate);
+
+  if (conversation && !canAccessConversation(conversation, req.user)) {
+    throw new ApiError(403, "You cannot access this conversation");
+  }
 
   if (!conversation && createIfMissing) {
     if (req.user.role !== "customer") {

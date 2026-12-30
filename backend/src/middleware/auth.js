@@ -7,12 +7,12 @@ import { normalizeSellerSuspensionState } from "../utils/sellerDiscipline.js";
 function resolveToken(req) {
   const authHeader = req.headers.authorization || "";
 
+  // Bearer header only. Tokens are never accepted from the URL query
+  // string, where they would end up in server/proxy logs. The realtime
+  // SSE stream uses a short-lived one-time ticket instead (see
+  // realtimeService).
   if (authHeader.startsWith("Bearer ")) {
     return authHeader.split(" ")[1];
-  }
-
-  if (typeof req.query?.token === "string" && req.query.token.trim()) {
-    return req.query.token.trim();
   }
 
   return null;

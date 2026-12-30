@@ -10,17 +10,15 @@ export function getOrderReference(order) {
   return String(order._id || "").slice(-6).toUpperCase();
 }
 
-export function buildTrackOrderUrl(orderReference, email = "") {
+export function buildTrackOrderUrl(orderReference) {
   const params = new URLSearchParams();
 
   if (orderReference) {
     params.set("orderId", orderReference);
   }
 
-  if (email) {
-    params.set("email", email);
-  }
-
+  // Tracking requires the logged-in owner; no email or credential is
+  // ever placed in the tracking URL.
   return `/track-order?${params.toString()}`;
 }
 

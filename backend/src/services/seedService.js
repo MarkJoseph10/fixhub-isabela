@@ -2,29 +2,21 @@ import { Product } from "../models/Product.js";
 import { env } from "../config/env.js";
 import { User } from "../models/User.js";
 import { sampleProducts } from "../data/sampleProducts.js";
-import { sampleUsers } from "../data/sampleUsers.js";
 import { getOrCreateStoreSettings } from "./storeSettingsService.js";
 
-function getSeedUsers() {
+// The only admin this app ever creates automatically comes from the
+// ADMIN_EMAIL / ADMIN_PASSWORD env vars. There is no sample/demo admin
+// account in code: a known admin password must never exist.
+function getSeedAdmin() {
   if (env.adminEmail && env.adminPassword) {
-    return [
-      {
-        name: env.adminName || "Store Admin",
-        email: env.adminEmail,
-        password: env.adminPassword,
-        role: "admin"
-      }
-    ];
+    return {
+      name: env.adminName || "Store Admin",
+      email: env.adminEmail,
+      password: env.adminPassword,
+      role: "admin"
+    };
   }
-
-  if (env.nodeEnv === "production") {
-    console.warn(
-      "Skipping default admin seed in production. Set ADMIN_EMAIL and ADMIN_PASSWORD to create an admin user."
-    );
-    return [];
-  }
-
-  return sampleUsers;
+  return null;
 }
 
 export async function ensureSeedData() {
@@ -32,16 +24,24 @@ export async function ensureSeedData() {
     User.countDocuments(),
     Product.countDocuments()
   ]);
-  const usersToSeed = getSeedUsers();
 
   if (!userCount) {
-    for (const user of usersToSeed) {
-      await User.create(user);
+    const admin = getSeedAdmin();
+    if (admin) {
+      await User.create(admin);
+      console.log("Seeded admin user from ADMIN_EMAIL/ADMIN_PASSWORD env vars.");
+    } else {
+      console.warn(
+        "No users exist and ADMIN_EMAIL/ADMIN_PASSWORD are not set; skipping admin seed. Set those env vars and restart to create the admin account."
+      );
     }
   }
 
-  if (!productCount) {
+  // Fake sample products never seed in production, and only seed in
+  // development when explicitly opted in with SEED_SAMPLE_DATA=true.
+  if (!productCount && env.seedSampleData) {
     await Product.insertMany(sampleProducts);
+    console.log("Seeded sample products (SEED_SAMPLE_DATA=true, non-production).");
   }
 
   await getOrCreateStoreSettings();

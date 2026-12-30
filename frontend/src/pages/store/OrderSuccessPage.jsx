@@ -39,7 +39,7 @@ export default function OrderSuccessPage() {
   }, [order, orderReference]);
 
   const trackHref = useMemo(
-    () => buildTrackOrderUrl(orderReference || getOrderReference(order), order?.shippingAddress?.email || ""),
+    () => buildTrackOrderUrl(orderReference || getOrderReference(order)),
     [order, orderReference]
   );
 

@@ -3,6 +3,61 @@ import crypto from "crypto";
 const clients = new Map();
 const KEEP_ALIVE_INTERVAL_MS = 25000;
 
+// EventSource cannot send an Authorization header, so the SSE stream is
+// opened with a short-lived one-time ticket instead of the 7-day JWT.
+// The client first POSTs /api/realtime/ticket with its Bearer token,
+// then opens /api/realtime/stream?ticket=... Tickets are stored hashed,
+// expire in 60 seconds, work exactly once, and are evicted regularly.
+const tickets = new Map();
+const TICKET_TTL_MS = 60 * 1000;
+const MAX_TICKETS = 10000;
+
+function hashTicket(ticket) {
+  return crypto.createHash("sha256").update(String(ticket)).digest("hex");
+}
+
+function pruneTickets(now = Date.now()) {
+  for (const [key, entry] of tickets) {
+    if (now > entry.expiresAt) {
+      tickets.delete(key);
+    }
+  }
+  while (tickets.size > MAX_TICKETS) {
+    tickets.delete(tickets.keys().next().value);
+  }
+}
+
+const ticketSweeper = setInterval(() => pruneTickets(), 60 * 1000);
+if (typeof ticketSweeper.unref === "function") {
+  ticketSweeper.unref();
+}
+
+export function issueRealtimeTicket({ userId, role }) {
+  pruneTickets();
+  const ticket = crypto.randomBytes(32).toString("hex");
+  tickets.set(hashTicket(ticket), {
+    userId: String(userId || ""),
+    role: String(role || "").trim().toLowerCase(),
+    expiresAt: Date.now() + TICKET_TTL_MS
+  });
+  return { ticket, expiresInSeconds: Math.floor(TICKET_TTL_MS / 1000) };
+}
+
+export function consumeRealtimeTicket(ticket) {
+  if (!ticket || typeof ticket !== "string") {
+    return null;
+  }
+  const key = hashTicket(ticket);
+  const entry = tickets.get(key);
+  // One-time use: delete before validating expiry so a ticket can never
+  // be replayed.
+  tickets.delete(key);
+  if (!entry || Date.now() > entry.expiresAt || !entry.userId) {
+    return null;
+  }
+  return { userId: entry.userId, role: entry.role };
+}
+
 function normalizeRecipient(recipient = {}) {
   const userId = recipient.userId ? String(recipient.userId) : "";
   const role = recipient.role ? String(recipient.role).trim().toLowerCase() : "";

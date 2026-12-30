@@ -19,7 +19,6 @@ export default function TrackOrderPage() {
   const { settings } = useStoreSettings();
   const [searchParams, setSearchParams] = useSearchParams();
   const [orderId, setOrderId] = useState(searchParams.get("orderId") || "");
-  const [email, setEmail] = useState(searchParams.get("email") || "");
   const [order, setOrder] = useState(null);
   const [error, setError] = useState("");
   const [proofFile, setProofFile] = useState(null);
@@ -34,13 +33,9 @@ export default function TrackOrderPage() {
     setCopyStatus("");
 
     try {
-      const { data } = await api.get(`/orders/track/${orderId}`, {
-        params: {
-          email
-        }
-      });
+      const { data } = await api.get(`/orders/track/${encodeURIComponent(orderId)}`);
       setOrder(data);
-      setSearchParams(email ? { orderId, email } : { orderId });
+      setSearchParams({ orderId });
     } catch (requestError) {
       setOrder(null);
       setError(requestError.response?.data?.message || "Unable to track this order.");
@@ -60,7 +55,6 @@ export default function TrackOrderPage() {
     try {
       const payload = new FormData();
       payload.append("image", proofFile);
-      payload.append("email", email);
 
       await api.post(`/orders/${order._id}/payment-proof`, payload, {
         headers: { "Content-Type": "multipart/form-data" }
@@ -161,19 +155,11 @@ export default function TrackOrderPage() {
               placeholder="Order ID"
               className="w-full rounded-2xl border border-white/10 bg-slate-950/40 px-4 py-3 text-white outline-none"
             />
-            <details className="rounded-[24px] border border-white/10 bg-white/5 p-4 text-sm text-slate-300">
-              <summary className="cursor-pointer list-none font-medium text-white">Guest lookup support</summary>
-              <p className="mt-3 text-sm text-slate-400">
-                If you are not logged in, add the checkout email below so guest tracking can still find the order.
+            {!isAuthenticated ? (
+              <p className="rounded-[24px] border border-white/10 bg-white/5 p-4 text-sm leading-6 text-slate-300">
+                Please log in with the account you used at checkout to track your order and upload payment proof.
               </p>
-              <input
-                type="email"
-                value={email}
-                onChange={(event) => setEmail(event.target.value)}
-                placeholder="Email used at checkout"
-                className="mt-4 w-full rounded-2xl border border-white/10 bg-slate-950/40 px-4 py-3 text-white outline-none"
-              />
-            </details>
+            ) : null}
           </div>
           {error && <div className="mt-4 rounded-2xl bg-rose-500/10 px-4 py-3 text-sm text-rose-200">{error}</div>}
           <button className="mt-6 inline-flex w-full items-center justify-center rounded-2xl bg-brand-500 px-5 py-3 font-semibold text-white transition duration-300 hover:-translate-y-0.5 hover:bg-brand-600 sm:w-auto">
@@ -212,7 +198,7 @@ export default function TrackOrderPage() {
                 </button>
                 <button
                   type="button"
-                  onClick={() => copyText(`${window.location.origin}${buildTrackOrderUrl(getOrderReference(order), order.shippingAddress?.email || email || "")}`).then((copied) => setCopyStatus(copied ? "Tracking link copied." : "Unable to copy the tracking link."))}
+                  onClick={() => copyText(`${window.location.origin}${buildTrackOrderUrl(getOrderReference(order))}`).then((copied) => setCopyStatus(copied ? "Tracking link copied." : "Unable to copy the tracking link."))}
                   className="inline-flex w-full items-center justify-center rounded-full border border-brand-400/20 bg-brand-500/10 px-4 py-2 text-sm text-brand-50 transition hover:bg-brand-500/15 sm:w-auto"
                 >
                   <Copy size={15} className="mr-2" />

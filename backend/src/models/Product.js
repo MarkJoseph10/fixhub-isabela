@@ -1,6 +1,6 @@
-import mongoose from "mongoose";
+import { Schema, defineModel, ObjectId } from "../db/model.js";
 
-const imageSchema = new mongoose.Schema(
+const imageSchema = new Schema(
   {
     url: String,
     alt: String
@@ -8,7 +8,7 @@ const imageSchema = new mongoose.Schema(
   { _id: false }
 );
 
-const videoSchema = new mongoose.Schema(
+const videoSchema = new Schema(
   {
     url: String,
     poster: String,
@@ -19,7 +19,7 @@ const videoSchema = new mongoose.Schema(
   { _id: false }
 );
 
-const attributeSchema = new mongoose.Schema(
+const attributeSchema = new Schema(
   {
     label: String,
     value: String
@@ -27,7 +27,7 @@ const attributeSchema = new mongoose.Schema(
   { _id: false }
 );
 
-const variantSchema = new mongoose.Schema(
+const variantSchema = new Schema(
   {
     name: String,
     color: String,
@@ -47,7 +47,7 @@ const variantSchema = new mongoose.Schema(
   { _id: true }
 );
 
-const supplierSchema = new mongoose.Schema(
+const supplierSchema = new Schema(
   {
     provider: String,
     supplierId: String,
@@ -57,7 +57,7 @@ const supplierSchema = new mongoose.Schema(
   { _id: false }
 );
 
-const productSchema = new mongoose.Schema(
+const productSchema = new Schema(
   {
     name: {
       type: String,
@@ -145,7 +145,7 @@ const productSchema = new mongoose.Schema(
       default: "admin"
     },
     owner: {
-      type: mongoose.Schema.Types.ObjectId,
+      type: ObjectId,
       ref: "User"
     },
     approvalStatus: {
@@ -170,4 +170,4 @@ const productSchema = new mongoose.Schema(
   { timestamps: true }
 );
 
-export const Product = mongoose.model("Product", productSchema);
+export const Product = defineModel("Product", productSchema, { table: "products" });

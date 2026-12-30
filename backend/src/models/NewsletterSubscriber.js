@@ -1,6 +1,6 @@
-import mongoose from "mongoose";
+import { Schema, defineModel } from "../db/model.js";
 
-const newsletterSubscriberSchema = new mongoose.Schema(
+const newsletterSubscriberSchema = new Schema(
   {
     email: {
       type: String,
@@ -13,4 +13,4 @@ const newsletterSubscriberSchema = new mongoose.Schema(
   { timestamps: true }
 );
 
-export const NewsletterSubscriber = mongoose.model("NewsletterSubscriber", newsletterSubscriberSchema);
+export const NewsletterSubscriber = defineModel("NewsletterSubscriber", newsletterSubscriberSchema, { table: "newsletter_subscribers" });

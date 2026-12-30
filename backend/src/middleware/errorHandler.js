@@ -2,7 +2,8 @@ import { reportServerError } from "../services/errorMonitoringService.js";
 
 export function notFound(req, res) {
   res.status(404).json({
-    message: `Route not found: ${req.originalUrl}`
+    // Path only: never reflect a query string that may carry a token.
+    message: `Route not found: ${req.path}`
   });
 }
 

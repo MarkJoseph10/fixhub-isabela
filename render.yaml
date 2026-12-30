@@ -9,8 +9,18 @@ services:
     startCommand: npm run start
     healthCheckPath: /api/health
     envVars:
-      - key: MONGO_URI
+      - key: NODE_ENV
+        value: production
+      # Supabase Postgres Transaction pooler connection string from the
+      # EXISTING the-quiet-blade Supabase project (Connect -> Transaction
+      # pooler). Do not create a new Supabase project; FixHub tables live
+      # in the dedicated "fixhub" schema inside that project. If an old
+      # MONGO_URI env var still exists on the service, delete it.
+      - key: DATABASE_URL
         sync: false
+      # Optional (this is also the code default). Never set to public.
+      - key: DATABASE_SCHEMA
+        value: fixhub
       - key: JWT_SECRET
         generateValue: true
       - key: CLIENT_URL

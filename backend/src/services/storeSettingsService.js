@@ -322,3 +322,38 @@ export function serializeStoreSettings(settings) {
     }
   };
 }
+
+// Public view of store settings: same shape the storefront expects, but
+// without anything private. Promo codes are never listed publicly (the
+// server still validates a code a customer types at checkout), and
+// GCash/bank account details are only given to a logged-in customer at
+// checkout (see GET /api/settings/checkout) or in their order's payment
+// instructions.
+export function serializePublicStoreSettings(settings) {
+  const serialized = serializeStoreSettings(settings);
+
+  return {
+    ...serialized,
+    paymentDetails: {
+      gcash: { accountName: "", number: "", qrUrl: "" },
+      bankTransfer: { bankName: "", accountName: "", accountNumber: "", qrUrl: "" },
+      proofOfPaymentRequired: serialized.paymentDetails.proofOfPaymentRequired
+    },
+    promotions: {
+      ...serialized.promotions,
+      promoCodes: []
+    },
+    notifications: { ...defaultSettings.notifications },
+    metrics: {
+      cartAdds: 0,
+      lowStockThreshold: defaultSettings.metrics.lowStockThreshold,
+      salesTrackingStartsAt: null
+    }
+  };
+}
+
+// Payment account details for a logged-in customer at checkout only.
+export function serializeCheckoutPaymentDetails(settings) {
+  const serialized = serializeStoreSettings(settings);
+  return { paymentDetails: serialized.paymentDetails };
+}

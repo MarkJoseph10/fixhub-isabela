@@ -1,10 +1,17 @@
 import { Router } from "express";
-import { openRealtimeStream } from "../controllers/realtimeController.js";
+import { createRealtimeTicket, openRealtimeStream } from "../controllers/realtimeController.js";
 import { protect } from "../middleware/auth.js";
+import { createRateLimiter } from "../middleware/rateLimit.js";
 
 const router = Router();
+const ticketLimit = createRateLimiter({
+  windowMs: 10 * 60 * 1000,
+  maxAttempts: 60,
+  message: "Too many realtime connection attempts. Please try again in a few minutes."
+});
 
-router.get("/stream", protect, openRealtimeStream);
+router.post("/ticket", protect, ticketLimit, createRealtimeTicket);
+// Ticket-authenticated (one-time, 60s). No JWT is accepted in the URL.
+router.get("/stream", openRealtimeStream);
 
 export default router;
-

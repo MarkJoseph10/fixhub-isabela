@@ -327,7 +327,7 @@ export const getTagSuggestions = asyncHandler(async (_, res) => {
 });
 
 export const getAdminProducts = asyncHandler(async (_, res) => {
-  const products = await Product.find().sort({ createdAt: -1 }).populate("owner", "name email sellerProfile");
+  const products = await Product.find().sort({ createdAt: -1 }).populate("owner", "name email sellerProfile.storeName sellerProfile.displayName sellerProfile.avatar");
   res.json(products.map((product) => serializeProduct(product)));
 });
 

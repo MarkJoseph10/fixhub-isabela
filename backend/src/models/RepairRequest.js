@@ -1,14 +1,14 @@
 import crypto from "crypto";
-import mongoose from "mongoose";
+import { Schema, defineModel, ObjectId, Mixed } from "../db/model.js";
 
 function generateRepairRequestNumber() {
   const now = new Date();
   const dateStamp = `${now.getFullYear()}${String(now.getMonth() + 1).padStart(2, "0")}${String(now.getDate()).padStart(2, "0")}`;
-  const randomChunk = crypto.randomBytes(3).toString("hex").toUpperCase();
+  const randomChunk = crypto.randomBytes(6).toString("hex").toUpperCase();
   return `RPR-${dateStamp}-${randomChunk}`;
 }
 
-const repairAttachmentSchema = new mongoose.Schema(
+const repairAttachmentSchema = new Schema(
   {
     type: {
       type: String,
@@ -51,7 +51,7 @@ const repairAttachmentSchema = new mongoose.Schema(
   { _id: true }
 );
 
-const repairDeviceSchema = new mongoose.Schema(
+const repairDeviceSchema = new Schema(
   {
     type: {
       type: String,
@@ -87,7 +87,7 @@ const repairDeviceSchema = new mongoose.Schema(
   { _id: false }
 );
 
-const repairTimelineEntrySchema = new mongoose.Schema(
+const repairTimelineEntrySchema = new Schema(
   {
     status: {
       type: String,
@@ -105,7 +105,7 @@ const repairTimelineEntrySchema = new mongoose.Schema(
       trim: true
     },
     actorUser: {
-      type: mongoose.Schema.Types.ObjectId,
+      type: ObjectId,
       ref: "User",
       default: null
     },
@@ -127,7 +127,7 @@ const repairTimelineEntrySchema = new mongoose.Schema(
   { _id: true }
 );
 
-const repairAuditEntrySchema = new mongoose.Schema(
+const repairAuditEntrySchema = new Schema(
   {
     action: {
       type: String,
@@ -145,7 +145,7 @@ const repairAuditEntrySchema = new mongoose.Schema(
       trim: true
     },
     actorUser: {
-      type: mongoose.Schema.Types.ObjectId,
+      type: ObjectId,
       ref: "User",
       default: null
     },
@@ -160,7 +160,7 @@ const repairAuditEntrySchema = new mongoose.Schema(
       default: "system"
     },
     metadata: {
-      type: mongoose.Schema.Types.Mixed,
+      type: Mixed,
       default: {}
     },
     createdAt: {
@@ -171,7 +171,7 @@ const repairAuditEntrySchema = new mongoose.Schema(
   { _id: true }
 );
 
-const repairQuoteSchema = new mongoose.Schema(
+const repairQuoteSchema = new Schema(
   {
     status: {
       type: String,
@@ -204,7 +204,7 @@ const repairQuoteSchema = new mongoose.Schema(
       trim: true
     },
     preparedBy: {
-      type: mongoose.Schema.Types.ObjectId,
+      type: ObjectId,
       ref: "User",
       default: null
     },
@@ -249,7 +249,7 @@ const repairQuoteSchema = new mongoose.Schema(
   { _id: false }
 );
 
-const repairSlotSchema = new mongoose.Schema(
+const repairSlotSchema = new Schema(
   {
     label: {
       type: String,
@@ -275,7 +275,7 @@ const repairSlotSchema = new mongoose.Schema(
       trim: true
     },
     createdBy: {
-      type: mongoose.Schema.Types.ObjectId,
+      type: ObjectId,
       ref: "User",
       default: null
     },
@@ -285,7 +285,7 @@ const repairSlotSchema = new mongoose.Schema(
       default: null
     },
     bookedBy: {
-      type: mongoose.Schema.Types.ObjectId,
+      type: ObjectId,
       ref: "User",
       default: null
     },
@@ -305,7 +305,7 @@ const repairSlotSchema = new mongoose.Schema(
   { _id: true }
 );
 
-const repairPartSchema = new mongoose.Schema(
+const repairPartSchema = new Schema(
   {
     name: {
       type: String,
@@ -326,7 +326,7 @@ const repairPartSchema = new mongoose.Schema(
       trim: true
     },
     linkedProduct: {
-      type: mongoose.Schema.Types.ObjectId,
+      type: ObjectId,
       ref: "Product",
       default: null
     }
@@ -334,7 +334,7 @@ const repairPartSchema = new mongoose.Schema(
   { _id: true }
 );
 
-const repairWarrantySchema = new mongoose.Schema(
+const repairWarrantySchema = new Schema(
   {
     durationDays: {
       type: Number,
@@ -353,7 +353,7 @@ const repairWarrantySchema = new mongoose.Schema(
   { _id: false }
 );
 
-const repairRatingSchema = new mongoose.Schema(
+const repairRatingSchema = new Schema(
   {
     rating: {
       type: Number,
@@ -374,7 +374,7 @@ const repairRatingSchema = new mongoose.Schema(
   { _id: false }
 );
 
-const repairDisputeSchema = new mongoose.Schema(
+const repairDisputeSchema = new Schema(
   {
     status: {
       type: String,
@@ -392,7 +392,7 @@ const repairDisputeSchema = new mongoose.Schema(
       trim: true
     },
     openedBy: {
-      type: mongoose.Schema.Types.ObjectId,
+      type: ObjectId,
       ref: "User",
       default: null
     },
@@ -406,7 +406,7 @@ const repairDisputeSchema = new mongoose.Schema(
       default: null
     },
     resolvedBy: {
-      type: mongoose.Schema.Types.ObjectId,
+      type: ObjectId,
       ref: "User",
       default: null
     },
@@ -423,7 +423,7 @@ const repairDisputeSchema = new mongoose.Schema(
   { _id: false }
 );
 
-const repairRequestSchema = new mongoose.Schema(
+const repairRequestSchema = new Schema(
   {
     requestNumber: {
       type: String,
@@ -432,17 +432,17 @@ const repairRequestSchema = new mongoose.Schema(
       trim: true
     },
     customer: {
-      type: mongoose.Schema.Types.ObjectId,
+      type: ObjectId,
       ref: "User",
       required: true
     },
     seller: {
-      type: mongoose.Schema.Types.ObjectId,
+      type: ObjectId,
       ref: "User",
       default: null
     },
     assignedBy: {
-      type: mongoose.Schema.Types.ObjectId,
+      type: ObjectId,
       ref: "User",
       default: null
     },
@@ -628,4 +628,4 @@ repairRequestSchema.pre("validate", async function ensureRequestNumber(next) {
   next();
 });
 
-export const RepairRequest = mongoose.model("RepairRequest", repairRequestSchema);
+export const RepairRequest = defineModel("RepairRequest", repairRequestSchema, { table: "repair_requests" });

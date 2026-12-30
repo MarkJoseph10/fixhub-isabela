@@ -1,6 +1,6 @@
-import mongoose from "mongoose";
+import { Schema, defineModel } from "../db/model.js";
 
-const mediaSchema = new mongoose.Schema(
+const mediaSchema = new Schema(
   {
     url: String,
     alt: String
@@ -8,7 +8,7 @@ const mediaSchema = new mongoose.Schema(
   { _id: false }
 );
 
-const shippingSchema = new mongoose.Schema(
+const shippingSchema = new Schema(
   {
     mode: {
       type: String,
@@ -34,7 +34,7 @@ const shippingSchema = new mongoose.Schema(
   { _id: false }
 );
 
-const paymentOptionsSchema = new mongoose.Schema(
+const paymentOptionsSchema = new Schema(
   {
     stripe: { type: Boolean, default: true },
     paypal: { type: Boolean, default: true },
@@ -46,7 +46,7 @@ const paymentOptionsSchema = new mongoose.Schema(
   { _id: false }
 );
 
-const walletDetailsSchema = new mongoose.Schema(
+const walletDetailsSchema = new Schema(
   {
     accountName: String,
     number: String,
@@ -55,7 +55,7 @@ const walletDetailsSchema = new mongoose.Schema(
   { _id: false }
 );
 
-const bankTransferDetailsSchema = new mongoose.Schema(
+const bankTransferDetailsSchema = new Schema(
   {
     bankName: String,
     accountName: String,
@@ -65,7 +65,7 @@ const bankTransferDetailsSchema = new mongoose.Schema(
   { _id: false }
 );
 
-const paymentDetailsSchema = new mongoose.Schema(
+const paymentDetailsSchema = new Schema(
   {
     gcash: {
       type: walletDetailsSchema,
@@ -87,7 +87,7 @@ const paymentDetailsSchema = new mongoose.Schema(
   { _id: false }
 );
 
-const socialLinksSchema = new mongoose.Schema(
+const socialLinksSchema = new Schema(
   {
     facebook: { type: String, default: "" },
     instagram: { type: String, default: "" },
@@ -97,7 +97,7 @@ const socialLinksSchema = new mongoose.Schema(
   { _id: false }
 );
 
-const orderRulesSchema = new mongoose.Schema(
+const orderRulesSchema = new Schema(
   {
     autoCancelUnpaidHours: {
       type: Number,
@@ -119,7 +119,7 @@ const orderRulesSchema = new mongoose.Schema(
   { _id: false }
 );
 
-const promoCodeSchema = new mongoose.Schema(
+const promoCodeSchema = new Schema(
   {
     code: String,
     type: {
@@ -136,7 +136,7 @@ const promoCodeSchema = new mongoose.Schema(
   { _id: false }
 );
 
-const promotionSchema = new mongoose.Schema(
+const promotionSchema = new Schema(
   {
     bundle: {
       enabled: { type: Boolean, default: false },
@@ -160,7 +160,7 @@ const promotionSchema = new mongoose.Schema(
   { _id: false }
 );
 
-const contentSchema = new mongoose.Schema(
+const contentSchema = new Schema(
   {
     announcement: { type: String, default: "Affordable gadget deals are live." },
     heroEyebrow: { type: String, default: "Affordable gadgets for every budget" },
@@ -194,7 +194,7 @@ const contentSchema = new mongoose.Schema(
   { _id: false }
 );
 
-const seoSchema = new mongoose.Schema(
+const seoSchema = new Schema(
   {
     title: { type: String, default: "Mighty Couple Commerce Platform" },
     description: {
@@ -207,7 +207,7 @@ const seoSchema = new mongoose.Schema(
   { _id: false }
 );
 
-const notificationSchema = new mongoose.Schema(
+const notificationSchema = new Schema(
   {
     orderPlaced: { type: Boolean, default: true },
     paymentReceived: { type: Boolean, default: true },
@@ -219,7 +219,7 @@ const notificationSchema = new mongoose.Schema(
   { _id: false }
 );
 
-const mobileAppSchema = new mongoose.Schema(
+const mobileAppSchema = new Schema(
   {
     androidLatestVersion: {
       type: String,
@@ -241,7 +241,7 @@ const mobileAppSchema = new mongoose.Schema(
   { _id: false }
 );
 
-const policyLinksSchema = new mongoose.Schema(
+const policyLinksSchema = new Schema(
   {
     privacyPolicyUrl: { type: String, default: "/privacy-policy" },
     shippingPolicyUrl: { type: String, default: "/shipping-policy" },
@@ -251,7 +251,7 @@ const policyLinksSchema = new mongoose.Schema(
   { _id: false }
 );
 
-const maintenanceSchema = new mongoose.Schema(
+const maintenanceSchema = new Schema(
   {
     enabled: { type: Boolean, default: false },
     message: {
@@ -263,7 +263,7 @@ const maintenanceSchema = new mongoose.Schema(
   { _id: false }
 );
 
-const metricsSchema = new mongoose.Schema(
+const metricsSchema = new Schema(
   {
     cartAdds: { type: Number, default: 0 },
     lowStockThreshold: { type: Number, default: 5 },
@@ -272,7 +272,7 @@ const metricsSchema = new mongoose.Schema(
   { _id: false }
 );
 
-const installmentSchema = new mongoose.Schema(
+const installmentSchema = new Schema(
   {
     enabled: {
       type: Boolean,
@@ -312,7 +312,7 @@ const installmentSchema = new mongoose.Schema(
   { _id: false }
 );
 
-const storeSettingsSchema = new mongoose.Schema(
+const storeSettingsSchema = new Schema(
   {
     storeName: {
       type: String,
@@ -388,4 +388,4 @@ const storeSettingsSchema = new mongoose.Schema(
   { timestamps: true }
 );
 
-export const StoreSettings = mongoose.model("StoreSettings", storeSettingsSchema);
+export const StoreSettings = defineModel("StoreSettings", storeSettingsSchema, { table: "store_settings" });

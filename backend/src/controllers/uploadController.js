@@ -2,6 +2,7 @@ import { Readable } from "stream";
 import { cloudinary, isCloudinaryConfigured } from "../config/cloudinary.js";
 import { asyncHandler } from "../utils/asyncHandler.js";
 import { ApiError } from "../utils/ApiError.js";
+import { detectFileType } from "../utils/fileType.js";
 
 function buildUploadResponse(file, type, cloudinaryResult = null) {
   return {
@@ -18,6 +19,21 @@ function buildUploadResponse(file, type, cloudinaryResult = null) {
 }
 
 export function uploadBufferToCloudinary(file, type, options = {}) {
+  // Magic-byte validation: the declared mimetype is not trusted. The
+  // bytes must match an allowed format of the expected kind, otherwise
+  // nothing is stored. This also blocks SVG/script uploads renamed as
+  // images.
+  const detected = detectFileType(file?.buffer);
+  const expectedKind = type === "video" ? "video" : "image";
+  if (!detected || detected.kind !== expectedKind) {
+    return Promise.reject(
+      new ApiError(400, expectedKind === "video"
+        ? "Uploaded file is not a valid MP4, MOV, WebM, MKV, or AVI video"
+        : "Uploaded file is not a valid JPEG, PNG, GIF, WebP, AVIF, or HEIC image")
+    );
+  }
+  file.mimetype = detected.mimeType;
+
   const resourceType = options.resourceType || (type === "video" ? "video" : "image");
   const folder = options.folder || (type === "video" ? "shopverse/videos" : "shopverse/images");
 

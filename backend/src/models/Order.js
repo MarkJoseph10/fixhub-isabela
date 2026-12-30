@@ -1,18 +1,18 @@
 import crypto from "crypto";
-import mongoose from "mongoose";
+import { Schema, defineModel, ObjectId, newObjectId } from "../db/model.js";
 
 function generateOrderNumber() {
   const now = new Date();
   const dateStamp = `${now.getFullYear()}${String(now.getMonth() + 1).padStart(2, "0")}${String(now.getDate()).padStart(2, "0")}`;
-  const randomChunk = crypto.randomBytes(3).toString("hex").toUpperCase();
+  const randomChunk = crypto.randomBytes(6).toString("hex").toUpperCase();
 
   return `MC-${dateStamp}-${randomChunk}`;
 }
 
-const orderItemSchema = new mongoose.Schema(
+const orderItemSchema = new Schema(
   {
     product: {
-      type: mongoose.Schema.Types.ObjectId,
+      type: ObjectId,
       ref: "Product"
     },
     name: String,
@@ -23,7 +23,7 @@ const orderItemSchema = new mongoose.Schema(
     variantId: String,
     variantLabel: String,
     sellerId: {
-      type: mongoose.Schema.Types.ObjectId,
+      type: ObjectId,
       ref: "User"
     },
     sellerName: String,
@@ -44,7 +44,7 @@ const orderItemSchema = new mongoose.Schema(
   { _id: false }
 );
 
-const addressSchema = new mongoose.Schema(
+const addressSchema = new Schema(
   {
     fullName: String,
     email: String,
@@ -61,7 +61,7 @@ const addressSchema = new mongoose.Schema(
   { _id: false }
 );
 
-const timelineSchema = new mongoose.Schema(
+const timelineSchema = new Schema(
   {
     label: String,
     status: String,
@@ -73,7 +73,7 @@ const timelineSchema = new mongoose.Schema(
   { _id: false }
 );
 
-const guestCustomerSchema = new mongoose.Schema(
+const guestCustomerSchema = new Schema(
   {
     fullName: String,
     email: String,
@@ -82,7 +82,7 @@ const guestCustomerSchema = new mongoose.Schema(
   { _id: false }
 );
 
-const refundRequestSchema = new mongoose.Schema(
+const refundRequestSchema = new Schema(
   {
     status: {
       type: String,
@@ -110,7 +110,7 @@ const refundRequestSchema = new mongoose.Schema(
   { _id: false }
 );
 
-const installmentScheduleItemSchema = new mongoose.Schema(
+const installmentScheduleItemSchema = new Schema(
   {
     sequence: Number,
     dueDate: Date,
@@ -126,11 +126,11 @@ const installmentScheduleItemSchema = new mongoose.Schema(
   { _id: false }
 );
 
-const installmentPaymentSchema = new mongoose.Schema(
+const installmentPaymentSchema = new Schema(
   {
     _id: {
       type: String,
-      default: () => new mongoose.Types.ObjectId().toString()
+      default: () => newObjectId()
     },
     amount: Number,
     method: {
@@ -160,7 +160,7 @@ const installmentPaymentSchema = new mongoose.Schema(
   { _id: false }
 );
 
-const installmentSchema = new mongoose.Schema(
+const installmentSchema = new Schema(
   {
     enabled: {
       type: Boolean,
@@ -210,7 +210,7 @@ const installmentSchema = new mongoose.Schema(
     },
     earlyReleaseApprovedAt: Date,
     earlyReleaseApprovedBy: {
-      type: mongoose.Schema.Types.ObjectId,
+      type: ObjectId,
       ref: "User"
     },
     cancelledAt: Date,
@@ -222,7 +222,7 @@ const installmentSchema = new mongoose.Schema(
   { _id: false }
 );
 
-const orderSchema = new mongoose.Schema(
+const orderSchema = new Schema(
   {
     orderNumber: {
       type: String,
@@ -231,7 +231,7 @@ const orderSchema = new mongoose.Schema(
       trim: true
     },
     user: {
-      type: mongoose.Schema.Types.ObjectId,
+      type: ObjectId,
       ref: "User",
       required: false
     },
@@ -299,4 +299,4 @@ orderSchema.pre("validate", async function ensureOrderNumber(next) {
   next();
 });
 
-export const Order = mongoose.model("Order", orderSchema);
+export const Order = defineModel("Order", orderSchema, { table: "orders" });

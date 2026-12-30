@@ -1,4 +1,4 @@
-import mongoose from "mongoose";
+import { isValidObjectId } from "../db/model.js";
 import { Order } from "../models/Order.js";
 import { Product } from "../models/Product.js";
 import { ApiError } from "../utils/ApiError.js";
@@ -415,10 +415,29 @@ async function ensureOrderReferences(orders = []) {
   return orders;
 }
 
-function serializeOrder(order, settings) {
+export function serializeOrder(order, settings, viewerRole = "customer") {
   const source = typeof order.toObject === "function" ? order.toObject() : order;
   normalizeInstallment(source);
   const refundEligibility = settings ? getRefundEligibility(source, settings) : null;
+
+  // Internal economics and payment secrets never go to customers.
+  if (Array.isArray(source.items)) {
+    source.items = source.items.map((item) => {
+      const nextItem = { ...item };
+      if (viewerRole !== "admin") {
+        delete nextItem.costPrice;
+      }
+      if (viewerRole === "customer") {
+        delete nextItem.commissionRate;
+      }
+      return nextItem;
+    });
+  }
+  if (source.payment && viewerRole !== "admin") {
+    source.payment = { ...source.payment };
+    delete source.payment.clientSecret;
+    delete source.payment.transactionId;
+  }
 
   return {
     ...source,
@@ -439,7 +458,7 @@ async function findOrderByReference(reference) {
 
   const filters = [{ orderNumber: normalizedReference }];
 
-  if (mongoose.Types.ObjectId.isValid(normalizedReference)) {
+  if (isValidObjectId(normalizedReference)) {
     filters.push({ _id: normalizedReference });
   }
 
@@ -520,23 +539,18 @@ function normalizeShippingAddress(address = {}, user) {
   };
 }
 
-function getAccessEmail(req) {
-  return String(req.query.email || req.body?.email || "").trim().toLowerCase();
-}
-
-function canAccessOrder(order, req) {
+export function canAccessOrder(order, req) {
   if (req.user?.role === "admin") {
     return true;
   }
 
+  // Authenticated owner only. Knowing the checkout email is not proof of
+  // ownership and must never unlock order details or payment-proof upload.
   if (req.user && order.user) {
     return String(order.user._id || order.user) === String(req.user._id);
   }
 
-  const queryEmail = getAccessEmail(req);
-  const guestEmail = String(order.guestCustomer?.email || order.shippingAddress?.email || "").trim().toLowerCase();
-
-  return Boolean(queryEmail && guestEmail && queryEmail === guestEmail);
+  return false;
 }
 
 async function buildNormalizedItems(items, products) {
@@ -849,7 +863,7 @@ export const createOrder = asyncHandler(async (req, res) => {
   }).catch(() => {});
 
   res.status(201).json({
-    ...serializeOrder(order, storeSettings),
+    ...serializeOrder(order, storeSettings, req.user?.role),
     paymentMessage: orderType === "installment"
       ? `Installment order created. Submit your non-refundable down payment of ${roundMoney(installmentPlan.downPaymentAmount)} for admin verification.`
       : getPaymentInstructions(paymentMethod, storeSettings)
@@ -861,7 +875,7 @@ export const getMyOrders = asyncHandler(async (req, res) => {
   await autoCancelStalePendingOrders(storeSettings);
   const orders = await Order.find({ user: req.user._id }).sort({ createdAt: -1 });
   await ensureOrderReferences(orders);
-  res.json(orders.map((order) => serializeOrder(order, storeSettings)));
+  res.json(orders.map((order) => serializeOrder(order, storeSettings, req.user?.role)));
 });
 
 export const trackOrder = asyncHandler(async (req, res) => {
@@ -873,7 +887,7 @@ export const trackOrder = asyncHandler(async (req, res) => {
     throw new ApiError(403, "You cannot view this order");
   }
 
-  res.json(serializeOrder(order, storeSettings));
+  res.json(serializeOrder(order, storeSettings, req.user?.role));
 });
 
 export const getAllOrders = asyncHandler(async (req, res) => {
@@ -887,14 +901,14 @@ export const getAllOrders = asyncHandler(async (req, res) => {
       orderNumber: { $regex: escapeRegex(searchValue), $options: "i" }
     };
 
-    filter = mongoose.Types.ObjectId.isValid(searchValue)
+    filter = isValidObjectId(searchValue)
       ? { $or: [orderNumberFilter, { _id: searchValue }] }
       : orderNumberFilter;
   }
 
   const orders = await Order.find(filter).sort({ createdAt: -1 }).populate("user", "name email");
   await ensureOrderReferences(orders);
-  res.json(orders.map((order) => serializeOrder(order, storeSettings)));
+  res.json(orders.map((order) => serializeOrder(order, storeSettings, req.user?.role)));
 });
 
 export const getMyInstallments = asyncHandler(async (req, res) => {
@@ -902,7 +916,7 @@ export const getMyInstallments = asyncHandler(async (req, res) => {
   await autoCancelStalePendingOrders(storeSettings);
   const orders = await Order.find({ user: req.user._id, orderType: "installment" }).sort({ createdAt: -1 });
   await ensureOrderReferences(orders);
-  res.json(orders.map((order) => serializeOrder(order, storeSettings)));
+  res.json(orders.map((order) => serializeOrder(order, storeSettings, req.user?.role)));
 });
 
 export const getAllInstallments = asyncHandler(async (req, res) => {
@@ -910,7 +924,7 @@ export const getAllInstallments = asyncHandler(async (req, res) => {
   await autoCancelStalePendingOrders(storeSettings);
   const installments = await Order.find({ orderType: "installment" }).sort({ createdAt: -1 }).populate("user", "name email");
   await ensureOrderReferences(installments);
-  res.json(installments.map((order) => serializeOrder(order, storeSettings)));
+  res.json(installments.map((order) => serializeOrder(order, storeSettings, req.user?.role)));
 });
 
 export const getSellerOrders = asyncHandler(async (req, res) => {
@@ -922,7 +936,7 @@ export const getSellerOrders = asyncHandler(async (req, res) => {
 
   res.json(
     orders.map((order) => {
-      const serialized = serializeOrder(order, storeSettings);
+      const serialized = serializeOrder(order, storeSettings, req.user?.role);
       const sellerItems = (serialized.items || []).filter((item) => String(item.sellerId) === String(sellerId));
       const sellerGross = sellerItems.reduce((sum, item) => sum + Number(item.price || 0) * Number(item.quantity || 0), 0);
       const sellerCommission = sellerItems.reduce(
@@ -955,7 +969,7 @@ export const getOrderById = asyncHandler(async (req, res) => {
   }
 
   await ensureOrderReference(order);
-  res.json(serializeOrder(order, storeSettings));
+  res.json(serializeOrder(order, storeSettings, req.user?.role));
 });
 
 export const getOrderByReference = asyncHandler(async (req, res) => {
@@ -967,7 +981,7 @@ export const getOrderByReference = asyncHandler(async (req, res) => {
     throw new ApiError(403, "You cannot view this order");
   }
 
-  res.json(serializeOrder(order, storeSettings));
+  res.json(serializeOrder(order, storeSettings, req.user?.role));
 });
 
 export const submitInstallmentPayment = asyncHandler(async (req, res) => {
@@ -1080,7 +1094,7 @@ export const submitInstallmentPayment = asyncHandler(async (req, res) => {
 
   res.status(201).json({
     message: "Installment payment submitted successfully",
-    order: serializeOrder(order, storeSettings)
+    order: serializeOrder(order, storeSettings, req.user?.role)
   });
 });
 
@@ -1123,7 +1137,7 @@ export const uploadPaymentProof = asyncHandler(async (req, res) => {
 
   res.json({
     message: "Payment proof uploaded successfully",
-    order: serializeOrder(order, storeSettings)
+    order: serializeOrder(order, storeSettings, req.user?.role)
   });
 });
 
@@ -1270,7 +1284,7 @@ export const reviewInstallmentPayment = asyncHandler(async (req, res) => {
 
   res.json({
     message: `Installment payment ${decision}.`,
-    order: serializeOrder(order, storeSettings)
+    order: serializeOrder(order, storeSettings, req.user?.role)
   });
 });
 
@@ -1352,7 +1366,7 @@ export const requestRefund = asyncHandler(async (req, res) => {
 
   res.status(201).json({
     message: "Refund request submitted successfully",
-    order: serializeOrder(order, storeSettings)
+    order: serializeOrder(order, storeSettings, req.user?.role)
   });
 });
 
@@ -1476,7 +1490,7 @@ export const updateRefundStatus = asyncHandler(async (req, res) => {
 
   res.json({
     message: `Refund marked as ${nextStatus}`,
-    order: serializeOrder(order, storeSettings)
+    order: serializeOrder(order, storeSettings, req.user?.role)
   });
 });
 
@@ -1668,7 +1682,7 @@ export const updateInstallmentStatus = asyncHandler(async (req, res) => {
 
   res.json({
     message: "Installment updated successfully.",
-    order: serializeOrder(order, storeSettings)
+    order: serializeOrder(order, storeSettings, req.user?.role)
   });
 });
 
@@ -1784,5 +1798,5 @@ export const updateOrderStatus = asyncHandler(async (req, res) => {
       }
     }).catch(() => {});
   }
-  res.json(serializeOrder(order, storeSettings));
+  res.json(serializeOrder(order, storeSettings, req.user?.role));
 });

@@ -8,6 +8,7 @@ import { isValidEmail, isValidPhone, normalizePhilippinePhone } from "../utils/v
 import { OAuth2Client } from "google-auth-library";
 import crypto from "crypto";
 import { isEmailAlertConfigured, sendEmailAlert } from "../services/emailAlertService.js";
+import { sanitizeSellerApplication, sanitizeSellerProfile } from "../utils/sanitizeUser.js";
 
 const googleClient = new OAuth2Client();
 const PASSWORD_RESET_WINDOW_MS = 30 * 60 * 1000;
@@ -44,8 +45,8 @@ function formatUser(user) {
     authProvider: user.authProvider || "local",
     hasPassword: Boolean(user.password),
     chatPreferences: user.chatPreferences || null,
-    sellerProfile: user.sellerProfile || null,
-    sellerApplication: user.sellerApplication || null,
+    sellerProfile: sanitizeSellerProfile(user.sellerProfile),
+    sellerApplication: sanitizeSellerApplication(user.sellerApplication),
     technicianApplication: user.technicianApplication || null
   };
 }
@@ -439,14 +440,10 @@ export const requestPasswordReset = asyncHandler(async (req, res) => {
   await user.save();
 
   if (!isEmailAlertConfigured()) {
-    if (env.nodeEnv === "production") {
-      throw new ApiError(503, "Password reset email is not configured yet.");
-    }
-
-    res.json({
-      message: "Email sending is not configured yet. Use the reset link below for local testing.",
-      resetLink
-    });
+    // The reset link is a credential: it is only ever sent by email,
+    // never returned to the unauthenticated caller (in any environment).
+    console.warn("Password reset requested but email sending is not configured; no reset email sent.");
+    res.json({ message: genericMessage });
     return;
   }
 
@@ -469,10 +466,7 @@ export const requestPasswordReset = asyncHandler(async (req, res) => {
     `
   });
 
-  res.json({
-    message: genericMessage,
-    ...(env.nodeEnv !== "production" ? { resetLink } : {})
-  });
+  res.json({ message: genericMessage });
 });
 
 export const resetPassword = asyncHandler(async (req, res) => {

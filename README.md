@@ -9,7 +9,7 @@ It includes:
 - Customer storefront with social proof, reviews, wishlist, guest checkout, COD-friendly order tracking, and recently viewed products
 - Stripe-ready payment initialization plus tracked manual payment options for GCash, Maya, bank transfer, PayPal sandbox, and COD
 - Dropshipping provider adapters for AliExpress, CJ Dropshipping, and Spocket
-- React + Tailwind frontend and Express + MongoDB backend
+- React + Tailwind frontend and Express + Supabase Postgres backend
 
 ## Folder structure
 
@@ -40,7 +40,6 @@ shopverse-commerce/
 |       |   `-- userController.js
 |       |-- data/
 |       |   |-- sampleProducts.js
-|       |   |-- sampleUsers.js
 |       |   `-- seed.js
 |       |-- middleware/
 |       |   |-- auth.js
@@ -143,7 +142,9 @@ shopverse-commerce/
 
 - Frontend: React, React Router, Tailwind CSS, Framer Motion, Axios
 - Backend: Node.js, Express, JWT auth, Multer, Stripe
-- Database: MongoDB with Mongoose
+- Database: Supabase Postgres in the existing the-quiet-blade project,
+  isolated in the dedicated `fixhub` schema (JSONB document tables,
+  `backend/db/schema.sql`); no new Supabase project
 
 ## Features included
 
@@ -201,7 +202,10 @@ shopverse-commerce/
 Install these first on your machine:
 
 - Node.js LTS: https://nodejs.org/
-- MongoDB Community Server: https://www.mongodb.com/try/download/community
+- Optional: access to the existing the-quiet-blade Supabase project
+  (https://supabase.com) or local Postgres. Do not create a new Supabase
+  project for FixHub. Without `DATABASE_URL`, local development uses an
+  in-memory database that resets on restart.
 
 After installing, restart your terminal and confirm:
 
@@ -240,7 +244,8 @@ Example backend values:
 
 ```env
 PORT=5000
-MONGO_URI=mongodb://127.0.0.1:27017/shopverse
+DATABASE_URL=postgresql://postgres.<project-ref>:<database-password>@aws-0-ap-southeast-1.pooler.supabase.com:6543/postgres
+DATABASE_SCHEMA=fixhub
 JWT_SECRET=replace-this-with-a-long-secret
 CLIENT_URL=http://localhost:5173
 STRIPE_SECRET_KEY=
@@ -258,9 +263,18 @@ Example frontend values:
 VITE_API_URL=http://localhost:5000/api
 ```
 
-### 5. Start MongoDB
+### 5. Database
 
-Make sure MongoDB is running locally.
+No local database install is required for development: without
+`DATABASE_URL` the backend uses an in-memory Postgres double and warns
+that data resets on restart. To keep local data, set `DATABASE_URL` in
+`backend/.env` to a local Postgres URL or the Transaction pooler
+connection string of the existing the-quiet-blade Supabase project
+(**Connect** > **Transaction pooler**). Tables are created automatically
+on boot from `backend/db/schema.sql` (idempotent), inside the dedicated
+`fixhub` schema only (`DATABASE_SCHEMA`, optional, defaults to `fixhub`;
+never set it to `public`). Nothing is created or changed in the host
+project's `public` or any other schema.
 
 ### 6. Run the app
 
@@ -275,13 +289,18 @@ This should start:
 - Backend on `http://localhost:5000`
 - Frontend on `http://localhost:5173`
 
-### 7. Seeded demo accounts
+### 7. Admin account
 
-For local development, these are inserted automatically on first backend start when `ADMIN_EMAIL` and `ADMIN_PASSWORD` are not set:
+There is no seeded/demo admin account. The admin user is created on
+first backend start (only while the `fixhub.users` table is empty) from the
+`ADMIN_NAME`, `ADMIN_EMAIL`, and `ADMIN_PASSWORD` env vars in
+`backend/.env`. Set those before the first run, then log in with them.
 
-- Admin
-  - Email: `agbayanimarkjoseph10@gmail.com`
-  - Password: `KeyCode10@`
+Sample products are not seeded automatically. For local development
+only, set `SEED_SAMPLE_DATA=true` to seed them on an empty `fixhub.products`
+table; they never seed in production. The destructive
+`npm run seed` script deletes all products/users/settings and refuses
+to run in production or without `SEED_CONFIRM=DELETE_ALL_LOCAL_DATA`.
 
 ## Deployment guide
 
@@ -289,22 +308,50 @@ This repo now uses a native-first deployment flow:
 
 - Website download portal: Render static site
 - Backend API: Render web service
-- Database: MongoDB Atlas
+- Database: existing the-quiet-blade Supabase project, dedicated
+  `fixhub` schema (no new Supabase project)
 - Client app: Android build from the Capacitor project in `frontend/android`
 
 ### 1. Push the project to GitHub
 
 Render imports directly from GitHub, so make sure the latest version of this project is pushed to the repository you want to deploy.
 
-### 2. Create a MongoDB Atlas database
+### 2. Use the existing the-quiet-blade Supabase project
 
-Create an Atlas cluster, then:
+Do **not** create a new Supabase project for FixHub. FixHub shares the
+existing **the-quiet-blade** Supabase project and keeps every table,
+index, and sequence in its own dedicated `fixhub` schema, so the other
+app's tables in `public` (and every other schema of that project) are
+never created, altered, or dropped by FixHub, even where table names
+collide.
 
-- Create a database user
-- Add network access for your deployment
-- Copy the connection string
+1. Open the existing **the-quiet-blade** project in Supabase.
+2. Click **Connect** and copy the **Transaction pooler** connection
+   string (port `6543`). Replace the password placeholder with that
+   project's database password. Use the Transaction pooler string, not
+   the direct/session connection: the backend is built for it (unnamed
+   statements, schema-qualified table names, no `search_path`).
+3. Use that whole string as the backend `DATABASE_URL` env var in
+   Render. Never commit it or paste it in chat.
 
-Use the connection string as your backend `MONGO_URI`.
+No manual table setup is needed: on first boot the backend runs
+`backend/db/schema.sql` (idempotent), which creates the `fixhub` schema
+(`CREATE SCHEMA IF NOT EXISTS fixhub`) and all FixHub tables and indexes
+inside it, enables row level security with no policies, and revokes
+schema/table/sequence access from `anon`, `authenticated`, and `public`.
+You may also paste that file into the SQL editor of the the-quiet-blade
+project yourself; both paths converge.
+
+Keep the `fixhub` schema **out** of the project's exposed schemas
+(Supabase **Settings** > **API** > **Exposed schemas**): do not add
+`fixhub` there. Together with RLS and the revokes, that keeps FixHub
+tables invisible to the public Supabase API (PostgREST); only the
+backend, through `DATABASE_URL`, can reach them. The app keeps its own
+JWT auth; Supabase Auth is not used.
+
+`DATABASE_SCHEMA` is optional and defaults to `fixhub`. Leave it unset
+or set it to `fixhub`; never set it to `public` (the backend refuses
+`public` and other reserved schemas at boot).
 
 ### 3. Create the Render Blueprint
 
@@ -322,10 +369,15 @@ That Blueprint creates:
 
 ### 4. Set backend environment variables in Render
 
-Add these values to `shopverse-api`:
+Add these values to `shopverse-api` (the Blueprint in `render.yaml`
+already sets `NODE_ENV=production` and `DATABASE_SCHEMA=fixhub`; confirm
+they are present). If an old `MONGO_URI` env var still exists on the
+service, **delete it** -- FixHub no longer uses MongoDB.
 
 ```env
-MONGO_URI=mongodb+srv://<username>:<password>@<cluster-url>/shopverse?retryWrites=true&w=majority
+NODE_ENV=production
+DATABASE_SCHEMA=fixhub
+DATABASE_URL=postgresql://postgres.<project-ref>:<database-password>@aws-0-ap-southeast-1.pooler.supabase.com:6543/postgres
 JWT_SECRET=replace-this-with-a-long-secret
 CLIENT_URL=http://localhost:5173,https://shopverse-web.onrender.com
 ADMIN_NAME=ShopVerse Admin
@@ -474,7 +526,7 @@ The current upload system stores files on the backend server's local disk (`back
 - Add real Stripe Checkout or Payment Element on the frontend
 - Replace local file uploads with Cloudinary or S3
 - Add refresh tokens or HTTP-only cookie auth
-- Add supplier credential persistence in MongoDB
+- Add supplier credential persistence in Postgres
 - Add email notifications and shipment webhooks
 
 ## Notes

@@ -40,6 +40,8 @@ export function printOrderReceipt(order, storeName = "Mighty Couple") {
     `)
     .join("");
 
+  // Every customer-controlled field is escaped before it reaches the
+  // receipt HTML; only the <br /> separators are markup.
   const shippingAddress = [
     order.shippingAddress?.fullName,
     order.shippingAddress?.line1,
@@ -47,6 +49,7 @@ export function printOrderReceipt(order, storeName = "Mighty Couple") {
     [order.shippingAddress?.postalCode, order.shippingAddress?.country].filter(Boolean).join(" ")
   ]
     .filter(Boolean)
+    .map((line) => escapeHtml(line))
     .join("<br />");
 
   receiptWindow.document.write(`

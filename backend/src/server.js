@@ -31,7 +31,7 @@ async function bootstrap() {
     console.log(`Backend running on http://localhost:${env.port}`);
 
     try {
-      await connectDB(env.mongoUri);
+      await connectDB(env.databaseUrl, env.databaseSchema);
       await ensureSeedData();
       markRuntimeReady();
       console.log("Backend runtime ready");

@@ -1,6 +1,6 @@
-import mongoose from "mongoose";
+import { Schema, defineModel, ObjectId } from "../db/model.js";
 
-const conversationAttachmentSchema = new mongoose.Schema(
+const conversationAttachmentSchema = new Schema(
   {
     type: {
       type: String,
@@ -43,14 +43,14 @@ const conversationAttachmentSchema = new mongoose.Schema(
   { _id: false }
 );
 
-const conversationTypingStateSchema = new mongoose.Schema(
+const conversationTypingStateSchema = new Schema(
   {
     isTyping: {
       type: Boolean,
       default: false
     },
     user: {
-      type: mongoose.Schema.Types.ObjectId,
+      type: ObjectId,
       ref: "User",
       default: null
     },
@@ -67,10 +67,10 @@ const conversationTypingStateSchema = new mongoose.Schema(
   { _id: false }
 );
 
-const conversationReportSchema = new mongoose.Schema(
+const conversationReportSchema = new Schema(
   {
     reporter: {
-      type: mongoose.Schema.Types.ObjectId,
+      type: ObjectId,
       ref: "User",
       required: true
     },
@@ -98,7 +98,7 @@ const conversationReportSchema = new mongoose.Schema(
       default: null
     },
     resolvedBy: {
-      type: mongoose.Schema.Types.ObjectId,
+      type: ObjectId,
       ref: "User",
       default: null
     },
@@ -111,10 +111,10 @@ const conversationReportSchema = new mongoose.Schema(
   { _id: true }
 );
 
-const conversationMessageSchema = new mongoose.Schema(
+const conversationMessageSchema = new Schema(
   {
     sender: {
-      type: mongoose.Schema.Types.ObjectId,
+      type: ObjectId,
       ref: "User",
       required: true
     },
@@ -140,7 +140,7 @@ const conversationMessageSchema = new mongoose.Schema(
   { _id: true }
 );
 
-const conversationSchema = new mongoose.Schema(
+const conversationSchema = new Schema(
   {
     contextType: {
       type: String,
@@ -148,27 +148,27 @@ const conversationSchema = new mongoose.Schema(
       default: "product"
     },
     product: {
-      type: mongoose.Schema.Types.ObjectId,
+      type: ObjectId,
       ref: "Product",
       default: null
     },
     order: {
-      type: mongoose.Schema.Types.ObjectId,
+      type: ObjectId,
       ref: "Order",
       default: null
     },
     repairRequest: {
-      type: mongoose.Schema.Types.ObjectId,
+      type: ObjectId,
       ref: "RepairRequest",
       default: null
     },
     customer: {
-      type: mongoose.Schema.Types.ObjectId,
+      type: ObjectId,
       ref: "User",
       required: true
     },
     seller: {
-      type: mongoose.Schema.Types.ObjectId,
+      type: ObjectId,
       ref: "User",
       default: null
     },
@@ -255,7 +255,7 @@ const conversationSchema = new mongoose.Schema(
         default: null
       },
       createdBy: {
-        type: mongoose.Schema.Types.ObjectId,
+        type: ObjectId,
         ref: "User",
         default: null
       },
@@ -269,7 +269,7 @@ const conversationSchema = new mongoose.Schema(
         default: null
       },
       resolvedBy: {
-        type: mongoose.Schema.Types.ObjectId,
+        type: ObjectId,
         ref: "User",
         default: null
       }
@@ -280,7 +280,7 @@ const conversationSchema = new mongoose.Schema(
         default: null
       },
       blockedBy: {
-        type: mongoose.Schema.Types.ObjectId,
+        type: ObjectId,
         ref: "User",
         default: null
       },
@@ -314,4 +314,4 @@ conversationSchema.index({ order: 1, customer: 1, lastMessageAt: -1 });
 conversationSchema.index({ repairRequest: 1, customer: 1, lastMessageAt: -1 });
 conversationSchema.index({ contextType: 1, status: 1, lastMessageAt: -1 });
 
-export const Conversation = mongoose.model("Conversation", conversationSchema);
+export const Conversation = defineModel("Conversation", conversationSchema, { table: "conversations" });

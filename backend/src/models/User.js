@@ -1,7 +1,8 @@
 import bcrypt from "bcryptjs";
-import mongoose from "mongoose";
+import { Schema, defineModel, ObjectId } from "../db/model.js";
+import { stripPrivateUserFields } from "../utils/sanitizeUser.js";
 
-const sellerApplicationSchema = new mongoose.Schema(
+const sellerApplicationSchema = new Schema(
   {
     status: {
       type: String,
@@ -24,7 +25,7 @@ const sellerApplicationSchema = new mongoose.Schema(
   { _id: false }
 );
 
-const sellerPayoutRequestSchema = new mongoose.Schema(
+const sellerPayoutRequestSchema = new Schema(
   {
     requestCode: String,
     requestedAmount: {
@@ -47,7 +48,7 @@ const sellerPayoutRequestSchema = new mongoose.Schema(
   { timestamps: true }
 );
 
-const sellerPayoutDetailsSchema = new mongoose.Schema(
+const sellerPayoutDetailsSchema = new Schema(
   {
     gcashNumber: {
       type: String,
@@ -69,7 +70,7 @@ const sellerPayoutDetailsSchema = new mongoose.Schema(
   { _id: false }
 );
 
-const sellerDisciplinaryEntrySchema = new mongoose.Schema(
+const sellerDisciplinaryEntrySchema = new Schema(
   {
     offenseNumber: {
       type: Number,
@@ -91,7 +92,7 @@ const sellerDisciplinaryEntrySchema = new mongoose.Schema(
   { _id: false }
 );
 
-const sellerAppealSchema = new mongoose.Schema(
+const sellerAppealSchema = new Schema(
   {
     status: {
       type: String,
@@ -112,7 +113,7 @@ const sellerAppealSchema = new mongoose.Schema(
   { _id: false }
 );
 
-const technicianApplicationSchema = new mongoose.Schema(
+const technicianApplicationSchema = new Schema(
   {
     status: {
       type: String,
@@ -158,7 +159,7 @@ const technicianApplicationSchema = new mongoose.Schema(
   { _id: false }
 );
 
-const userPresenceSchema = new mongoose.Schema(
+const userPresenceSchema = new Schema(
   {
     lastActiveAt: {
       type: Date,
@@ -168,7 +169,7 @@ const userPresenceSchema = new mongoose.Schema(
   { _id: false }
 );
 
-const userChatPreferenceSchema = new mongoose.Schema(
+const userChatPreferenceSchema = new Schema(
   {
     emailAlertsEnabled: {
       type: Boolean,
@@ -178,7 +179,7 @@ const userChatPreferenceSchema = new mongoose.Schema(
   { _id: false }
 );
 
-const userPushTokenSchema = new mongoose.Schema(
+const userPushTokenSchema = new Schema(
   {
     token: {
       type: String,
@@ -200,7 +201,7 @@ const userPushTokenSchema = new mongoose.Schema(
   { _id: false }
 );
 
-const userSchema = new mongoose.Schema(
+const userSchema = new Schema(
   {
     firstName: {
       type: String,
@@ -298,7 +299,7 @@ const userSchema = new mongoose.Schema(
         default: 0
       },
       discipline: {
-        type: new mongoose.Schema(
+        type: new Schema(
           {
             offenseCount: {
               type: Number,
@@ -352,12 +353,15 @@ const userSchema = new mongoose.Schema(
     },
     wishlist: [
       {
-        type: mongoose.Schema.Types.ObjectId,
+        type: ObjectId,
         ref: "Product"
       }
     ]
   },
-  { timestamps: true }
+  {
+    timestamps: true,
+    toJSON: { transform: stripPrivateUserFields }
+  }
 );
 
 userSchema.pre("save", async function save(next) {
@@ -378,4 +382,4 @@ userSchema.methods.comparePassword = function comparePassword(candidatePassword)
   return bcrypt.compare(candidatePassword, this.password);
 };
 
-export const User = mongoose.model("User", userSchema);
+export const User = defineModel("User", userSchema, { table: "users" });

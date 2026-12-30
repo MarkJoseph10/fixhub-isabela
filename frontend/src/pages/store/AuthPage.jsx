@@ -108,7 +108,6 @@ export default function AuthPage() {
   const [forgotLoading, setForgotLoading] = useState(false);
   const [forgotError, setForgotError] = useState("");
   const [forgotMessage, setForgotMessage] = useState("");
-  const [forgotResetLink, setForgotResetLink] = useState("");
   const passwordInputRef = useRef(null);
   const redirectedMessage = location.state?.message || "";
   const redirectTo = location.state?.from || new URLSearchParams(location.search).get("from") || "";
@@ -129,7 +128,6 @@ export default function AuthPage() {
     setForgotContact("");
     setForgotError("");
     setForgotMessage("");
-    setForgotResetLink("");
     if (passwordInputRef.current) {
       passwordInputRef.current.value = "";
     }
@@ -218,12 +216,10 @@ export default function AuthPage() {
     setForgotLoading(true);
     setForgotError("");
     setForgotMessage("");
-    setForgotResetLink("");
 
     try {
       const data = await requestPasswordReset(forgotContact);
       setForgotMessage(data?.message || "If we found a matching account, we sent a password reset link.");
-      setForgotResetLink(data?.resetLink || "");
     } catch (requestError) {
       setForgotError(requestError.response?.data?.message || "Unable to start password reset right now.");
     } finally {
@@ -365,8 +361,7 @@ export default function AuthPage() {
                     setForgotContact(form.contact || "");
                     setForgotError("");
                     setForgotMessage("");
-                    setForgotResetLink("");
-                  }}
+                                  }}
                   className="text-xs font-medium text-brand-200 transition hover:text-white"
                 >
                   Forgot password?
@@ -440,11 +435,6 @@ export default function AuthPage() {
                 {forgotMessage ? (
                   <div className="mt-4 rounded-2xl border border-emerald-400/20 bg-emerald-500/10 px-4 py-3 text-sm text-emerald-50">
                     <p>{forgotMessage}</p>
-                    {forgotResetLink ? (
-                      <a href={forgotResetLink} className="mt-2 inline-block font-semibold text-white underline underline-offset-4">
-                        Open reset page
-                      </a>
-                    ) : null}
                   </div>
                 ) : null}
               </form>

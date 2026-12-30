@@ -1,9 +1,9 @@
-import mongoose from "mongoose";
+import { Schema, defineModel, ObjectId, Mixed } from "../db/model.js";
 
-const activityLogSchema = new mongoose.Schema(
+const activityLogSchema = new Schema(
   {
     actorUser: {
-      type: mongoose.Schema.Types.ObjectId,
+      type: ObjectId,
       ref: "User",
       default: null,
       index: true
@@ -65,7 +65,7 @@ const activityLogSchema = new mongoose.Schema(
       index: true
     },
     metadata: {
-      type: mongoose.Schema.Types.Mixed,
+      type: Mixed,
       default: {}
     }
   },
@@ -74,4 +74,4 @@ const activityLogSchema = new mongoose.Schema(
 
 activityLogSchema.index({ createdAt: -1, category: 1, action: 1 });
 
-export const ActivityLog = mongoose.model("ActivityLog", activityLogSchema);
+export const ActivityLog = defineModel("ActivityLog", activityLogSchema, { table: "activity_logs" });

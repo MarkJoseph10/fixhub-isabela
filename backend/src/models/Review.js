@@ -1,14 +1,14 @@
-import mongoose from "mongoose";
+import { Schema, defineModel, ObjectId } from "../db/model.js";
 
-const reviewSchema = new mongoose.Schema(
+const reviewSchema = new Schema(
   {
     product: {
-      type: mongoose.Schema.Types.ObjectId,
+      type: ObjectId,
       ref: "Product",
       required: true
     },
     user: {
-      type: mongoose.Schema.Types.ObjectId,
+      type: ObjectId,
       ref: "User"
     },
     guestName: String,
@@ -31,5 +31,5 @@ const reviewSchema = new mongoose.Schema(
   { timestamps: true }
 );
 
-export const Review = mongoose.model("Review", reviewSchema);
+export const Review = defineModel("Review", reviewSchema, { table: "reviews" });
 

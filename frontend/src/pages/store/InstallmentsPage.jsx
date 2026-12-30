@@ -216,7 +216,7 @@ export default function InstallmentsPage() {
           const draft = drafts[order._id] || initialDraft;
           const pendingVerification = order.installment?.payments?.some((payment) => payment.status === "pending_verification");
           const shippingMeta = getInstallmentShippingMeta(order);
-          const trackUrl = buildTrackOrderUrl(getOrderReference(order), order.shippingAddress?.email || "");
+          const trackUrl = buildTrackOrderUrl(getOrderReference(order));
           const isArchived = ["completed", "cancelled"].includes(String(order.installment?.status || "").toLowerCase());
           const isCancelled = String(order.installment?.status || "").toLowerCase() === "cancelled";
 

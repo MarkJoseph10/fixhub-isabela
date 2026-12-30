@@ -2,13 +2,22 @@ import { asyncHandler } from "../utils/asyncHandler.js";
 import { ApiError } from "../utils/ApiError.js";
 import {
   getOrCreateStoreSettings,
+  serializeCheckoutPaymentDetails,
+  serializePublicStoreSettings,
   serializeStoreSettings
 } from "../services/storeSettingsService.js";
 import { recordActivity } from "../services/activityLogService.js";
 
 export const getPublicStoreSettings = asyncHandler(async (_, res) => {
   const settings = await getOrCreateStoreSettings();
-  res.json(serializeStoreSettings(settings));
+  res.json(serializePublicStoreSettings(settings));
+});
+
+// Logged-in customers only: GCash/bank details needed to pay at checkout.
+// Never part of the public settings payload.
+export const getCheckoutPaymentDetails = asyncHandler(async (_, res) => {
+  const settings = await getOrCreateStoreSettings();
+  res.json(serializeCheckoutPaymentDetails(settings));
 });
 
 export const getAdminStoreSettings = asyncHandler(async (_, res) => {
