@@ -3,6 +3,8 @@ import { LoaderCircle, Save } from "lucide-react";
 import api from "../../api/client";
 import LoadingScreen from "../../components/common/LoadingScreen";
 import { useStoreSettings } from "../../context/StoreSettingsContext";
+import { ThemeGrid } from "../../components/layout/ThemePicker";
+import { useTheme } from "../../context/ThemeContext";
 
 // Phase 2 repair-only admin settings: shop name, public copy, Facebook
 // Page link, and GCash details for repair payment. Shop operations
@@ -14,6 +16,7 @@ const labelClass = "mb-1.5 block text-sm font-medium text-slate-200";
 
 export default function SettingsPage() {
   const { setSettings } = useStoreSettings();
+  const { theme, isDark, toggleMode } = useTheme();
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
@@ -115,7 +118,23 @@ export default function SettingsPage() {
         <div className="rounded-2xl border border-emerald-300/20 bg-emerald-400/10 p-4 text-sm text-emerald-50">{message}</div>
       ) : null}
 
-      <form onSubmit={handleSubmit} className="space-y-6 rounded-[28px] border border-white/10 bg-white/5 p-5 sm:p-6">
+      <section className="fx-card rounded-[28px] p-5 sm:p-6" aria-label="Appearance">
+        <div className="flex flex-wrap items-start justify-between gap-3">
+          <div>
+            <p className="fx-eyebrow">Appearance</p>
+            <h2 className="mt-1 text-xl font-bold">Theme: {theme.name} ({isDark ? "dark" : "light"})</h2>
+            <p className="fx-dim mt-1 text-sm">Saved on this device and applied to every page, public and admin.</p>
+          </div>
+          <button type="button" onClick={toggleMode} className="fx-chip-btn">
+            Switch to {isDark ? "light" : "dark"} mode
+          </button>
+        </div>
+        <div className="mt-4 max-w-xl">
+          <ThemeGrid />
+        </div>
+      </section>
+
+      <form onSubmit={handleSubmit} className="fx-card space-y-6 rounded-[28px] p-5 sm:p-6">
         <div className="grid gap-4 md:grid-cols-2">
           <div>
             <label htmlFor="settings-store-name" className={labelClass}>Shop name</label>

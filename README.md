@@ -11,7 +11,9 @@ software repair; replacement parts only, no board-level repair. There is
 no parts shop, marketplace, seller program, dropshipping, or installment
 plan. See `docs/phase2-repair-only.md` for what was disabled and what
 decisions are still open (Facebook Page URL, shop hours, exact address,
-price ranges, warranty days, support email).
+price ranges, warranty days, support email). Design, themes
+(light/dark + color themes), logo, live background, and login/API
+reliability: see `docs/design-system.md`.
 
 It includes:
 

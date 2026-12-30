@@ -127,7 +127,7 @@ test("public repair status never leaks claim code, contact, or customer data", a
     alternateContact: "09990001111",
     claimOtp: "123456",
     device: { type: "phone", brand: "Infinix", model: "Smart 8", serialNumber: "SN123" },
-    issueDescription: "LCD replacement: basag",
+    issueDescription: "LCD replacement: cracked",
     quote: { status: "approved", laborFee: 300, partsFee: 700, otherFee: 0, approvedAmount: 1000 },
     timeline: [{ status: "pending", label: "Repair booking submitted", message: "", createdAt: new Date() }],
     attachments: {},

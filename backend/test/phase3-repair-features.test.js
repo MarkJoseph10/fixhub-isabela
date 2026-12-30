@@ -1,5 +1,5 @@
 // Phase 3 repair features (MJ Dec 30, 2026): tracking timeline/ETA,
-// Tagalog Messenger templates, estimate calculator, parts inventory,
+// English Messenger templates, estimate calculator, parts inventory,
 // job costing, warranty, before/after photos + consent, walk-in queue,
 // repeat customer by phone, CSV backup. pg-mem double only, no secrets.
 import assert from "node:assert/strict";
@@ -24,17 +24,17 @@ test("pure helpers: templates, estimate match, costing, warranty, csv, queue pri
   const templates = ops.buildMessengerTemplates(repair);
   assert.deepEqual(templates.map((t) => t.key), ops.MESSAGE_TEMPLATE_KEYS);
   assert.match(templates.find((t) => t.key === "quote_ready").text, /₱1,000/);
-  assert.match(templates.find((t) => t.key === "received").text, /Natanggap/);
+  assert.match(templates.find((t) => t.key === "received").text, /We received your/);
   assert.equal(ops.messengerUrlFromContact("juan.delacruz"), "https://m.me/juan.delacruz");
   assert.equal(ops.messengerUrlFromContact("09171234567"), "");
   assert.equal(ops.messengerUrlFromContact("https://evil.example/x"), "");
 
   const rates = [
     { serviceKey: "lcd", deviceType: "", issueKeyword: "", minPrice: 800, maxPrice: 1500, active: true },
-    { serviceKey: "lcd", deviceType: "phone", issueKeyword: "basag", minPrice: 900, maxPrice: 1200, active: true },
+    { serviceKey: "lcd", deviceType: "phone", issueKeyword: "cracked", minPrice: 900, maxPrice: 1200, active: true },
     { serviceKey: "battery", deviceType: "", issueKeyword: "", minPrice: 1, maxPrice: 2, active: false }
   ];
-  assert.equal(ops.buildEstimate(rates, { serviceKey: "lcd", deviceType: "phone", issue: "basag screen" }).minPrice, 900);
+  assert.equal(ops.buildEstimate(rates, { serviceKey: "lcd", deviceType: "phone", issue: "cracked screen" }).minPrice, 900);
   assert.equal(ops.buildEstimate(rates, { serviceKey: "lcd", deviceType: "laptop", issue: "" }).minPrice, 800);
   const none = ops.buildEstimate(rates, { serviceKey: "battery", deviceType: "phone", issue: "" });
   assert.equal(none.hasEstimate, false);
@@ -128,7 +128,7 @@ test("HTTP Phase 3 flow: all 10 features, admin-only guards, no public leaks", a
     });
     assert.equal(guest.status, 201, guest.text);
     const second = await request("POST", "/repairs/public", {
-      body: { name: "Repeat Juan", deviceType: "phone", brand: "Infinix", model: "Smart 8", issueDescription: "Battery mabilis malowbat", contactNumber: "09171234567" }
+      body: { name: "Repeat Juan", deviceType: "phone", brand: "Infinix", model: "Smart 8", issueDescription: "Battery drains fast", contactNumber: "09171234567" }
     });
     assert.equal(second.status, 201, second.text);
     const repairs = await request("GET", "/repairs?limit=100", { token: admin });
@@ -168,23 +168,23 @@ test("HTTP Phase 3 flow: all 10 features, admin-only guards, no public leaks", a
       assert.equal(JSON.stringify(tracked.json).includes(leak), false, leak);
     }
 
-    // 2. Templates: six Tagalog, link present, no auto-send.
+    // 2. Templates: six English, link present, no auto-send.
     const templates = await request("GET", `/repairs/${id}/message-templates`, { token: admin });
     assert.equal(templates.status, 200, templates.text);
     assert.equal(templates.json.templates.length, 6);
     assert.equal(templates.json.autoSend, false);
     assert.equal(templates.json.messengerUrl, "https://m.me/juan.delacruz");
-    assert.match(templates.json.templates[0].text, /Natanggap/);
+    assert.match(templates.json.templates[0].text, /We received your/);
 
     // 3. Estimate: no rate = no invented price; admin rate = range.
-    const noRate = await request("POST", "/repairs/estimate", { body: { serviceKey: "lcd", deviceType: "phone", issue: "basag" } });
+    const noRate = await request("POST", "/repairs/estimate", { body: { serviceKey: "lcd", deviceType: "phone", issue: "cracked" } });
     assert.equal(noRate.json.estimate.hasEstimate, false);
     assert.equal(noRate.json.estimate.minPrice, null);
     const rate = await request("POST", "/repairs/admin/estimate-rates", {
-      token: admin, body: { serviceKey: "lcd", deviceType: "phone", issueKeyword: "basag", minPrice: 900, maxPrice: 1400, note: "Depende sa model" }
+      token: admin, body: { serviceKey: "lcd", deviceType: "phone", issueKeyword: "cracked", minPrice: 900, maxPrice: 1400, note: "Depends on the model" }
     });
     assert.equal(rate.status, 201, rate.text);
-    const withRate = await request("POST", "/repairs/estimate", { body: { serviceKey: "lcd", deviceType: "phone", issue: "Basag ang screen" } });
+    const withRate = await request("POST", "/repairs/estimate", { body: { serviceKey: "lcd", deviceType: "phone", issue: "Cracked screen" } });
     assert.equal(withRate.json.estimate.minPrice, 900);
     assert.equal(withRate.json.estimate.maxPrice, 1400);
     assert.match(withRate.json.estimate.disclaimer, /final price/);
@@ -304,7 +304,7 @@ test("frontend wiring: every Phase 3 feature has a page, route, and nav entry", 
     assert.ok(app.includes(route), route);
   }
   const sidebar = read("frontend/src/components/layout/AdminSidebar.jsx");
-  for (const label of ["Walk-in queue", "Inventory", "Estimate rates", "Costing / kita", "CSV backup", "Customers"]) {
+  for (const label of ["Walk-in queue", "Inventory", "Estimate rates", "Costing / profit", "CSV backup", "Customers"]) {
     assert.ok(sidebar.includes(label), label);
   }
   const panel = read("frontend/src/components/repair/Phase3RepairPanel.jsx");

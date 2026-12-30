@@ -529,15 +529,15 @@ function MetricCard({ label, value, hint, icon: Icon, active = false, onClick })
     active ? "border border-brand-400/40 bg-brand-500/10" : ""
   );
   const content = (
-    <div className="flex items-center justify-between gap-3">
-      <div>
-        <p className="text-xs uppercase tracking-[0.28em] text-slate-400">{label}</p>
+    <div className="flex items-start justify-between gap-3">
+      <div className="min-w-0">
+        <p className="text-[11px] font-bold uppercase tracking-[0.14em] text-slate-400">{label}</p>
         <p className={classNames("mt-3 font-semibold text-white", isNativeApp ? "text-2xl" : "text-3xl")}>{value}</p>
         <p className={classNames("mt-2 text-slate-400", isNativeApp ? "text-xs" : "text-sm")}>{hint}</p>
       </div>
       <div
         className={classNames(
-          "inline-flex items-center justify-center rounded-2xl border border-white/10 bg-white/5 text-slate-200",
+          "inline-flex shrink-0 items-center justify-center rounded-2xl border border-white/10 bg-white/5 text-slate-200",
           isNativeApp ? "h-10 w-10" : "h-12 w-12"
         )}
       >
@@ -1749,7 +1749,7 @@ export default function RepairWorkspacePage({ mode = "customer" }) {
         </div>
       </section>
 
-      <section className={classNames("grid gap-4 md:grid-cols-2 xl:grid-cols-6", isNativeApp ? "grid-cols-2 gap-3" : "")}>
+      <section className={classNames("grid gap-4 sm:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-6", isNativeApp ? "grid-cols-2 gap-3" : "")}>
         {statCards.map((card) => (
           <MetricCard
             key={card.key}

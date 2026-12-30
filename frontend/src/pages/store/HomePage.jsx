@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from "react";
 import { Link } from "react-router-dom";
 import {
   BatteryCharging,
+  Calculator,
   CircleCheck,
   Keyboard,
   LoaderCircle,
@@ -10,11 +11,14 @@ import {
   SearchCheck,
   ShieldCheck,
   Smartphone,
+  Ticket,
   Wrench
 } from "lucide-react";
 import api from "../../api/client";
 import { useAuth } from "../../context/AuthContext";
 import { useStoreSettings } from "../../context/StoreSettingsContext";
+import { FixHubMark } from "../../components/common/FixHubLogo";
+import { apiErrorMessage } from "../../utils/apiError";
 
 // Phase 2 public repair page. No account needed to read services, book a
 // repair request, or track one. No fake social proof or invented
@@ -135,8 +139,7 @@ export default function HomePage() {
       setForm((current) => ({ ...current, brand: "", model: "", issueDescription: "", preferredDateTime: "" }));
     } catch (requestError) {
       setError(
-        requestError.response?.data?.message ||
-          "Hindi na-send ang request. Check your connection and try again, or message us through the contact page."
+apiErrorMessage(requestError, "Your request was not sent. Please check your connection and try again, or message us through the contact page.")
       );
     } finally {
       setSubmitting(false);
@@ -144,13 +147,18 @@ export default function HomePage() {
   }
 
   return (
-    <main className="page-shell py-8 sm:py-12">
-      <section className="grid gap-8 lg:grid-cols-[1.1fr_0.9fr] lg:items-center">
+    <main className="page-shell py-6 sm:py-10">
+      <section className="fx-hero p-5 sm:p-8">
+        <div className="fx-hero-glow" aria-hidden />
+        <div className="relative grid gap-8 lg:grid-cols-[1.1fr_0.9fr] lg:items-center">
         <div>
-          <p className="inline-flex items-center gap-2 rounded-full border border-brand-500/30 bg-brand-500/10 px-4 py-1.5 text-xs font-semibold uppercase tracking-[0.2em] text-brand-50">
-            <MapPin size={14} /> {location}
-          </p>
-          <h1 className="mt-5 text-4xl font-bold leading-tight text-white sm:text-5xl">
+          <div className="flex items-center gap-3">
+            <FixHubMark size={56} />
+            <p className="inline-flex items-center gap-2 rounded-full border border-brand-500/30 bg-brand-500/10 px-4 py-1.5 text-xs font-semibold uppercase tracking-[0.2em] text-brand-50">
+              <MapPin size={14} /> {location}
+            </p>
+          </div>
+          <h1 className="mt-5 text-4xl font-black leading-[1.05] tracking-tight sm:text-5xl">
             Phone and laptop repair, checked first before you pay.
           </h1>
           <p className="mt-4 max-w-xl text-base leading-7 text-slate-300">
@@ -161,13 +169,13 @@ export default function HomePage() {
           <div className="mt-6 flex flex-wrap gap-3">
             <a
               href="#book"
-              className="inline-flex items-center gap-2 rounded-full bg-brand-500 px-6 py-3 text-sm font-semibold text-white transition hover:bg-brand-600"
+              className="fx-btn-primary"
             >
               <Wrench size={16} /> Book a repair
             </a>
             <Link
               to="/track-repair"
-              className="inline-flex items-center gap-2 rounded-full border border-white/15 bg-white/5 px-6 py-3 text-sm font-semibold text-white transition hover:bg-white/10"
+              className="fx-btn-ghost"
             >
               <SearchCheck size={16} /> Track my repair
             </Link>
@@ -176,7 +184,7 @@ export default function HomePage() {
                 href={facebookUrl}
                 target="_blank"
                 rel="noreferrer"
-                className="inline-flex items-center gap-2 rounded-full border border-white/15 bg-white/5 px-6 py-3 text-sm font-semibold text-white transition hover:bg-white/10"
+                className="fx-btn-ghost"
               >
                 Facebook Page
               </a>
@@ -184,7 +192,7 @@ export default function HomePage() {
           </div>
           <div className="mt-6 grid gap-3 text-sm leading-6 text-slate-300 sm:grid-cols-2">
             <p className="rounded-2xl border border-white/10 bg-white/5 p-4">
-              <span className="font-semibold text-white">Presyo:</span> {pricingNote}
+              <span className="font-semibold">Price:</span> {pricingNote}
             </p>
             <p className="rounded-2xl border border-white/10 bg-white/5 p-4">
               <span className="inline-flex items-center gap-1.5 font-semibold text-white">
@@ -199,7 +207,7 @@ export default function HomePage() {
           </p>
         </div>
 
-        <div id="book" className="scroll-mt-24 rounded-[28px] border border-white/10 bg-white/5 p-5 shadow-ambient sm:p-6">
+        <div id="book" className="fx-card scroll-mt-24 rounded-[28px] p-5 sm:p-6">
           <p className="text-xs uppercase tracking-[0.28em] text-slate-400">Repair request</p>
           <h2 className="mt-2 text-2xl font-semibold text-white">Book a repair</h2>
           <p className="mt-1 text-sm leading-6 text-slate-400">
@@ -258,11 +266,11 @@ export default function HomePage() {
               </div>
               <div>
                 <label htmlFor="repair-brand" className={labelClass}>Brand</label>
-                <input id="repair-brand" value={form.brand} onChange={(e) => update("brand", e.target.value)} className={inputClass} placeholder="Infinix, Samsung, Asus" />
+                <input id="repair-brand" value={form.brand} onChange={(e) => update("brand", e.target.value)} className={inputClass} placeholder="e.g. Infinix" />
               </div>
               <div>
                 <label htmlFor="repair-model" className={labelClass}>Model</label>
-                <input id="repair-model" value={form.model} onChange={(e) => update("model", e.target.value)} className={inputClass} placeholder="Smart 8, A15, Vivobook" />
+                <input id="repair-model" value={form.model} onChange={(e) => update("model", e.target.value)} className={inputClass} placeholder="e.g. Smart 8" />
               </div>
             </div>
             <div className="grid gap-4 sm:grid-cols-2">
@@ -288,7 +296,7 @@ export default function HomePage() {
                 value={form.issueDescription}
                 onChange={(e) => update("issueDescription", e.target.value)}
                 className={`${inputClass} resize-y`}
-                placeholder="Example: basag ang LCD, may display pa pero hindi ma-touch ang kalahati."
+                placeholder="Example: cracked LCD, display still shows but half of the screen does not respond to touch."
               />
             </div>
             <div>
@@ -311,6 +319,22 @@ export default function HomePage() {
             </p>
           </form>
         </div>
+        </div>
+      </section>
+
+      <section className="mt-6 grid grid-cols-2 gap-3 lg:grid-cols-4" aria-label="Quick actions">
+        {[
+          { to: "/#book", label: "Book a repair", sub: "No account needed", icon: Wrench },
+          { to: "/track-repair", label: "Track repair", sub: "Request number + contact", icon: SearchCheck },
+          { to: "/estimate", label: "Estimate", sub: "Price range calculator", icon: Calculator },
+          { to: "/queue", label: "Walk-in queue", sub: "Live shop queue", icon: Ticket }
+        ].map(({ to, label, sub, icon: Icon }) => (
+          <Link key={label} to={to} className="fx-stat block transition hover:-translate-y-0.5">
+            <span className="fx-acctext inline-flex"><Icon size={20} /></span>
+            <span className="v !text-base sm:!text-lg">{label}</span>
+            <p className="!normal-case !tracking-normal">{sub}</p>
+          </Link>
+        ))}
       </section>
 
       <section className="mt-14">
@@ -320,7 +344,7 @@ export default function HomePage() {
           {services.map((service) => {
             const Icon = service.icon || Wrench;
             return (
-              <article key={service.key || service.label} className="rounded-[24px] border border-white/10 bg-white/5 p-5">
+              <article key={service.key || service.label} className="fx-card rounded-[24px] p-5 transition hover:-translate-y-0.5">
                 <span className="inline-flex h-11 w-11 items-center justify-center rounded-2xl border border-brand-500/30 bg-brand-500/10 text-brand-50">
                   <Icon size={20} />
                 </span>
@@ -336,12 +360,12 @@ export default function HomePage() {
       </section>
 
       <section className="mt-14">
-        <p className="text-xs uppercase tracking-[0.28em] text-slate-400">Paano magpa-repair</p>
+        <p className="text-xs uppercase tracking-[0.28em] text-slate-400">How it works</p>
         <h2 className="mt-2 text-3xl font-semibold text-white">How repair works</h2>
         <ol className="mt-6 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
           {STEPS.map((step, index) => (
-            <li key={step.title} className="rounded-[24px] border border-white/10 bg-white/5 p-5">
-              <span className="inline-flex h-9 w-9 items-center justify-center rounded-full bg-brand-500 text-sm font-bold text-white">
+            <li key={step.title} className="fx-card rounded-[24px] p-5 transition hover:-translate-y-0.5">
+              <span className="inline-flex h-9 w-9 items-center justify-center rounded-full bg-brand-500 text-sm font-bold">
                 {index + 1}
               </span>
               <h3 className="mt-3 font-semibold text-white">{step.title}</h3>
@@ -350,10 +374,10 @@ export default function HomePage() {
           ))}
         </ol>
         <div className="mt-6 flex flex-wrap gap-3">
-          <a href="#book" className="inline-flex items-center gap-2 rounded-full bg-brand-500 px-6 py-3 text-sm font-semibold text-white transition hover:bg-brand-600">
+          <a href="#book" className="fx-btn-primary">
             <Wrench size={16} /> Book a repair
           </a>
-          <Link to="/contact" className="inline-flex items-center gap-2 rounded-full border border-white/15 bg-white/5 px-6 py-3 text-sm font-semibold text-white transition hover:bg-white/10">
+          <Link to="/contact" className="fx-btn-ghost">
             Contact / message us
           </Link>
         </div>

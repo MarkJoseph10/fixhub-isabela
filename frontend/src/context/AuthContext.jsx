@@ -20,7 +20,7 @@ export function AuthProvider({ children }) {
       }
 
       try {
-        const { data } = await api.get("/auth/me");
+        const { data } = await api.get("/auth/me", { timeout: 12000 });
         setUser(data);
       } catch (error) {
         // A sleeping server or lost connection must not log the user out.
@@ -35,6 +35,10 @@ export function AuthProvider({ children }) {
     }
 
     loadCurrentUser();
+    // Safety net: protected pages never wait on the session check
+    // longer than this, even if storage/network stalls.
+    const timer = window.setTimeout(() => setLoading(false), 15000);
+    return () => window.clearTimeout(timer);
   }, []);
 
   async function refreshUser() {
@@ -56,7 +60,7 @@ export function AuthProvider({ children }) {
         user?.sellerProfile?.isActive !== false &&
         user?.technicianApplication?.status === "approved",
       async login(credentials) {
-        const { data } = await api.post("/auth/login", credentials);
+        const { data } = await api.post("/auth/login", { ...credentials, email: String(credentials?.email || "").trim() });
         await persistAuthToken(data.token);
         setUser(data.user);
         return data;

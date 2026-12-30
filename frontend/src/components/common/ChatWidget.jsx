@@ -11,9 +11,9 @@ import ChatPendingAttachments from "./ChatPendingAttachments";
 
 const customerQuickReplies = [
   "Available pa po ba ito?",
-  "Magkano po shipping?",
-  "Pwede COD?",
-  "Gaano kabilis ang shipping?"
+  "How much is shipping?",
+  "Is COD available?",
+  "How fast is shipping?"
 ];
 
 function formatMessageTime(value) {

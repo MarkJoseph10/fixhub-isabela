@@ -33,7 +33,7 @@ export default function AdminQueuePage() {
 
   useEffect(() => {
     load()
-      .catch((e) => setError(opsError(e, "Hindi ma-load ang queue.")))
+      .catch((e) => setError(opsError(e, "Could not load the queue. Please tap Retry.")))
       .finally(() => setLoading(false));
   }, []);
 
@@ -47,7 +47,7 @@ export default function AdminQueuePage() {
       setForm({ customerName: "", contactNumber: "", serviceLabel: "", deviceType: "", note: "" });
       await load();
     } catch (e) {
-      setError(opsError(e, "Hindi ma-issue ang queue number."));
+      setError(opsError(e, "The queue number was not issued. Please try again."));
     } finally {
       setBusy("");
     }
@@ -60,7 +60,7 @@ export default function AdminQueuePage() {
       await api.patch(`/repairs/admin/queue/${entry._id}`, { status });
       await load();
     } catch (e) {
-      setError(opsError(e, "Hindi ma-update ang queue."));
+      setError(opsError(e, "The queue was not updated. Please try again."));
     } finally {
       setBusy("");
     }
@@ -73,7 +73,7 @@ export default function AdminQueuePage() {
       <div className="flex flex-wrap items-start justify-between gap-3">
         <OpsPageHead
           title="Walk-in queue"
-          description={`Queue ngayong araw (${dateKey}). Ang public display ay number at status lang, walang pangalan o number ng customer.`}
+          description={`Today's queue (${dateKey}). The public display shows number and status only, never customer names or contact numbers.`}
         />
         <Link to="/queue" className={opsGhostBtn}>
           <ExternalLink size={15} /> Public queue display
@@ -85,7 +85,7 @@ export default function AdminQueuePage() {
         <h2 className="text-lg font-semibold text-white">Bagong walk-in</h2>
         <div className="mt-4 grid gap-4 sm:grid-cols-2">
           <div>
-            <label className={opsLabelClass} htmlFor="q-name">Pangalan (admin lang)</label>
+            <label className={opsLabelClass} htmlFor="q-name">Customer name (admin only)</label>
             <input id="q-name" value={form.customerName} onChange={(e) => setForm((c) => ({ ...c, customerName: e.target.value }))} className={opsInputClass} />
           </div>
           <div>
@@ -93,8 +93,8 @@ export default function AdminQueuePage() {
             <input id="q-contact" value={form.contactNumber} onChange={(e) => setForm((c) => ({ ...c, contactNumber: e.target.value }))} className={opsInputClass} inputMode="tel" />
           </div>
           <div>
-            <label className={opsLabelClass} htmlFor="q-service">Service (nakikita sa public display)</label>
-            <input id="q-service" value={form.serviceLabel} onChange={(e) => setForm((c) => ({ ...c, serviceLabel: e.target.value }))} className={opsInputClass} placeholder="Hal. LCD check" />
+            <label className={opsLabelClass} htmlFor="q-service">Service (shown on the public display)</label>
+            <input id="q-service" value={form.serviceLabel} onChange={(e) => setForm((c) => ({ ...c, serviceLabel: e.target.value }))} className={opsInputClass} placeholder="e.g. LCD check" />
           </div>
           <div>
             <label className={opsLabelClass} htmlFor="q-device">Device type</label>
@@ -125,7 +125,7 @@ export default function AdminQueuePage() {
                       {entry.customerName || "Walk-in"} - {STATUS_LABELS[entry.status] || entry.status}
                     </p>
                     <p className="mt-0.5 text-sm text-slate-400">
-                      {[entry.serviceLabel, entry.deviceType, entry.contactNumber].filter(Boolean).join(" - ") || "Walang detalye"}
+                      {[entry.serviceLabel, entry.deviceType, entry.contactNumber].filter(Boolean).join(" - ") || "No details"}
                     </p>
                     {entry.note ? <p className="text-sm text-slate-500">{entry.note}</p> : null}
                   </div>
@@ -158,7 +158,7 @@ export default function AdminQueuePage() {
         </div>
       ) : (
         <div className="rounded-[24px] border border-dashed border-white/10 px-6 py-14 text-center text-sm text-slate-400">
-          Walang walk-in queue ngayon. Mag-issue ng unang number sa taas.
+          No walk-in queue yet today. Issue the first number above.
         </div>
       )}
     </div>

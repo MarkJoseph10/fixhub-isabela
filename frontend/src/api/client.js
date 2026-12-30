@@ -2,8 +2,14 @@ import axios from "axios";
 import { resolveApiBaseUrl } from "./baseUrl";
 import { clearStoredAuthToken, getStoredAuthTokenSync } from "../utils/authStorage";
 
+// Hard timeout so no screen (login included) can spin forever when the
+// API is asleep or unreachable. 30s still leaves room for a Render
+// cold start; the UI shows a clear English error + Retry after that.
+export const API_TIMEOUT_MS = 30000;
+
 const api = axios.create({
-  baseURL: resolveApiBaseUrl()
+  baseURL: resolveApiBaseUrl(),
+  timeout: API_TIMEOUT_MS
 });
 
 let isHandlingUnauthorized = false;
@@ -21,13 +27,25 @@ api.interceptors.request.use((config) => {
 api.interceptors.response.use(
   (response) => response,
   (error) => {
-    if (error?.response?.status === 401 && !isHandlingUnauthorized) {
+    const requestUrl = error?.config?.url || "";
+    const isAuthAttempt = /\/auth\/(login|register|google|facebook|forgot-password|reset-password)/.test(requestUrl);
+    if (error?.response?.status === 401 && !isAuthAttempt && !isHandlingUnauthorized) {
       isHandlingUnauthorized = true;
       void clearStoredAuthToken();
 
-      if (typeof window !== "undefined" && !window.location.pathname.startsWith("/auth")) {
-        const nextPath = `${window.location.pathname}${window.location.search}${window.location.hash}`;
-        window.location.assign(`/auth?session=expired&from=${encodeURIComponent(nextPath)}`);
+      if (typeof window !== "undefined") {
+        // Native builds use hash routing: the pathname stays "/" and the
+        // route lives in the hash, so check both before redirecting.
+        const currentRoute = `${window.location.pathname}${window.location.hash}`;
+        const onAuthPage = currentRoute.includes("/auth");
+        if (!onAuthPage) {
+          if (window.location.hash.startsWith("#/")) {
+            window.location.hash = "#/auth?session=expired";
+          } else {
+            const nextPath = `${window.location.pathname}${window.location.search}`;
+            window.location.assign(`/auth?session=expired&from=${encodeURIComponent(nextPath)}`);
+          }
+        }
       }
 
       window.setTimeout(() => {

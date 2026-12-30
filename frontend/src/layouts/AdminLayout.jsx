@@ -11,8 +11,13 @@ import AdminSidebar from "../components/layout/AdminSidebar";
 const pageLabels = {
   "/admin": "Repairs",
   "/admin/repairs": "Repairs",
-  "/admin/messages": "Messages",
+  "/admin/queue": "Walk-in queue",
+  "/admin/inventory": "Inventory",
+  "/admin/estimate": "Estimate rates",
+  "/admin/costing": "Costing / profit",
   "/admin/customers": "Customers",
+  "/admin/backup": "CSV backup",
+  "/admin/messages": "Messages",
   "/admin/activity-log": "Activity Log",
   "/admin/settings": "Settings"
 };
@@ -25,7 +30,7 @@ export default function AdminLayout() {
 
   if (isNativeApp) {
     return (
-      <div className="min-h-screen pb-[calc(5rem+env(safe-area-inset-bottom))]">
+      <div className="min-h-screen pb-[calc(6rem+env(safe-area-inset-bottom))]">
         <NativeAppHeader />
         <div className="page-shell py-3">
           <main className="min-w-0">
@@ -38,10 +43,10 @@ export default function AdminLayout() {
   }
 
   return (
-    <div className="min-h-screen">
+    <div className="min-h-screen pb-28 md:pb-0">
       <Navbar />
       <div className="admin-shell py-6 lg:py-8">
-        <div className="mb-4 flex items-center justify-between gap-3 rounded-[28px] border border-white/10 bg-white/5 px-4 py-4 backdrop-blur-xl lg:hidden">
+        <div className="fx-card mb-4 flex items-center justify-between gap-3 rounded-[28px] px-4 py-4 lg:hidden">
           <div>
             <p className="text-xs uppercase tracking-[0.28em] text-slate-400">Admin</p>
             <p className="mt-1 font-semibold text-white">{currentLabel}</p>
@@ -49,7 +54,7 @@ export default function AdminLayout() {
           <button
             type="button"
             onClick={() => setSidebarOpen(true)}
-            className="inline-flex h-11 w-11 items-center justify-center rounded-2xl border border-white/10 bg-white/5 text-white"
+            className="fx-icon-btn" aria-label="Open admin menu"
           >
             <Menu size={18} />
           </button>
@@ -57,7 +62,9 @@ export default function AdminLayout() {
 
         <div className="grid gap-6 xl:grid-cols-[300px_minmax(0,1fr)] 2xl:grid-cols-[320px_minmax(0,1fr)]">
           <div className="hidden lg:block">
-            <AdminSidebar />
+            <div className="sticky top-24 max-h-[calc(100vh-7rem)] overflow-y-auto no-scrollbar">
+              <AdminSidebar />
+            </div>
           </div>
           <main className="min-w-0">
             <Outlet />
@@ -74,16 +81,16 @@ export default function AdminLayout() {
               animate={{ opacity: 1 }}
               exit={{ opacity: 0 }}
               onClick={() => setSidebarOpen(false)}
-              className="fixed inset-0 z-40 bg-slate-950/70 backdrop-blur-sm lg:hidden"
+              className="fixed inset-0 z-40 backdrop-blur-sm lg:hidden" style={{ background: "rgba(2,6,23,0.55)" }}
             />
             <motion.aside
               initial={{ x: -320, opacity: 0 }}
               animate={{ x: 0, opacity: 1 }}
               exit={{ x: -320, opacity: 0 }}
               transition={{ type: "spring", stiffness: 280, damping: 28 }}
-              className="fixed inset-y-0 left-0 z-50 w-[88vw] max-w-[320px] overflow-y-auto bg-slate-950/95 p-4 lg:hidden"
+              className="fixed inset-y-0 left-0 z-50 w-[88vw] max-w-[340px] overflow-y-auto p-4 lg:hidden" style={{ background: "var(--fx-win)" }}
             >
-              <div className="mb-4 flex items-center justify-between rounded-2xl border border-white/10 bg-white/5 px-4 py-3">
+              <div className="fx-card mb-4 flex items-center justify-between rounded-2xl px-4 py-3">
                 <div>
                   <p className="text-xs uppercase tracking-[0.28em] text-slate-400">Admin menu</p>
                   <p className="mt-1 font-semibold text-white">{currentLabel}</p>
@@ -91,7 +98,7 @@ export default function AdminLayout() {
                 <button
                   type="button"
                   onClick={() => setSidebarOpen(false)}
-                  className="inline-flex h-10 w-10 items-center justify-center rounded-2xl border border-white/10 bg-white/5 text-white"
+                  className="fx-icon-btn" aria-label="Close admin menu"
                 >
                   <X size={18} />
                 </button>
@@ -101,6 +108,7 @@ export default function AdminLayout() {
           </>
         )}
       </AnimatePresence>
+      <MobileBottomNav />
     </div>
   );
 }

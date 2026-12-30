@@ -8,6 +8,7 @@ import { ChatProvider } from "./context/ChatContext.jsx";
 import { NetworkProvider } from "./context/NetworkContext.jsx";
 import { NotificationProvider } from "./context/NotificationContext.jsx";
 import { StoreSettingsProvider } from "./context/StoreSettingsContext.jsx";
+import { ThemeProvider } from "./context/ThemeContext.jsx";
 import { resolveApiOrigin } from "./api/baseUrl";
 import "./index.css";
 
@@ -67,7 +68,8 @@ const Router = Capacitor.isNativePlatform() ? HashRouter : BrowserRouter;
 ReactDOM.createRoot(document.getElementById("root")).render(
   <React.StrictMode>
     <Router>
-      <AuthProvider>
+      <ThemeProvider>
+        <AuthProvider>
         <NetworkProvider>
           <StoreSettingsProvider>
             <NotificationProvider>
@@ -78,6 +80,7 @@ ReactDOM.createRoot(document.getElementById("root")).render(
           </StoreSettingsProvider>
         </NetworkProvider>
       </AuthProvider>
+        </ThemeProvider>
     </Router>
   </React.StrictMode>
 );

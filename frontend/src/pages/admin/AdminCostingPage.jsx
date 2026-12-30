@@ -11,7 +11,7 @@ function SummaryCard({ title, bucket }) {
     <article className={opsCardClass}>
       <p className="text-xs uppercase tracking-[0.24em] text-slate-400">{title}</p>
       <p className="mt-2 text-2xl font-semibold text-white">{peso(bucket?.profit || 0)}</p>
-      <p className="mt-1 text-sm text-slate-400">kita - {bucket?.count || 0} paid repair(s)</p>
+      <p className="mt-1 text-sm text-slate-400">profit · {bucket?.count || 0} paid repair(s)</p>
       <dl className="mt-4 space-y-1.5 text-sm">
         <div className="flex justify-between"><dt className="text-slate-400">Total paid</dt><dd className="text-white">{peso(bucket?.totalPaid || 0)}</dd></div>
         <div className="flex justify-between"><dt className="text-slate-400">Parts cost</dt><dd className="text-white">{peso(bucket?.partsCost || 0)}</dd></div>
@@ -34,7 +34,7 @@ export default function AdminCostingPage() {
         setSummary(data.summary);
         setRepairs(data.repairs || []);
       })
-      .catch((e) => setError(opsError(e, "Hindi ma-load ang costing.")))
+      .catch((e) => setError(opsError(e, "Could not load costing. Please tap Retry.")))
       .finally(() => setLoading(false));
   }, []);
 
@@ -43,13 +43,13 @@ export default function AdminCostingPage() {
   return (
     <div className="space-y-6">
       <OpsPageHead
-        title="Job costing / kita"
-        description="Kita = total paid - parts cost - other cost. I-set ang costing sa bawat repair (Repairs - Job costing section). Admin lang ito."
+        title="Job costing / profit"
+        description="Profit = total paid - parts cost - other cost. Set costing on each repair (Repairs, Job costing section). Admin only."
       />
       <OpsNotice error={error} />
       <div className="grid gap-4 sm:grid-cols-3">
-        <SummaryCard title={`Ngayon (${summary?.dateKey || ""})`} bucket={summary?.today} />
-        <SummaryCard title={`Buwang ito (${summary?.monthKey || ""})`} bucket={summary?.month} />
+        <SummaryCard title={`Today (${summary?.dateKey || ""})`} bucket={summary?.today} />
+        <SummaryCard title={`This month (${summary?.monthKey || ""})`} bucket={summary?.month} />
         <SummaryCard title="Lahat ng paid" bucket={summary?.all} />
       </div>
 
@@ -68,14 +68,14 @@ export default function AdminCostingPage() {
                       .join(" - ")}
                   </p>
                   <p className="mt-1 text-xs text-slate-500">
-                    {repair.costing?.paidAt ? `Paid ${formatRepairDateTime(repair.costing.paidAt)}` : "Wala pang bayad na naka-record"}
+                    {repair.costing?.paidAt ? `Paid ${formatRepairDateTime(repair.costing.paidAt)}` : "No payment recorded yet"}
                   </p>
                 </div>
                 <dl className="grid grid-cols-2 gap-x-6 gap-y-1 text-sm sm:grid-cols-4">
                   <div><dt className="text-xs text-slate-500">Parts</dt><dd className="text-white">{peso(repair.costing?.partsCost || 0)}</dd></div>
                   <div><dt className="text-xs text-slate-500">Labor</dt><dd className="text-white">{peso(repair.costing?.laborCharge || 0)}</dd></div>
                   <div><dt className="text-xs text-slate-500">Paid</dt><dd className="text-white">{peso(repair.costing?.totalPaid || 0)}</dd></div>
-                  <div><dt className="text-xs text-slate-500">Kita</dt><dd className="font-semibold text-emerald-200">{peso(repair.costing?.profit || 0)}</dd></div>
+                  <div><dt className="text-xs text-slate-500">Profit</dt><dd className="font-semibold text-emerald-200">{peso(repair.costing?.profit || 0)}</dd></div>
                 </dl>
               </div>
             </article>
@@ -83,7 +83,7 @@ export default function AdminCostingPage() {
         </div>
       ) : (
         <div className="rounded-[24px] border border-dashed border-white/10 px-6 py-14 text-center text-sm text-slate-400">
-          Wala pang repair record. Pag may paid repair na, lalabas dito ang costing at kita.
+          No repair records yet. Once a repair is paid, its costing and profit will appear here.
         </div>
       )}
     </div>

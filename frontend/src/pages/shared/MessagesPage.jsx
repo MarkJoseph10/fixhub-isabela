@@ -11,18 +11,18 @@ import { useNotifications } from "../../context/NotificationContext";
 import { captureImageFile, isNativeMediaAvailable, pickImageFile } from "../../utils/nativeMedia";
 
 const customerQuickReplies = [
-  "Kumusta po ang repair ko?",
-  "Magkano po ang estimate?",
-  "Kailan po pwede i-pickup?",
-  "Salamat po."
+  "Hello, how is my repair going?",
+  "How much is the estimate?",
+  "When can I pick it up?",
+  "Thank you."
 ];
 
 
 const adminQuickReplies = [
-  "Natanggap na po ang unit ninyo, iche-check ko po muna.",
-  "Ito po ang presyo pagkatapos ma-check. I-confirm niyo po muna bago ko gawin.",
-  "Ready na po for pickup ang unit ninyo.",
-  "Salamat po sa tiwala."
+  "We received your unit and will check it first.",
+  "Here is the price after check-up. Please confirm first before we start the repair.",
+  "Your unit is ready for pickup.",
+  "Thank you for trusting FixHub."
 ];
 
 const FILTER_OPTIONS = [

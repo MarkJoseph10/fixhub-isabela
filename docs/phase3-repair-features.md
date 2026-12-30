@@ -13,7 +13,7 @@ same as every other FixHub table).
    number) now shows a status timeline (Natanggap -> Tapos na),
    admin-controlled public note and ETA (`PATCH /repairs/:id/public-info`,
    admin). No name/contact/claim code/costing in the public payload.
-2. **Tagalog Messenger templates** - per repair in the admin workspace:
+2. **English Messenger templates** - per repair in the admin workspace:
    received, checking, quote ready, waiting parts, ready for pickup,
    warranty reminder (`GET /repairs/:id/message-templates`, admin).
    Copy button + `m.me` link only when admin saved a Messenger

@@ -35,7 +35,7 @@ export default function AdminInventoryPage() {
 
   useEffect(() => {
     load("")
-      .catch((e) => setError(opsError(e, "Hindi ma-load ang inventory.")))
+      .catch((e) => setError(opsError(e, "Could not load the inventory. Please tap Retry.")))
       .finally(() => setLoading(false));
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
@@ -63,7 +63,7 @@ export default function AdminInventoryPage() {
       setEditingId("");
       await load();
     } catch (e) {
-      setError(opsError(e, "Hindi na-save ang part."));
+      setError(opsError(e, "The part was not saved. Please try again."));
     } finally {
       setBusy(false);
     }
@@ -91,7 +91,7 @@ export default function AdminInventoryPage() {
       setMessage(data.message);
       await load();
     } catch (e) {
-      setError(opsError(e, "Hindi ma-delete ang part."));
+      setError(opsError(e, "The part was not deleted. Please try again."));
     }
   }
 
@@ -101,7 +101,7 @@ export default function AdminInventoryPage() {
     <div className="space-y-6">
       <OpsPageHead
         title="Parts inventory"
-        description={`Piyesa, stock, cost, at supplier note. Admin lang ito, hindi nakikita ng customer.${lowStockCount ? ` May ${lowStockCount} low stock.` : ""}`}
+        description={`Parts, stock, cost, and supplier notes. Admin only; customers never see this.${lowStockCount ? ` ${lowStockCount} item(s) are low on stock.` : ""}`}
       />
       <OpsNotice error={error} message={message} />
 
@@ -110,7 +110,7 @@ export default function AdminInventoryPage() {
         <div className="mt-4 grid gap-4 sm:grid-cols-2">
           <div>
             <label className={opsLabelClass} htmlFor="inv-name">Part name</label>
-            <input id="inv-name" required value={form.name} onChange={(e) => setForm((c) => ({ ...c, name: e.target.value }))} className={opsInputClass} placeholder="Hal. LCD Smart 8" />
+            <input id="inv-name" required value={form.name} onChange={(e) => setForm((c) => ({ ...c, name: e.target.value }))} className={opsInputClass} placeholder="e.g. LCD Smart 8" />
           </div>
           <div>
             <label className={opsLabelClass} htmlFor="inv-models">Compatible models (comma separated)</label>
@@ -125,17 +125,17 @@ export default function AdminInventoryPage() {
             <input id="inv-cost" type="number" min="0" value={form.cost} onChange={(e) => setForm((c) => ({ ...c, cost: e.target.value }))} className={opsInputClass} />
           </div>
           <div>
-            <label className={opsLabelClass} htmlFor="inv-threshold">Low stock flag pag stock ay</label>
+            <label className={opsLabelClass} htmlFor="inv-threshold">Flag as low stock when stock is at or below</label>
             <input id="inv-threshold" type="number" min="0" value={form.lowStockThreshold} onChange={(e) => setForm((c) => ({ ...c, lowStockThreshold: e.target.value }))} className={opsInputClass} />
           </div>
           <div>
             <label className={opsLabelClass} htmlFor="inv-supplier">Supplier note</label>
-            <input id="inv-supplier" value={form.supplierNote} onChange={(e) => setForm((c) => ({ ...c, supplierNote: e.target.value }))} className={opsInputClass} placeholder="Saan binili / presyo ng supplier" />
+            <input id="inv-supplier" value={form.supplierNote} onChange={(e) => setForm((c) => ({ ...c, supplierNote: e.target.value }))} className={opsInputClass} placeholder="Where bought / supplier price" />
           </div>
         </div>
         <label className="mt-4 flex cursor-pointer items-center gap-3 text-sm text-slate-200">
           <input type="checkbox" checked={form.active} onChange={(e) => setForm((c) => ({ ...c, active: e.target.checked }))} className="h-4 w-4" />
-          Active (pwedeng i-link sa repair)
+          Active (can be linked to a repair)
         </label>
         <div className="mt-4 flex flex-wrap gap-3">
           <button type="submit" disabled={busy} className={opsPrimaryBtn}>
@@ -186,7 +186,7 @@ export default function AdminInventoryPage() {
         </div>
       ) : (
         <div className="rounded-[24px] border border-dashed border-white/10 px-6 py-14 text-center text-sm text-slate-400">
-          Wala pang laman ang inventory. Mag-add ng unang piyesa sa taas.
+          The inventory is empty. Add the first part above.
         </div>
       )}
     </div>

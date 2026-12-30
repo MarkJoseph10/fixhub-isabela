@@ -27,11 +27,8 @@ export default function MobileBottomNav() {
       ];
 
   return (
-    <nav
-      aria-label="Mobile"
-      className="fixed inset-x-0 bottom-0 z-40 border-t border-white/10 bg-slate-950/95 pb-[env(safe-area-inset-bottom)] backdrop-blur-xl md:hidden"
-    >
-      <div className="mx-auto grid max-w-lg" style={{ gridTemplateColumns: `repeat(${tabs.length}, minmax(0, 1fr))` }}>
+    <nav aria-label="Mobile" className="fx-bottomnav md:hidden">
+      <div className="fx-bottom-inner" style={{ gridTemplateColumns: `repeat(${tabs.length}, minmax(0, 1fr))` }}>
         {tabs.map(({ label, to, icon: Icon, badge }) => {
           const active =
             to === "/" ? location.pathname === "/" : location.pathname === to || location.pathname.startsWith(`${to}/`);
@@ -40,17 +37,11 @@ export default function MobileBottomNav() {
               key={label}
               to={to}
               aria-current={active ? "page" : undefined}
-              className={`relative flex min-h-[3.5rem] flex-col items-center justify-center gap-1 px-1 py-2 text-[11px] font-medium transition ${
-                active ? "text-white" : "text-slate-400 hover:text-slate-200"
-              }`}
+              className={`fx-bottom-tab${active ? " is-active" : ""}`}
             >
-              <span className="relative">
+              <span className="fx-bottom-pill relative">
                 <Icon size={20} />
-                {badge ? (
-                  <span className="absolute -right-2.5 -top-1.5 flex h-4 min-w-4 items-center justify-center rounded-full bg-brand-500 px-1 text-[10px] font-bold text-white">
-                    {badge > 9 ? "9+" : badge}
-                  </span>
-                ) : null}
+                {badge ? <span className="fx-bottom-badge">{badge > 9 ? "9+" : badge}</span> : null}
               </span>
               {label}
             </Link>

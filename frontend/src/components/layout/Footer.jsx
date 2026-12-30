@@ -1,6 +1,7 @@
 import { Facebook, MapPin } from "lucide-react";
 import { Link } from "react-router-dom";
 import { useStoreSettings } from "../../context/StoreSettingsContext";
+import FixHubLogo from "../common/FixHubLogo";
 
 // Phase 2 repair-only footer. Only real links are shown: the Facebook
 // button appears only when MJ sets the actual Page URL in admin settings.
@@ -9,10 +10,11 @@ export default function Footer() {
   const facebookUrl = settings.socialLinks?.facebook || "";
 
   return (
-    <footer className="border-t border-white/10 py-8">
+    <footer className="border-t py-10" style={{ borderColor: "var(--fx-line)" }}>
       <div className="page-shell space-y-6 text-sm text-slate-400">
         <div className="grid gap-6 sm:grid-cols-2 lg:grid-cols-3">
           <div className="space-y-3">
+            <FixHubLogo size={44} subtitle="Cellphone & laptop repair" />
             <p className="text-xs uppercase tracking-[0.28em] text-slate-500">About</p>
             <p>
               {settings.storeName} is a solo cellphone and laptop repair shop in Aurora, Isabela.
@@ -27,26 +29,26 @@ export default function Footer() {
           <div className="space-y-3">
             <p className="text-xs uppercase tracking-[0.28em] text-slate-500">Repair</p>
             <div className="flex flex-col gap-2">
-              <Link to="/#book" className="transition hover:text-white">Book a repair</Link>
-              <Link to="/track-repair" className="transition hover:text-white">Track my repair</Link>
-              <Link to="/estimate" className="transition hover:text-white">Estimate calculator</Link>
-              <Link to="/queue" className="transition hover:text-white">Walk-in queue</Link>
-              <Link to="/contact" className="transition hover:text-white">Contact / message us</Link>
-              <Link to="/download" className="transition hover:text-white">Download the app</Link>
+              <Link to="/#book" className="transition fx-acctext-hover">Book a repair</Link>
+              <Link to="/track-repair" className="transition fx-acctext-hover">Track my repair</Link>
+              <Link to="/estimate" className="transition fx-acctext-hover">Estimate calculator</Link>
+              <Link to="/queue" className="transition fx-acctext-hover">Walk-in queue</Link>
+              <Link to="/contact" className="transition fx-acctext-hover">Contact / message us</Link>
+              <Link to="/download" className="transition fx-acctext-hover">Download the app</Link>
             </div>
           </div>
 
           <div className="space-y-3">
             <p className="text-xs uppercase tracking-[0.28em] text-slate-500">Info</p>
             <div className="flex flex-col gap-2">
-              <Link to="/privacy-policy" className="transition hover:text-white">Privacy Policy</Link>
-              <Link to="/terms" className="transition hover:text-white">Terms</Link>
+              <Link to="/privacy-policy" className="transition fx-acctext-hover">Privacy Policy</Link>
+              <Link to="/terms" className="transition fx-acctext-hover">Terms</Link>
               {facebookUrl ? (
                 <a
                   href={facebookUrl}
                   target="_blank"
                   rel="noreferrer"
-                  className="inline-flex items-center gap-2 transition hover:text-white"
+                  className="inline-flex items-center gap-2 transition fx-acctext-hover"
                 >
                   <Facebook size={15} /> Facebook Page
                 </a>

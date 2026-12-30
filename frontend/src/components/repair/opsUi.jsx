@@ -1,17 +1,15 @@
 export const opsInputClass =
   "w-full rounded-2xl border border-white/10 bg-slate-950/40 px-4 py-3 text-sm text-white outline-none transition focus:border-brand-500/60";
 export const opsLabelClass = "mb-1.5 block text-sm font-medium text-slate-200";
-export const opsCardClass = "rounded-[28px] border border-white/10 bg-white/5 p-5 sm:p-6";
-export const opsPrimaryBtn =
-  "inline-flex items-center justify-center gap-2 rounded-full bg-brand-500 px-5 py-2.5 text-sm font-semibold text-white transition hover:bg-brand-600 disabled:cursor-not-allowed disabled:opacity-60";
-export const opsGhostBtn =
-  "inline-flex items-center justify-center gap-2 rounded-full border border-white/15 bg-white/5 px-4 py-2 text-sm font-semibold text-white transition hover:bg-white/10 disabled:cursor-not-allowed disabled:opacity-60";
+export const opsCardClass = "fx-card rounded-[28px] p-5 sm:p-6";
+export const opsPrimaryBtn = "fx-btn-primary !px-5 !py-2.5 disabled:cursor-not-allowed disabled:opacity-60";
+export const opsGhostBtn = "fx-btn-ghost !px-4 !py-2 disabled:cursor-not-allowed disabled:opacity-60";
 
 export function OpsPageHead({ eyebrow = "Admin", title, description }) {
   return (
     <div>
-      <p className="text-xs uppercase tracking-[0.28em] text-slate-400">{eyebrow}</p>
-      <h1 className="mt-2 text-3xl font-semibold text-white">{title}</h1>
+      <p className="fx-eyebrow">{eyebrow}</p>
+      <h1 className="mt-2 text-3xl font-black tracking-tight">{title}</h1>
       {description ? <p className="mt-2 max-w-2xl text-sm leading-6 text-slate-400">{description}</p> : null}
     </div>
   );

@@ -1,11 +1,13 @@
-import { useLocation, useNavigate } from "react-router-dom";
-import { ChevronDown, Facebook, HelpCircle, Mail } from "lucide-react";
+import { Link, useLocation, useNavigate } from "react-router-dom";
+import { Calculator, ChevronDown, Facebook, HelpCircle, LoaderCircle, Mail, RotateCcw, SearchCheck, Ticket, Wrench } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Capacitor } from "@capacitor/core";
 import { useAuth } from "../../context/AuthContext";
 import PasswordInput from "../../components/common/PasswordInput";
 import { requestPasswordReset } from "../../services/authService";
 import { resolvePostAuthRedirect } from "../../utils/authRedirect";
+import { apiErrorMessage, isRetryableApiError } from "../../utils/apiError";
+import FixHubLogo from "../../components/common/FixHubLogo";
 
 const initialForm = {
   firstName: "",
@@ -64,33 +66,12 @@ function SelectField({ value, onChange, children, placeholder }) {
 }
 
 function resolveAuthError(requestError, mode) {
-  const status = requestError?.response?.status;
-  const apiMessage = requestError?.response?.data?.message?.trim();
-  const networkCode = requestError?.code;
-
-  if (status === 401) {
+  if (requestError?.response?.status === 401) {
     return mode === "login"
       ? "Incorrect email/mobile number or password."
-      : apiMessage || "Your session is no longer valid. Please try again.";
+      : requestError.response?.data?.message || "Your session is no longer valid. Please try again.";
   }
-
-  if (status === 429) {
-    return apiMessage || "Too many attempts. Please wait a few minutes before trying again.";
-  }
-
-  if (status === 503) {
-    return "Server is waking up. Please try again in a few moments.";
-  }
-
-  if (status >= 500) {
-    return "The server is temporarily unavailable. Please try again shortly.";
-  }
-
-  if (networkCode === "ERR_NETWORK" || networkCode === "ECONNABORTED") {
-    return "We couldn't reach the server right now. Please check your connection and try again.";
-  }
-
-  return apiMessage || "Something went wrong. Please try again.";
+  return apiErrorMessage(requestError);
 }
 
 export default function AuthPage() {
@@ -101,6 +82,9 @@ export default function AuthPage() {
   const [mode, setMode] = useState("login");
   const [form, setForm] = useState(initialForm);
   const [error, setError] = useState("");
+  const [errorRetryable, setErrorRetryable] = useState(false);
+  const [slowHint, setSlowHint] = useState(false);
+  const formRef = useRef(null);
   const [formLoading, setFormLoading] = useState(false);
   const [socialLoading, setSocialLoading] = useState("");
   const [forgotOpen, setForgotOpen] = useState(false);
@@ -109,6 +93,7 @@ export default function AuthPage() {
   const [forgotError, setForgotError] = useState("");
   const [forgotMessage, setForgotMessage] = useState("");
   const passwordInputRef = useRef(null);
+  const contactInputRef = useRef(null);
   const redirectedMessage = location.state?.message || "";
   const redirectTo = location.state?.from || new URLSearchParams(location.search).get("from") || "";
   const sessionExpired = new URLSearchParams(location.search).get("session") === "expired";
@@ -132,6 +117,15 @@ export default function AuthPage() {
       passwordInputRef.current.value = "";
     }
   }, [mode]);
+
+  useEffect(() => {
+    if (!formLoading) {
+      setSlowHint(false);
+      return undefined;
+    }
+    const timer = window.setTimeout(() => setSlowHint(true), 8000);
+    return () => window.clearTimeout(timer);
+  }, [formLoading]);
 
   function updateField(field, value) {
     setForm((current) => ({ ...current, [field]: value }));
@@ -182,31 +176,37 @@ export default function AuthPage() {
     setSocialLoading("");
     setFormLoading(true);
     setError("");
+    setErrorRetryable(false);
 
     try {
       let response;
       const passwordValue = passwordInputRef.current?.value || "";
 
+      const contactValue = (form.contact || contactInputRef.current?.value || "").trim();
       if (mode === "login") {
-        response = await login({ email: form.contact, password: passwordValue });
+        response = await login({ email: contactValue, password: passwordValue });
       } else {
         response = await register({
           firstName: form.firstName,
           lastName: form.lastName,
-          contact: form.contact,
+          contact: contactValue,
           birthDate: buildBirthDate(form.birthMonth, form.birthDay, form.birthYear),
           gender: form.gender,
           password: passwordValue
         });
       }
 
+      if (passwordInputRef.current) passwordInputRef.current.value = "";
       navigate(resolvePostAuthRedirect(response?.user, redirectTo), { replace: true });
     } catch (requestError) {
       setError(resolveAuthError(requestError, mode));
-    } finally {
-      if (passwordInputRef.current) {
+      setErrorRetryable(isRetryableApiError(requestError));
+      // Keep the typed password on network/timeout errors so Retry is
+      // one tap; clear it only when the server rejected the login.
+      if (requestError?.response?.status === 401 && passwordInputRef.current) {
         passwordInputRef.current.value = "";
       }
+    } finally {
       setFormLoading(false);
     }
   }
@@ -221,7 +221,7 @@ export default function AuthPage() {
       const data = await requestPasswordReset(forgotContact);
       setForgotMessage(data?.message || "If we found a matching account, we sent a password reset link.");
     } catch (requestError) {
-      setForgotError(requestError.response?.data?.message || "Unable to start password reset right now.");
+      setForgotError(apiErrorMessage(requestError, "Unable to start password reset right now."));
     } finally {
       setForgotLoading(false);
     }
@@ -229,7 +229,10 @@ export default function AuthPage() {
 
   return (
     <div className="page-shell py-10">
-      <div className="mx-auto max-w-xl glass-panel rounded-[36px] p-8 shadow-ambient">
+      <div className="fx-card mx-auto max-w-xl rounded-[2rem] p-6 sm:p-8">
+        <div className="mb-6 flex justify-center">
+          <FixHubLogo size={52} subtitle="Cellphone & laptop repair" />
+        </div>
         <div className="flex rounded-full bg-white/5 p-1">
           <button
             onClick={() => setMode("login")}
@@ -250,7 +253,7 @@ export default function AuthPage() {
         </h1>
         <p className="mt-2 text-sm text-slate-400">
           {mode === "login"
-            ? "Sign in with your real account or create a new customer account."
+            ? "Only the admin and account pages need sign-in. Booking, tracking, estimate, and queue work as a guest, no account needed."
             : "Fill out your personal details now so they are already saved in your profile after sign-up."}
         </p>
         {!isNativeApp ? (
@@ -265,9 +268,23 @@ export default function AuthPage() {
           </div>
         )}
 
-        {error && <div className="mt-6 rounded-2xl bg-rose-500/10 px-4 py-3 text-sm text-rose-200">{error}</div>}
+        {error ? (
+          <div className="mt-6 rounded-2xl border border-rose-400/25 bg-rose-500/10 px-4 py-3 text-sm text-rose-200" role="alert">
+            <p>{error}</p>
+            {errorRetryable ? (
+              <button
+                type="button"
+                disabled={formLoading}
+                onClick={() => formRef.current?.requestSubmit()}
+                className="fx-btn-primary mt-3 !px-4 !py-2 disabled:opacity-60"
+              >
+                <RotateCcw size={15} /> Retry
+              </button>
+            ) : null}
+          </div>
+        ) : null}
 
-        <form onSubmit={handleSubmit} className="mt-6 space-y-4">
+        <form ref={formRef} onSubmit={handleSubmit} className="mt-6 space-y-4">
           {mode === "register" ? (
             <>
               <div>
@@ -337,7 +354,13 @@ export default function AuthPage() {
           <div>
             <p className="mb-2 text-sm font-medium text-white">{mode === "login" ? "Email or mobile number" : "Mobile number or email"}</p>
             <input
+              ref={contactInputRef}
               required
+              name="username"
+              autoComplete="username"
+              autoCapitalize="none"
+              autoCorrect="off"
+              spellCheck={false}
               placeholder={mode === "login" ? "Email or mobile number" : "Mobile number or email"}
               value={form.contact}
               onChange={(event) => updateField("contact", event.target.value)}
@@ -384,9 +407,15 @@ export default function AuthPage() {
             </div>
           ) : null}
 
-          <button disabled={formLoading} className="w-full rounded-2xl bg-brand-500 px-5 py-3 font-semibold text-white disabled:opacity-60">
+          <button disabled={formLoading} className="fx-btn-primary w-full !rounded-2xl !py-3.5 disabled:opacity-60">
+            {formLoading ? <LoaderCircle size={17} className="animate-spin" /> : null}
             {formLoading ? "Please wait..." : mode === "login" ? "Sign in" : "Submit"}
           </button>
+          {formLoading && slowHint ? (
+            <p className="text-center text-xs leading-5 text-slate-400">
+              Still connecting. The server may be waking up; this stops with a Retry option if it takes too long.
+            </p>
+          ) : null}
         </form>
 
         {mode === "login" ? (
@@ -472,6 +501,22 @@ export default function AuthPage() {
             ) : null}
           </div>
         ) : null}
+
+        <div className="mt-8 border-t pt-5" style={{ borderColor: "var(--fx-line)" }}>
+          <p className="text-center text-sm font-semibold">Continue as guest, no account needed</p>
+          <div className="mt-3 grid grid-cols-2 gap-2 sm:grid-cols-4">
+            {[
+              { to: "/#book", label: "Book repair", icon: Wrench },
+              { to: "/track-repair", label: "Track repair", icon: SearchCheck },
+              { to: "/estimate", label: "Estimate", icon: Calculator },
+              { to: "/queue", label: "Queue", icon: Ticket }
+            ].map(({ to, label, icon: Icon }) => (
+              <Link key={to} to={to} className="fx-btn-ghost !px-3 !py-2.5 !text-xs">
+                <Icon size={15} /> {label}
+              </Link>
+            ))}
+          </div>
+        </div>
       </div>
     </div>
   );

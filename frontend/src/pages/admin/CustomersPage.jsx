@@ -29,7 +29,7 @@ export default function CustomersPage() {
       });
       setPhoneResult(data);
     } catch (requestError) {
-      setPhoneError(requestError.response?.data?.message || "Hindi ma-search ang number.");
+      setPhoneError(requestError.response?.data?.message || "Could not search that number. Please try again.");
     } finally {
       setPhoneBusy(false);
     }
@@ -89,7 +89,7 @@ export default function CustomersPage() {
       <section className="rounded-[28px] border border-white/10 bg-white/5 p-5 sm:p-6">
         <h2 className="text-lg font-semibold text-white">Repeat customer by phone</h2>
         <p className="mt-1 text-sm leading-6 text-slate-400">
-          I-search ang contact number para makita ang buong repair history ng customer, guest man o may account.
+          Search a contact number to see the customer's full repair history, guest or account holder.
         </p>
         <form onSubmit={searchByPhone} className="mt-4 flex flex-wrap items-center gap-3">
           <label className="flex min-w-56 flex-1 items-center gap-3 rounded-2xl border border-white/10 bg-slate-950/40 px-4 py-3">
@@ -137,7 +137,7 @@ export default function CustomersPage() {
                 ))}
               </div>
             ) : (
-              <p className="mt-3 text-sm text-slate-400">Walang repair history sa number na ito.</p>
+              <p className="mt-3 text-sm text-slate-400">No repair history for this number.</p>
             )}
           </div>
         ) : null}

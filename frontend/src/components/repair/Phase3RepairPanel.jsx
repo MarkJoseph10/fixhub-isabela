@@ -15,15 +15,15 @@ import {
 } from "./opsUi";
 
 const TEMPLATE_LABELS = {
-  received: "Natanggap ang unit",
-  checking: "Chine-check na",
+  received: "Unit received",
+  checking: "Now checking",
   quote_ready: "Quote ready",
-  waiting_parts: "Naghihintay ng piyesa",
+  waiting_parts: "Waiting for parts",
   ready_for_pickup: "Ready for pickup",
   warranty_reminder: "Warranty reminder"
 };
 
-// Phase 3 per-repair admin tools: public tracking ETA/note, Tagalog
+// Phase 3 per-repair admin tools: public tracking ETA/note, English
 // Messenger templates (copy/open only, never auto-send), inventory part
 // linking, job costing, warranty, before/after photo links + consent.
 export default function Phase3RepairPanel({ repair, onUpdated }) {
@@ -73,7 +73,7 @@ export default function Phase3RepairPanel({ repair, onUpdated }) {
         setInventory((inventoryRes.data.parts || []).filter((part) => part.active));
       })
       .catch((requestError) => {
-        if (!cancelled) setError(opsError(requestError, "Hindi ma-load ang Phase 3 tools."));
+        if (!cancelled) setError(opsError(requestError, "Could not load the repair tools. Please try again."));
       });
     return () => {
       cancelled = true;
@@ -90,7 +90,7 @@ export default function Phase3RepairPanel({ repair, onUpdated }) {
       setMessage(data?.message || successMessage);
       return data;
     } catch (requestError) {
-      setError(opsError(requestError, "Hindi na-save. Try again."));
+      setError(opsError(requestError, "Not saved. Please try again."));
       return null;
     } finally {
       setBusy("");
@@ -119,24 +119,24 @@ export default function Phase3RepairPanel({ repair, onUpdated }) {
       <OpsNotice error={error} message={message} />
 
       <section className={opsCardClass}>
-        <h2 className="text-xl font-semibold text-white">Public tracking (ETA at note)</h2>
+        <h2 className="text-xl font-semibold text-white">Public tracking (ETA and note)</h2>
         <p className="mt-1 text-sm leading-6 text-slate-400">
-          Ito ang makikita ng customer sa Track repair kahit walang account. Walang personal data dito.
+          This is what the customer sees on Track repair, even without an account. No personal data here.
         </p>
         <div className="mt-4 grid gap-4 sm:grid-cols-2">
           <div className="sm:col-span-2">
-            <label className={opsLabelClass} htmlFor="p3-public-note">Note para sa customer</label>
+            <label className={opsLabelClass} htmlFor="p3-public-note">Note for the customer</label>
             <textarea
               id="p3-public-note"
               rows={2}
               value={publicForm.publicNote}
               onChange={(e) => setPublicForm((c) => ({ ...c, publicNote: e.target.value }))}
               className={opsInputClass}
-              placeholder="Hal. Naghihintay ng LCD, i-update kita pag dumating."
+              placeholder="e.g. Waiting for the LCD; we will update you when it arrives."
             />
           </div>
           <div>
-            <label className={opsLabelClass} htmlFor="p3-eta">ETA (target matapos)</label>
+            <label className={opsLabelClass} htmlFor="p3-eta">ETA (target completion)</label>
             <input
               id="p3-eta"
               type="datetime-local"
@@ -146,7 +146,7 @@ export default function Phase3RepairPanel({ repair, onUpdated }) {
             />
           </div>
           <div>
-            <label className={opsLabelClass} htmlFor="p3-messenger">Messenger username/link ng customer (admin lang)</label>
+            <label className={opsLabelClass} htmlFor="p3-messenger">Customer Messenger username/link (admin only)</label>
             <input
               id="p3-messenger"
               value={publicForm.messengerContact}
@@ -183,9 +183,9 @@ export default function Phase3RepairPanel({ repair, onUpdated }) {
       <section className={opsCardClass}>
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div>
-            <h2 className="text-xl font-semibold text-white">Messenger templates (Tagalog)</h2>
+            <h2 className="text-xl font-semibold text-white">Messenger templates (English)</h2>
             <p className="mt-1 text-sm leading-6 text-slate-400">
-              One-tap copy, tapos i-paste sa Messenger. Walang auto-send.
+              One-tap copy, then paste into Messenger. Nothing is auto-sent.
             </p>
           </div>
           {messengerUrl ? (
@@ -194,7 +194,7 @@ export default function Phase3RepairPanel({ repair, onUpdated }) {
             </a>
           ) : (
             <span className="text-xs leading-5 text-slate-500">
-              Lagyan ng Messenger username sa taas para may direct link.
+              Add a Messenger username above to get a direct link.
             </span>
           )}
         </div>
@@ -220,7 +220,7 @@ export default function Phase3RepairPanel({ repair, onUpdated }) {
       <section className={opsCardClass}>
         <h2 className="text-xl font-semibold text-white">Parts from inventory</h2>
         <p className="mt-1 text-sm leading-6 text-slate-400">
-          Pag nag-link ka, automatic bawas sa stock. Pag tinanggal, balik ang stock.
+          Linking a part deducts it from stock automatically. Removing it returns the stock.
         </p>
         {(repair.partsUsed || []).length ? (
           <ul className="mt-4 grid gap-2">
@@ -244,7 +244,7 @@ export default function Phase3RepairPanel({ repair, onUpdated }) {
             ))}
           </ul>
         ) : (
-          <p className="mt-3 text-sm text-slate-400">Wala pang part na naka-link.</p>
+          <p className="mt-3 text-sm text-slate-400">No parts linked yet.</p>
         )}
         <div className="mt-4 grid gap-3 sm:grid-cols-[1fr_120px_auto]">
           <div>
@@ -255,7 +255,7 @@ export default function Phase3RepairPanel({ repair, onUpdated }) {
               onChange={(e) => setPartForm((c) => ({ ...c, inventoryPartId: e.target.value }))}
               className={opsInputClass}
             >
-              <option value="">Pumili ng part</option>
+              <option value="">Choose a part</option>
               {inventory.map((part) => (
                 <option key={part._id} value={part._id} disabled={part.stock < 1}>
                   {part.name} (stock {part.stock}, cost {peso(part.cost)})
@@ -294,19 +294,19 @@ export default function Phase3RepairPanel({ repair, onUpdated }) {
         </div>
         {!inventory.length ? (
           <p className="mt-3 text-sm text-slate-400">
-            Walang laman ang inventory. Magdagdag muna sa Admin - Inventory.
+            The inventory is empty. Add parts first in Admin, Inventory.
           </p>
         ) : null}
       </section>
 
       <section className={opsCardClass}>
-        <h2 className="text-xl font-semibold text-white">Job costing / kita</h2>
+        <h2 className="text-xl font-semibold text-white">Job costing / profit</h2>
         <div className="mt-3 grid grid-cols-2 gap-3 text-sm sm:grid-cols-4">
           {[
             ["Parts cost", costing.partsCost],
             ["Other cost", costing.otherCost],
             ["Total paid", costing.totalPaid],
-            ["Kita (profit)", costing.profit]
+            ["Profit", costing.profit]
           ].map(([label, value]) => (
             <div key={label} className="rounded-2xl border border-white/10 bg-slate-950/30 p-3">
               <p className="text-xs uppercase tracking-wide text-slate-500">{label}</p>
@@ -318,7 +318,7 @@ export default function Phase3RepairPanel({ repair, onUpdated }) {
           {[
             ["laborCharge", "Labor charge"],
             ["otherCost", "Other cost (pamasahe, etc.)"],
-            ["totalPaid", "Total paid ng customer"]
+            ["totalPaid", "Total paid by customer"]
           ].map(([field, label]) => (
             <div key={field}>
               <label className={opsLabelClass} htmlFor={`p3-cost-${field}`}>{label}</label>
@@ -367,10 +367,10 @@ export default function Phase3RepairPanel({ repair, onUpdated }) {
           <h2 className="text-xl font-semibold text-white">Warranty</h2>
           <span className="rounded-full border border-white/10 bg-white/5 px-3 py-1 text-xs font-semibold text-slate-200">
             {repair.warranty?.underWarranty === true
-              ? "Under warranty pa"
+              ? "Still under warranty"
               : repair.warranty?.underWarranty === false
-                ? "Wala na sa warranty"
-                : "Wala pang warranty dates"}
+                ? "No longer under warranty"
+                : "No warranty dates yet"}
           </span>
         </div>
         <div className="mt-4 grid gap-4 sm:grid-cols-2">
@@ -383,14 +383,14 @@ export default function Phase3RepairPanel({ repair, onUpdated }) {
             <input id="p3-w-end" type="date" value={warrantyForm.expiresAt} onChange={(e) => setWarrantyForm((c) => ({ ...c, expiresAt: e.target.value }))} className={opsInputClass} />
           </div>
           <div>
-            <label className={opsLabelClass} htmlFor="p3-w-days">O ilang araw mula start (ikaw mag-set)</label>
-            <input id="p3-w-days" type="number" min="0" value={warrantyForm.durationDays} onChange={(e) => setWarrantyForm((c) => ({ ...c, durationDays: e.target.value }))} className={opsInputClass} placeholder="Walang default" />
+            <label className={opsLabelClass} htmlFor="p3-w-days">Or number of days from start (you set it)</label>
+            <input id="p3-w-days" type="number" min="0" value={warrantyForm.durationDays} onChange={(e) => setWarrantyForm((c) => ({ ...c, durationDays: e.target.value }))} className={opsInputClass} placeholder="No default" />
           </div>
           <div>
             <label className={opsLabelClass} htmlFor="p3-w-claim">Claim status</label>
             <select id="p3-w-claim" value={warrantyForm.claimStatus} onChange={(e) => setWarrantyForm((c) => ({ ...c, claimStatus: e.target.value }))} className={opsInputClass}>
-              <option value="none">Walang claim</option>
-              <option value="claimed">May claim</option>
+              <option value="none">No claim</option>
+              <option value="claimed">Claim filed</option>
               <option value="approved">Claim approved</option>
               <option value="rejected">Claim rejected</option>
               <option value="resolved">Claim resolved</option>
@@ -401,7 +401,7 @@ export default function Phase3RepairPanel({ repair, onUpdated }) {
             <input id="p3-w-note" value={warrantyForm.note} onChange={(e) => setWarrantyForm((c) => ({ ...c, note: e.target.value }))} className={opsInputClass} />
           </div>
           <div className="sm:col-span-2">
-            <label className={opsLabelClass} htmlFor="p3-w-claim-note">Claim note (admin lang)</label>
+            <label className={opsLabelClass} htmlFor="p3-w-claim-note">Claim note (admin only)</label>
             <input id="p3-w-claim-note" value={warrantyForm.claimNote} onChange={(e) => setWarrantyForm((c) => ({ ...c, claimNote: e.target.value }))} className={opsInputClass} />
           </div>
         </div>
@@ -429,8 +429,7 @@ export default function Phase3RepairPanel({ repair, onUpdated }) {
       <section className={opsCardClass}>
         <h2 className="text-xl font-semibold text-white">Before / after photos + consent</h2>
         <p className="mt-1 text-sm leading-6 text-slate-400">
-          Mag-link ng photo dito, o mag-upload sa Media record section sa baba. Lalabas lang sa public
-          tracking pag naka-on ang consent ng customer.
+          Link a photo here, or upload one in the Media record section below. It appears on public tracking only when customer consent is on.
         </p>
         <div className="mt-4 grid gap-3 sm:grid-cols-[140px_1fr]">
           <div>
@@ -472,12 +471,12 @@ export default function Phase3RepairPanel({ repair, onUpdated }) {
               className="mt-1 h-4 w-4"
             />
             <span>
-              Pumayag ang customer na ipakita ang before/after photos sa public tracking page niya.
+              The customer agreed to show before/after photos on their public tracking page.
             </span>
           </label>
           <div className="mt-3">
             <label className={opsLabelClass} htmlFor="p3-consent-note">Consent note (admin lang)</label>
-            <input id="p3-consent-note" value={consentForm.note} onChange={(e) => setConsentForm((c) => ({ ...c, note: e.target.value }))} className={opsInputClass} placeholder="Hal. Pumayag sa shop, Dec 30" />
+            <input id="p3-consent-note" value={consentForm.note} onChange={(e) => setConsentForm((c) => ({ ...c, note: e.target.value }))} className={opsInputClass} placeholder="e.g. Agreed at the shop, Dec 30" />
           </div>
           <button
             type="button"

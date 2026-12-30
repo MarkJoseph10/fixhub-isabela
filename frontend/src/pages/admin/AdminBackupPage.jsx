@@ -13,12 +13,12 @@ const EXPORTS = [
   {
     kind: "repairs",
     title: "Repairs CSV",
-    description: "Lahat ng repair: customer, device, issue, quote, costing, kita, warranty, dates."
+    description: "All repairs: customer, device, issue, quote, costing, profit, warranty, dates."
   },
   {
     kind: "customers",
     title: "Customers CSV",
-    description: "Customer list galing sa repairs: pangalan, contact number, ilang repair, total paid, huling repair."
+    description: "Customer list from repairs: name, contact number, repair count, total paid, last repair."
   },
   {
     kind: "inventory",
@@ -48,9 +48,9 @@ export default function AdminBackupPage() {
       link.click();
       link.remove();
       URL.revokeObjectURL(url);
-      setMessage(`Na-download ang ${filename}.`);
+      setMessage(`Downloaded ${filename}.`);
     } catch (e) {
-      setError(opsError(e, "Hindi ma-download ang CSV."));
+      setError(opsError(e, "The CSV was not downloaded. Please try again."));
     } finally {
       setBusy("");
     }
@@ -60,7 +60,7 @@ export default function AdminBackupPage() {
     <div className="space-y-6">
       <OpsPageHead
         title="CSV backup"
-        description="I-download ang records bilang CSV para may sariling kopya ka sa phone o PC. Admin lang ito - may contact numbers at costing ang laman, huwag i-share publicly."
+        description="Download records as CSV to keep your own copy on your phone or PC. Admin only; it contains contact numbers and costing, so never share it publicly."
       />
       <OpsNotice error={error} message={message} />
       <div className="grid gap-4 sm:grid-cols-3">

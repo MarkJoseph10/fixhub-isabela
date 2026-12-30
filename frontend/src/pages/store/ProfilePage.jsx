@@ -2,6 +2,7 @@ import { Capacitor } from "@capacitor/core";
 import { Camera, CheckCircle2, ImagePlus, LoaderCircle, LockKeyhole, Save, ShieldCheck, UserRound } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import PasswordInput from "../../components/common/PasswordInput";
+import { ThemeGrid } from "../../components/layout/ThemePicker";
 import { useAuth } from "../../context/AuthContext";
 import { getMyProfile, updateMyPassword, updateMyProfile } from "../../services/profileService";
 import { optimizeImageUrl } from "../../utils/media";
@@ -452,6 +453,14 @@ export default function ProfilePage() {
                 </p>
               </div>
             </form>
+            <section className="fx-card mt-6 rounded-[32px] p-6" aria-label="Appearance">
+              <p className="fx-eyebrow">Appearance</p>
+              <h2 className="mt-1 text-xl font-bold">Theme</h2>
+              <p className="fx-dim mt-1 text-sm">Light, dark, and color themes. Saved on this device, applied to every page.</p>
+              <div className="mt-4 max-w-xl">
+                <ThemeGrid />
+              </div>
+            </section>
 
             <section className={`glass-panel shadow-ambient ${isNativeApp ? "rounded-[24px] p-4" : "rounded-[32px] p-6"}`}>
               <div className="flex items-center gap-3">

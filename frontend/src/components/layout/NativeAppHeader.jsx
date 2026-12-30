@@ -2,6 +2,8 @@ import { ArrowLeft, Bell, MessageSquare } from "lucide-react";
 import { Link, useLocation, useNavigate } from "react-router-dom";
 import { useAuth } from "../../context/AuthContext";
 import { useStoreSettings } from "../../context/StoreSettingsContext";
+import { FixHubMark } from "../common/FixHubLogo";
+import ThemePicker from "./ThemePicker";
 
 // Phase 2 repair-only native header.
 function getRouteMeta(pathname, storeName) {
@@ -30,35 +32,37 @@ export default function NativeAppHeader() {
   const messagesRoute = isAdmin ? "/admin/messages" : "/messages";
 
   return (
-    <header className="sticky top-0 z-30 border-b border-white/10 bg-slate-950/95 backdrop-blur-xl md:hidden">
+    <header className="fx-topbar md:hidden">
       <div className="flex items-center gap-2 px-3 py-2.5">
         {showBack ? (
           <button
             type="button"
             onClick={() => navigate(-1)}
             aria-label="Go back"
-            className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl border border-white/10 bg-white/5 text-white"
+            className="fx-icon-btn shrink-0"
           >
             <ArrowLeft size={18} />
           </button>
         ) : null}
+        {!showBack ? <FixHubMark size={38} /> : null}
         <div className="min-w-0 flex-1">
-          <p className="truncate text-sm font-semibold text-white">{meta.title}</p>
-          <p className="truncate text-xs text-slate-400">{meta.subtitle}</p>
+          <p className="truncate text-sm font-bold">{meta.title}</p>
+          <p className="fx-dim truncate text-xs">{meta.subtitle}</p>
         </div>
+        <ThemePicker />
         {user ? (
           <>
             <Link
               to={messagesRoute}
               aria-label="Messages"
-              className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl border border-white/10 bg-white/5 text-white"
+              className="fx-icon-btn shrink-0"
             >
               <MessageSquare size={18} />
             </Link>
             <Link
               to="/notifications"
               aria-label="Notifications"
-              className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl border border-white/10 bg-white/5 text-white"
+              className="fx-icon-btn shrink-0"
             >
               <Bell size={18} />
             </Link>

@@ -543,6 +543,14 @@ test("HTTP core flows: settings, register/login, repair, chat; shop disabled (Ph
     assert.equal(adminLogin.json.user.role, "admin");
     const adminToken = adminLogin.json.token;
 
+    // Login failure path: wrong admin password is a clean 401 with a
+    // clear English message, never a hang or a 500.
+    const wrongAdminLogin = await request("POST", "/auth/login", {
+      body: { email: "flow-admin@example.com", password: "WrongPass123" }
+    });
+    assert.equal(wrongAdminLogin.status, 401, wrongAdminLogin.text);
+    assert.match(wrongAdminLogin.json.message, /Invalid email\/mobile number or password/);
+
     const adminSettings = await request("GET", "/settings", { token: adminToken });
     assert.equal(adminSettings.status, 200, adminSettings.text);
 
@@ -634,10 +642,10 @@ test("HTTP core flows: settings, register/login, repair, chat; shop disabled (Ph
 
     const message = await request("POST", `/conversations/${conversationId}/messages`, {
       token: customerToken,
-      body: { message: "Kumusta po ang repair ko?" }
+      body: { message: "Hello, how is my repair going?" }
     });
     assert.equal(message.status, 201, message.text);
-    assert.equal(JSON.stringify(message.json).includes("Kumusta po ang repair ko?"), true);
+    assert.equal(JSON.stringify(message.json).includes("Hello, how is my repair going?"), true);
 
     // Read sweep: list/detail endpoints that populate, select, sort, and
     // aggregate must all answer on the new database layer.

@@ -37,7 +37,7 @@ export default function EstimatePage() {
       const { data } = await api.post("/repairs/estimate", form);
       setResult(data.estimate);
     } catch (e) {
-      setError(opsError(e, "Hindi ma-compute ngayon. Check your connection and try again."));
+      setError(opsError(e, "Could not compute right now. Please check your connection and try again."));
     } finally {
       setBusy(false);
     }
@@ -47,10 +47,9 @@ export default function EstimatePage() {
     <main className="page-shell py-8 sm:py-12">
       <div className="mx-auto max-w-2xl">
         <p className="text-xs uppercase tracking-[0.28em] text-slate-400">Estimate</p>
-        <h1 className="mt-2 text-3xl font-semibold text-white sm:text-4xl">Magkano kaya ang repair?</h1>
+        <h1 className="mt-2 text-3xl font-semibold text-white sm:text-4xl">How much is the repair?</h1>
         <p className="mt-3 text-sm leading-6 text-slate-400">
-          Pumili ng service at device. Ang lalabas ay price range lang kung may naka-set;
-          ang final price ay kukumpirmahin pagkatapos ma-check ang unit, bago magsimula ang repair.
+          Pick a service and device. You will see a price range only if one is set; the final price is confirmed after the unit is checked, before any repair starts.
         </p>
 
         <form onSubmit={submit} className="mt-6 space-y-4 rounded-[28px] border border-white/10 bg-white/5 p-5 sm:p-6">
@@ -72,8 +71,8 @@ export default function EstimatePage() {
             </select>
           </div>
           <div>
-            <label className={opsLabelClass} htmlFor="est-issue">Issue (hal. basag LCD, mabilis malowbat)</label>
-            <input id="est-issue" value={form.issue} onChange={(e) => setForm((c) => ({ ...c, issue: e.target.value }))} className={opsInputClass} placeholder="Ano ang sira?" />
+            <label className={opsLabelClass} htmlFor="est-issue">Issue (e.g. cracked LCD, battery drains fast)</label>
+            <input id="est-issue" value={form.issue} onChange={(e) => setForm((c) => ({ ...c, issue: e.target.value }))} className={opsInputClass} placeholder="What is the problem?" />
           </div>
           <OpsNotice error={error} />
           <button type="submit" disabled={busy} className={`${opsPrimaryBtn} w-full py-3.5`}>

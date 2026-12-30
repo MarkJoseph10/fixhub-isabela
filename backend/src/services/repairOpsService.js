@@ -3,16 +3,16 @@
 // input; nothing here invents a price or a warranty period.
 
 export const ESTIMATE_DISCLAIMER =
-  "Estimate lang ito base sa pinili mong service at device. Ang final price ay kukumpirmahin pagkatapos ma-check ang unit, bago magsimula ang repair.";
+  "This is only an estimate based on the service and device you picked. The final price is confirmed after the unit is checked, before any repair starts.";
 
 export const REPAIR_STATUS_STEPS = [
-  { key: "received", label: "Natanggap", statuses: ["pending"] },
-  { key: "checking", label: "Chine-check", statuses: ["reviewing"] },
+  { key: "received", label: "Received", statuses: ["pending"] },
+  { key: "checking", label: "Checking", statuses: ["reviewing"] },
   { key: "quote", label: "Quote", statuses: ["quoted", "approved", "rejected"] },
-  { key: "scheduled", label: "Naka-schedule", statuses: ["scheduled"] },
-  { key: "repairing", label: "Ginagawa", statuses: ["in_progress", "waiting_parts"] },
+  { key: "scheduled", label: "Scheduled", statuses: ["scheduled"] },
+  { key: "repairing", label: "Repairing", statuses: ["in_progress", "waiting_parts"] },
   { key: "ready", label: "Ready for pickup", statuses: ["ready_for_pickup"] },
-  { key: "done", label: "Tapos na", statuses: ["completed"] }
+  { key: "done", label: "Done", statuses: ["completed"] }
 ];
 
 export function buildStatusTimeline(status = "") {
@@ -100,8 +100,8 @@ export const MESSAGE_TEMPLATE_KEYS = [
 ];
 
 export function buildMessengerTemplates(repair) {
-  const name = trimText(repair?.customerName || repair?.customer?.name) || "ka-FixHub";
-  const device = deviceLabel(repair) || "unit mo";
+  const name = trimText(repair?.customerName || repair?.customer?.name) || "there";
+  const device = deviceLabel(repair) || "your unit";
   const requestNumber = trimText(repair?.requestNumber);
   const quoteTotal = roundMoney(
     Number(repair?.quote?.approvedAmount || 0) ||
@@ -114,17 +114,17 @@ export function buildMessengerTemplates(repair) {
   const ref = requestNumber ? ` (Request ${requestNumber})` : "";
 
   const templates = {
-    received: `Kumusta ${name}! Natanggap na namin ang ${device} mo dito sa FixHub Isabela, Aurora${ref}. I-check muna namin ang unit, tapos i-message kita sa quote bago magsimula ang repair. Salamat!`,
-    checking: `Kumusta ${name}! Chine-check na namin ang ${device} mo${ref}. I-message kita agad pag may quote na, at hindi kami magsisimula ng repair hangga't hindi mo pa naa-approve ang final price.`,
+    received: `Hi ${name}! We received your ${device} here at FixHub Isabela, Aurora${ref}. We will check the unit first, then message you the quote before any repair starts. Thank you!`,
+    checking: `Hi ${name}! We are now checking your ${device}${ref}. We will message you as soon as the quote is ready, and we will not start the repair until you approve the final price.`,
     quote_ready:
       quoteTotal > 0
-        ? `Kumusta ${name}! Ready na ang quote para sa ${device} mo${ref}: ${pesoText(quoteTotal)}. Paki-confirm lang kung approve mo na para masimulan namin. Kung may tanong ka, reply ka lang dito.`
-        : `Kumusta ${name}! Na-check na namin ang ${device} mo${ref}. I-message ko dito ang final quote, at hindi kami magsisimula hangga't hindi mo pa naa-approve.`,
-    waiting_parts: `Kumusta ${name}! Update sa ${device} mo${ref}: naghihintay pa kami ng piyesa. ${eta ? `Target namin matapos bandang ${eta}. ` : ""}I-message kita agad pag dumating na at nasimulan na ulit ang repair. Pasensya na sa paghihintay.`,
-    ready_for_pickup: `Kumusta ${name}! Ready for pickup na ang ${device} mo dito sa FixHub Isabela, Aurora${ref}. Dalhin mo lang ang request number mo pag kukunin mo na. Salamat!`,
+        ? `Hi ${name}! The quote for your ${device}${ref} is ready: ${pesoText(quoteTotal)}. Please confirm if you approve so we can start. If you have questions, just reply here.`
+        : `Hi ${name}! We finished checking your ${device}${ref}. We will message the final quote here, and we will not start until you approve it.`,
+    waiting_parts: `Hi ${name}! Update on your ${device}${ref}: we are still waiting for parts. ${eta ? `Our target completion is around ${eta}. ` : ""}We will message you as soon as the part arrives and repair resumes. Sorry for the wait.`,
+    ready_for_pickup: `Hi ${name}! Your ${device} is ready for pickup here at FixHub Isabela, Aurora${ref}. Please bring your request number when you claim it. Thank you!`,
     warranty_reminder: warrantyEnd
-      ? `Kumusta ${name}! Paalala lang: ang warranty ng ${device} mo${ref} ay hanggang ${warrantyEnd}. Pag may napansin kang issue na sakop ng warranty, message mo lang kami dito. Salamat!`
-      : `Kumusta ${name}! Tungkol sa warranty ng ${device} mo${ref}: i-confirm namin dito ang detalye ng warranty mo. Message ka lang pag may napansin kang issue. Salamat!`
+      ? `Hi ${name}! Friendly reminder: the warranty for your ${device}${ref} runs until ${warrantyEnd}. If you notice an issue covered by warranty, just message us here. Thank you!`
+      : `Hi ${name}! About the warranty for your ${device}${ref}: we will confirm your warranty details here. Just message us if you notice any issue. Thank you!`
   };
 
   return MESSAGE_TEMPLATE_KEYS.map((key) => ({ key, text: templates[key] }));
@@ -165,7 +165,7 @@ export function buildEstimate(rates, input) {
       note: "",
       disclaimer: ESTIMATE_DISCLAIMER,
       message:
-        "Wala pang naka-set na price range para dito. I-message ang device model at issue, o dalhin ang unit para ma-check; ang final price ay kukumpirmahin pagkatapos ma-check, bago magsimula ang repair."
+        "No price range is set for this yet. Message us the device model and issue, or bring the unit in for check-up; the final price is confirmed after check-up, before any repair starts."
     };
   }
   return {

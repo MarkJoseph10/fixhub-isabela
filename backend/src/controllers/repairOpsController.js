@@ -88,7 +88,7 @@ export const updateRepairPublicInfo = asyncHandler(async (req, res) => {
   res.json({ message: "Public tracking updated.", repairRequest: serializeRepairRequest(repair, req.user) });
 });
 
-// --- 2. Tagalog Messenger templates (copy / open link, never auto-send) ---
+// --- 2. English Messenger templates (copy / open link, never auto-send) ---
 export const getRepairMessageTemplates = asyncHandler(async (req, res) => {
   const repair = await loadRepair(req.params.id);
   res.json({

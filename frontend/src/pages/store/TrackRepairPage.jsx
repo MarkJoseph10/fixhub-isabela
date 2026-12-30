@@ -30,7 +30,7 @@ export default function TrackRepairPage() {
     } catch (requestError) {
       setError(
         requestError.response?.data?.message ||
-          "Hindi ma-check ngayon. Check your connection and try again."
+          "Could not check right now. Please check your connection and try again."
       );
     } finally {
       setSubmitting(false);
@@ -113,7 +113,7 @@ export default function TrackRepairPage() {
               </p>
             ) : (
               <p className="mt-3 rounded-2xl border border-white/10 bg-slate-950/30 p-4 text-sm leading-6 text-slate-300">
-                Wala pang quote. The final price is confirmed after the unit is checked, before any repair starts.
+                No quote yet. The final price is confirmed after the unit is checked, before any repair starts.
               </p>
             )}
             {repair.scheduledAt ? (
@@ -152,16 +152,16 @@ export default function TrackRepairPage() {
             ) : null}
             {repair.etaAt && !["completed", "cancelled", "ready_for_pickup"].includes(repair.status) ? (
               <p className="mt-3 text-sm text-slate-300">
-                Target matapos (ETA): <span className="font-medium text-white">{formatRepairDateTime(repair.etaAt)}</span>
+                Target completion (ETA): <span className="font-medium text-white">{formatRepairDateTime(repair.etaAt)}</span>
               </p>
             ) : null}
             {repair.warranty?.hasWarranty ? (
               <p className="mt-3 rounded-2xl border border-white/10 bg-slate-950/30 p-4 text-sm leading-6 text-slate-200">
                 Warranty:{" "}
                 <span className="font-semibold text-white">
-                  {repair.warranty.underWarranty ? "Under warranty pa" : "Wala na sa warranty"}
+                  {repair.warranty.underWarranty ? "Still under warranty" : "No longer under warranty"}
                 </span>
-                {repair.warranty.expiresAt ? ` - hanggang ${formatRepairDateTime(repair.warranty.expiresAt, { hour: undefined, minute: undefined })}` : ""}
+                {repair.warranty.expiresAt ? ` - until ${formatRepairDateTime(repair.warranty.expiresAt, { hour: undefined, minute: undefined })}` : ""}
                 {repair.warranty.claimStatus && repair.warranty.claimStatus !== "none"
                   ? ` - claim: ${repair.warranty.claimStatus}`
                   : ""}

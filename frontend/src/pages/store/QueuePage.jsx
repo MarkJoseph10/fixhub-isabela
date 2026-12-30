@@ -18,7 +18,7 @@ export default function QueuePage() {
       setQueue(data);
       setError("");
     } catch (e) {
-      setError(opsError(e, "Hindi ma-load ang queue ngayon."));
+      setError(opsError(e, "Could not load the queue right now. Please try again."));
     } finally {
       setRefreshing(false);
     }
@@ -38,9 +38,9 @@ export default function QueuePage() {
     <main className="page-shell py-8 sm:py-12">
       <div className="mx-auto max-w-2xl">
         <p className="text-xs uppercase tracking-[0.28em] text-slate-400">Walk-in queue</p>
-        <h1 className="mt-2 text-3xl font-semibold text-white sm:text-4xl">Queue ngayon sa shop</h1>
+        <h1 className="mt-2 text-3xl font-semibold text-white sm:text-4xl">Shop queue today</h1>
         <p className="mt-3 text-sm leading-6 text-slate-400">
-          Number at status lang ang nakikita dito. Pag number mo na ang serving, punta ka na sa counter.
+          Only numbers and status are shown here. When your number is being served, please go to the counter.
         </p>
         <div className="mt-4">
           <OpsNotice error={error} />
@@ -58,7 +58,7 @@ export default function QueuePage() {
               ))}
             </div>
           ) : (
-            <p className="mt-3 text-sm text-slate-300">Wala pang sine-serve ngayon.</p>
+            <p className="mt-3 text-sm text-slate-300">No one is being served right now.</p>
           )}
         </section>
 
@@ -74,7 +74,7 @@ export default function QueuePage() {
               ))}
             </ol>
           ) : (
-            <p className="mt-3 text-sm text-slate-300">Walang nakapila. Pwede kang dumiretso sa shop.</p>
+            <p className="mt-3 text-sm text-slate-300">No one is in line. You can go straight to the shop.</p>
           )}
           {done.length ? (
             <p className="mt-4 text-sm text-slate-500">

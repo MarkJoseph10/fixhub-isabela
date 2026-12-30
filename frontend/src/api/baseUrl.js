@@ -37,13 +37,41 @@ function isCapacitorWebView() {
   return hostname === "localhost" && !port;
 }
 
+function isUnreachableFromDevice(url) {
+  // An APK (or a deployed website) can never reach a localhost/LAN API
+  // baked in from a dev .env file. That misconfiguration showed up as
+  // "couldn't reach the server" on login, so ignore such URLs outside
+  // local web development and fall back to the live brand API.
+  try {
+    const { hostname } = new URL(url);
+    return (
+      hostname === "localhost" ||
+      hostname === "127.0.0.1" ||
+      hostname === "0.0.0.0" ||
+      /^10\./.test(hostname) ||
+      /^192\.168\./.test(hostname) ||
+      /^172\.(1[6-9]|2\d|3[01])\./.test(hostname)
+    );
+  } catch {
+    return true;
+  }
+}
+
 function getConfiguredApiUrl() {
   if (isCapacitorWebView()) {
-    return import.meta.env.VITE_NATIVE_API_URL || import.meta.env.VITE_API_URL || BRAND_API_URL;
+    const configured =
+      import.meta.env.VITE_NATIVE_API_URL || import.meta.env.VITE_API_URL || "";
+    return configured && !isUnreachableFromDevice(configured)
+      ? configured
+      : BRAND_API_URL;
   }
 
   if (import.meta.env.VITE_API_URL) {
-    return import.meta.env.VITE_API_URL;
+    const configured = import.meta.env.VITE_API_URL;
+    if (!isLocalHostname() && isUnreachableFromDevice(configured)) {
+      return BRAND_API_URL;
+    }
+    return configured;
   }
 
   // No env configured: local dev talks to the local backend, any deployed

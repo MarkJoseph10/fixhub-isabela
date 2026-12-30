@@ -35,7 +35,7 @@ export default function AdminEstimatePage() {
 
   useEffect(() => {
     load()
-      .catch((e) => setError(opsError(e, "Hindi ma-load ang estimate rates.")))
+      .catch((e) => setError(opsError(e, "Could not load the estimate rates. Please tap Retry.")))
       .finally(() => setLoading(false));
   }, []);
 
@@ -54,7 +54,7 @@ export default function AdminEstimatePage() {
       setEditingId("");
       await load();
     } catch (e) {
-      setError(opsError(e, "Hindi na-save ang rate."));
+      setError(opsError(e, "The rate was not saved. Please try again."));
     } finally {
       setBusy(false);
     }
@@ -81,7 +81,7 @@ export default function AdminEstimatePage() {
       setMessage(data.message);
       await load();
     } catch (e) {
-      setError(opsError(e, "Hindi ma-delete ang rate."));
+      setError(opsError(e, "The rate was not deleted. Please try again."));
     }
   }
 
@@ -94,7 +94,7 @@ export default function AdminEstimatePage() {
       <div className="flex flex-wrap items-start justify-between gap-3">
         <OpsPageHead
           title="Estimate rates"
-          description="Price range na ikaw ang nag-set. Pag walang rate para sa service/device/issue, walang presyong ipapakita sa public calculator - hindi mag-iimbento ang system."
+          description="Price ranges you set yourself. If no rate matches the service/device/issue, the public calculator shows no price; the system never invents one."
         />
         <Link to="/estimate" className={opsGhostBtn}>
           <ExternalLink size={15} /> Public estimate calculator
@@ -119,11 +119,11 @@ export default function AdminEstimatePage() {
           </div>
           <div>
             <label className={opsLabelClass} htmlFor="rate-issue">Issue keyword (blank = lahat)</label>
-            <input id="rate-issue" value={form.issueKeyword} onChange={(e) => setForm((c) => ({ ...c, issueKeyword: e.target.value }))} className={opsInputClass} placeholder="Hal. basag" />
+            <input id="rate-issue" value={form.issueKeyword} onChange={(e) => setForm((c) => ({ ...c, issueKeyword: e.target.value }))} className={opsInputClass} placeholder="e.g. cracked" />
           </div>
           <div>
             <label className={opsLabelClass} htmlFor="rate-note">Note</label>
-            <input id="rate-note" value={form.note} onChange={(e) => setForm((c) => ({ ...c, note: e.target.value }))} className={opsInputClass} placeholder="Hal. Depende sa model" />
+            <input id="rate-note" value={form.note} onChange={(e) => setForm((c) => ({ ...c, note: e.target.value }))} className={opsInputClass} placeholder="e.g. Depends on the model" />
           </div>
           <div>
             <label className={opsLabelClass} htmlFor="rate-min">Min price</label>
@@ -175,7 +175,7 @@ export default function AdminEstimatePage() {
         </div>
       ) : (
         <div className="rounded-[24px] border border-dashed border-white/10 px-6 py-14 text-center text-sm text-slate-400">
-          Wala pang estimate rate. Hangga't wala, ang public calculator ay magsasabing ipa-check muna ang unit - walang presyo.
+          No estimate rates yet. Until you add one, the public calculator asks customers to have the unit checked first, with no price shown.
         </div>
       )}
     </div>

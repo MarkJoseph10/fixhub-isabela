@@ -1,17 +1,17 @@
 import { useState } from "react";
 import { Link, NavLink, useNavigate } from "react-router-dom";
 import { Capacitor } from "@capacitor/core";
-import { Menu, Wrench, X } from "lucide-react";
+import { Menu, X } from "lucide-react";
 import NotificationBell from "./NotificationBell";
+import ThemePicker from "./ThemePicker";
+import FixHubLogo from "../common/FixHubLogo";
 import { useAuth } from "../../context/AuthContext";
 import { useStoreSettings } from "../../context/StoreSettingsContext";
 import { resolveMediaUrl } from "../../utils/media";
 
 // Phase 2 repair-only navigation.
 function navPillClass({ isActive }) {
-  return `whitespace-nowrap rounded-full px-3.5 py-2 text-sm font-medium transition ${
-    isActive ? "bg-brand-500 text-white" : "text-slate-300 hover:bg-white/5 hover:text-white"
-  }`;
+  return `fx-nav-pill${isActive ? " is-active" : ""}`;
 }
 
 export default function Navbar() {
@@ -40,25 +40,21 @@ export default function Navbar() {
   }
 
   return (
-    <header className="sticky top-0 z-30 border-b border-white/10 bg-slate-950/80 backdrop-blur-xl">
+    <header className="fx-topbar">
       <div className="page-shell py-2.5 sm:py-3">
         <div className="flex items-center gap-3">
-          <Link to="/" className="flex min-w-0 flex-1 items-center gap-2.5 lg:flex-none">
-            <span className="flex h-10 w-10 shrink-0 items-center justify-center overflow-hidden rounded-2xl bg-gradient-to-br from-brand-500 to-orange-400 font-bold text-white">
-              {settings.logo?.url ? (
-                <img src={resolveMediaUrl(settings.logo.url)} alt={settings.logo.alt || settings.storeName} className="h-full w-full object-cover" />
-              ) : (
-                <Wrench size={18} />
-              )}
-            </span>
-            <span className="min-w-0">
-              <span className="block truncate text-[11px] uppercase tracking-[0.16em] text-slate-400">
-                {settings.storeName}
+          <Link to="/" className="flex min-w-0 flex-1 items-center lg:flex-none" aria-label="FixHub Isabela home">
+            {settings.logo?.url ? (
+              <span className="flex items-center gap-2.5">
+                <img src={resolveMediaUrl(settings.logo.url)} alt={settings.logo.alt || settings.storeName} className="h-10 w-10 shrink-0 rounded-2xl object-cover" />
+                <span className="min-w-0">
+                  <span className="block truncate text-sm font-bold leading-tight">{settings.storeName}</span>
+                  <span className="fx-logo-sub block">Cellphone &amp; laptop repair</span>
+                </span>
               </span>
-              <span className="block text-sm font-semibold leading-tight text-white">
-                Cellphone &amp; Laptop Repair
-              </span>
-            </span>
+            ) : (
+              <FixHubLogo size={42} subtitle="Cellphone & laptop repair" />
+            )}
           </Link>
 
           <nav className="hidden flex-1 items-center justify-center gap-1 lg:flex" aria-label="Main">
@@ -70,19 +66,20 @@ export default function Navbar() {
           </nav>
 
           <div className="ml-auto flex shrink-0 items-center gap-2 lg:ml-0">
+            <ThemePicker />
             {user ? <NotificationBell /> : null}
             {user ? (
               <>
                 <Link
                   to="/profile"
-                  className="hidden h-10 items-center rounded-full border border-white/10 bg-white/5 px-4 text-sm font-medium text-white transition hover:bg-white/10 md:inline-flex"
+                  className="fx-btn-ghost hidden !px-4 !py-2 md:inline-flex"
                 >
                   {user.name?.split(" ")[0] || "Profile"}
                 </Link>
                 <button
                   type="button"
                   onClick={handleLogout}
-                  className="hidden h-10 items-center rounded-full border border-white/10 bg-white/5 px-4 text-sm font-medium text-slate-200 transition hover:bg-white/10 md:inline-flex"
+                  className="fx-btn-ghost hidden !px-4 !py-2 md:inline-flex"
                 >
                   Log out
                 </button>
@@ -90,7 +87,7 @@ export default function Navbar() {
             ) : (
               <Link
                 to="/auth"
-                className="hidden h-10 items-center rounded-full bg-brand-500 px-4 text-sm font-semibold text-white transition hover:bg-brand-600 md:inline-flex"
+                className="fx-btn-primary hidden !px-5 !py-2 md:inline-flex"
               >
                 Log in
               </Link>
@@ -100,7 +97,7 @@ export default function Navbar() {
               onClick={() => setMenuOpen((current) => !current)}
               aria-label={menuOpen ? "Close menu" : "Open menu"}
               aria-expanded={menuOpen}
-              className="inline-flex h-10 w-10 items-center justify-center rounded-full border border-white/10 bg-white/5 text-white lg:hidden"
+              className="fx-icon-btn lg:hidden"
             >
               {menuOpen ? <X size={18} /> : <Menu size={18} />}
             </button>
@@ -108,7 +105,7 @@ export default function Navbar() {
         </div>
 
         {menuOpen ? (
-          <nav className="mt-3 grid gap-1 border-t border-white/10 pt-3 lg:hidden" aria-label="Mobile">
+          <nav className="mt-3 grid gap-1 border-t pt-3 lg:hidden" style={{ borderColor: "var(--fx-line)" }} aria-label="Mobile">
             {links.map((link) => (
               <NavLink
                 key={link.to + link.label}
@@ -128,7 +125,7 @@ export default function Navbar() {
                 <button
                   type="button"
                   onClick={handleLogout}
-                  className="rounded-full px-3.5 py-2 text-left text-sm font-medium text-slate-300 transition hover:bg-white/5 hover:text-white"
+                  className="fx-nav-pill text-left"
                 >
                   Log out
                 </button>

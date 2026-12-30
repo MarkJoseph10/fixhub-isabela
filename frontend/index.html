@@ -3,7 +3,10 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <meta name="theme-color" content="#020617" />
+    <meta name="color-scheme" content="dark light" />
+    <meta name="theme-color" content="#0b0f17" />
+    <link rel="manifest" href="/manifest.webmanifest" />
+    <link rel="apple-touch-icon" href="/branding/pwa-icon-192.png" />
     <meta
       name="description"
       content="FixHub Isabela - cellphone and laptop repair in Aurora, Isabela. LCD, battery, buttons, keyboard, and software. Book a repair or track your repair status."
@@ -14,11 +17,28 @@
       content="Cellphone and laptop repair in Aurora, Isabela. Replacement parts only, final price confirmed after check-up."
     />
     <meta property="og:type" content="website" />
-    <meta property="og:image" content="/favicon.svg" />
+    <meta property="og:image" content="/branding/pwa-icon-512.png" />
     <link id="app-favicon" data-store-favicon="true" rel="icon" type="image/svg+xml" href="/favicon.svg" />
     <title>FixHub Isabela</title>
+    <script>
+      // Apply the saved theme before first paint (no flash of the
+      // wrong mode). Keep the id/meta list in sync with src/theme/themes.js.
+      try {
+        var themes = { navy: "#0b0f17", light: "#e8edf4", pink: "#fff1f5", emerald: "#07120d", violet: "#120a24", sunset: "#170d07" };
+        var saved = localStorage.getItem("fixhub-theme-v1");
+        var theme = themes[saved] ? saved : "navy";
+        document.documentElement.dataset.theme = theme;
+        document.documentElement.dataset.mode = theme === "light" || theme === "pink" ? "light" : "dark";
+        document.documentElement.style.colorScheme = document.documentElement.dataset.mode;
+        var meta = document.querySelector('meta[name="theme-color"]');
+        if (meta) meta.setAttribute("content", themes[theme]);
+      } catch (e) {
+        document.documentElement.dataset.theme = "navy";
+        document.documentElement.dataset.mode = "dark";
+      }
+    </script>
   </head>
-  <body class="bg-slate-950">
+  <body>
     <div id="root"></div>
     <script type="module" src="/src/main.jsx"></script>
   </body>
