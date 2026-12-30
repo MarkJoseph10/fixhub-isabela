@@ -115,6 +115,29 @@ create table if not exists fixhub.newsletter_subscribers (
   seq bigint generated always as identity
 );
 
+-- Phase 3 repair operations (additive; existing repair data untouched).
+create table if not exists fixhub.parts_inventory (
+  id text primary key,
+  data jsonb not null,
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now(),
+  seq bigint generated always as identity
+);
+create table if not exists fixhub.walk_in_queue (
+  id text primary key,
+  data jsonb not null,
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now(),
+  seq bigint generated always as identity
+);
+create table if not exists fixhub.repair_estimate_rates (
+  id text primary key,
+  data jsonb not null,
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now(),
+  seq bigint generated always as identity
+);
+
 -- Full-document search/containment support per table.
 create index if not exists users_data_gin on fixhub.users using gin (data);
 create index if not exists products_data_gin on fixhub.products using gin (data);
@@ -127,6 +150,9 @@ create index if not exists store_settings_data_gin on fixhub.store_settings usin
 create index if not exists activity_logs_data_gin on fixhub.activity_logs using gin (data);
 create index if not exists contact_messages_data_gin on fixhub.contact_messages using gin (data);
 create index if not exists newsletter_subscribers_data_gin on fixhub.newsletter_subscribers using gin (data);
+create index if not exists parts_inventory_data_gin on fixhub.parts_inventory using gin (data);
+create index if not exists walk_in_queue_data_gin on fixhub.walk_in_queue using gin (data);
+create index if not exists repair_estimate_rates_data_gin on fixhub.repair_estimate_rates using gin (data);
 
 -- Unique fields (sparse: empty/missing values never collide, matching the
 -- old sparse unique indexes). Email uniqueness is case-insensitive.
@@ -179,6 +205,10 @@ create index if not exists activity_logs_action_idx on fixhub.activity_logs ((da
 create index if not exists activity_logs_actor_user_idx on fixhub.activity_logs ((data->>'actorUser'));
 create index if not exists activity_logs_created_at_idx on fixhub.activity_logs (created_at desc);
 create index if not exists contact_messages_status_idx on fixhub.contact_messages ((data->>'status'));
+create index if not exists parts_inventory_name_idx on fixhub.parts_inventory ((data->>'name'));
+create index if not exists walk_in_queue_date_idx on fixhub.walk_in_queue ((data->>'dateKey'), (data->>'status'));
+create index if not exists repair_estimate_rates_service_idx on fixhub.repair_estimate_rates ((data->>'serviceKey'));
+create index if not exists repair_requests_contact_idx on fixhub.repair_requests ((data->>'contactNumber'));
 create index if not exists contact_messages_created_at_idx on fixhub.contact_messages (created_at desc);
 
 -- BEGIN SUPABASE RLS (backend-only access; stripped only for the pg-mem
@@ -194,15 +224,18 @@ alter table fixhub.store_settings enable row level security;
 alter table fixhub.activity_logs enable row level security;
 alter table fixhub.contact_messages enable row level security;
 alter table fixhub.newsletter_subscribers enable row level security;
+alter table fixhub.parts_inventory enable row level security;
+alter table fixhub.walk_in_queue enable row level security;
+alter table fixhub.repair_estimate_rates enable row level security;
 revoke all on table fixhub.users, fixhub.products, fixhub.orders, fixhub.repair_requests, fixhub.conversations,
   fixhub.notifications, fixhub.reviews, fixhub.store_settings, fixhub.activity_logs, fixhub.contact_messages,
-  fixhub.newsletter_subscribers from anon;
+  fixhub.newsletter_subscribers, fixhub.parts_inventory, fixhub.walk_in_queue, fixhub.repair_estimate_rates from anon;
 revoke all on table fixhub.users, fixhub.products, fixhub.orders, fixhub.repair_requests, fixhub.conversations,
   fixhub.notifications, fixhub.reviews, fixhub.store_settings, fixhub.activity_logs, fixhub.contact_messages,
-  fixhub.newsletter_subscribers from authenticated;
+  fixhub.newsletter_subscribers, fixhub.parts_inventory, fixhub.walk_in_queue, fixhub.repair_estimate_rates from authenticated;
 revoke all on table fixhub.users, fixhub.products, fixhub.orders, fixhub.repair_requests, fixhub.conversations,
   fixhub.notifications, fixhub.reviews, fixhub.store_settings, fixhub.activity_logs, fixhub.contact_messages,
-  fixhub.newsletter_subscribers from public;
+  fixhub.newsletter_subscribers, fixhub.parts_inventory, fixhub.walk_in_queue, fixhub.repair_estimate_rates from public;
 revoke all on schema fixhub from anon;
 revoke all on schema fixhub from authenticated;
 revoke all on schema fixhub from public;
