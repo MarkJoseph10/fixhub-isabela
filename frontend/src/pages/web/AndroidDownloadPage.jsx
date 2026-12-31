@@ -98,7 +98,7 @@ export default function AndroidDownloadPage() {
           <div className="mt-6 grid gap-4 md:grid-cols-3">
             <div className="rounded-[24px] border border-white/10 bg-slate-950/35 p-4">
               <p className="text-xs uppercase tracking-[0.26em] text-slate-500">Install file</p>
-              <p className="mt-2 text-lg font-semibold text-white">Signed APK</p>
+              <p className="mt-2 text-lg font-semibold text-white">Signed APK · 11 MB</p>
               <p className="mt-2 text-sm text-slate-300">Direct install without the Play Store.</p>
             </div>
             <div className="rounded-[24px] border border-white/10 bg-slate-950/35 p-4">
@@ -171,6 +171,15 @@ export default function AndroidDownloadPage() {
             </div>
           ))}
         </div>
+      </section>
+      <section className="mt-8 rounded-[34px] border border-white/10 bg-white/5 p-5 shadow-ambient sm:p-6 lg:p-8">
+        <p className="text-xs uppercase tracking-[0.3em] text-slate-400">No download needed</p>
+        <h3 className="mt-2 text-3xl font-semibold text-white">Or add FixHub to your home screen</h3>
+        <p className="mt-3 max-w-2xl text-sm leading-6 text-slate-300">
+          Open fixhub-isabela.onrender.com in Chrome, tap the three-dot menu, then tap
+          "Add to Home screen" or "Install app". FixHub will open like an app for booking
+          and tracking your repair.
+        </p>
       </section>
     </div>
   );
