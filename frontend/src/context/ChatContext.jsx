@@ -163,7 +163,7 @@ export function ChatProvider({ children }) {
   const activeConversationRef = useRef(null);
   const lastQueryRef = useRef({});
 
-  const isInboxRoute = location.pathname === "/messages"
+  const isInboxRoute = location.pathname.startsWith("/messages")
     || location.pathname.startsWith("/admin/messages")
     || location.pathname.startsWith("/seller/messages");
 

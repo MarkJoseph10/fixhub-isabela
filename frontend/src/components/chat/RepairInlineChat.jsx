@@ -86,6 +86,7 @@ export default function RepairInlineChat({ repairId, mineRole = "admin" }) {
 
   return (
     <RepairChatPanel
+      heightClass="h-[54dvh] min-h-[340px]"
       messages={conversation?.messages || []}
       mineRole={mineRole}
       loading={loading}

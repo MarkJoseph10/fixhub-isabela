@@ -14,6 +14,7 @@
 // repairOpsController), so view/watch counters can never overwrite a
 // bid that landed at the same moment.
 import { Auction } from "../models/Auction.js";
+import { AuctionWatcher } from "../models/AuctionWatcher.js";
 import { Bid } from "../models/Bid.js";
 import { BidderBan } from "../models/BidderBan.js";
 import { getPool } from "../db/pool.js";
@@ -36,8 +37,10 @@ import {
   serializeBidPublic,
   summarizeAuctions,
   validateAuctionInput,
-  validateBidInput
+  validateBidInput,
+  watcherIdentity
 } from "../services/auctionService.js";
+import { createNotifications } from "../services/notificationService.js";
 import { normalizePhone } from "../services/repairOpsService.js";
 import { ApiError } from "../utils/ApiError.js";
 import { asyncHandler } from "../utils/asyncHandler.js";
@@ -67,6 +70,64 @@ function parseRowData(row) {
   return typeof row.data === "string" ? JSON.parse(row.data) : row.data;
 }
 
+// Real watcher counts (Jan 1, 2027): one AuctionWatcher row per watcher
+// per listing, identity hashed. Counts are always read from those rows,
+// never from the old blind +/- counter, and identities never leave the
+// server - public and admin responses carry the count only.
+async function watcherCountsMap() {
+  const rows = await AuctionWatcher.find({});
+  const counts = new Map();
+  for (const row of rows) {
+    const id = String(row.auctionId);
+    counts.set(id, (counts.get(id) || 0) + 1);
+  }
+  return counts;
+}
+
+async function watchCountFor(auctionId) {
+  const rows = await AuctionWatcher.find({ auctionId: String(auctionId) });
+  return rows.length;
+}
+
+// Bidding alerts for signed-in users only (guests get in-app alerts on
+// their device watchlist). A notification failure must never fail a bid.
+async function notifyBidding({ userIds = [], type, title, message, auctionId }) {
+  const recipients = [...new Set(userIds.map(String).filter(Boolean))].map((userId) => ({ userId }));
+  if (!recipients.length) return;
+  try {
+    await createNotifications({
+      recipients,
+      type,
+      title,
+      message,
+      link: `/bidding/${auctionId}`,
+      data: { auctionId: String(auctionId) }
+    });
+  } catch {
+    // Alert delivery is best-effort; the bid/watch itself already saved.
+  }
+}
+
+// Ending-soon alert, once per signed-in watcher. Checked lazily when a
+// signed-in watcher loads the list/detail or starts watching, so no
+// scheduler is needed on the free tier.
+async function maybeNotifyEndingSoon(auction, user, now = new Date()) {
+  if (!user?._id) return;
+  if (effectiveStatus(auction, now) !== "ending_soon") return;
+  const rows = await AuctionWatcher.find({ auctionId: String(auction._id), userId: String(user._id) });
+  const row = rows[0];
+  if (!row || row.endingSoonNotifiedAt) return;
+  row.endingSoonNotifiedAt = now;
+  await row.save();
+  await notifyBidding({
+    userIds: [String(user._id)],
+    type: "bidding_ending_soon",
+    title: "Bidding ending soon",
+    message: `${auction.title} ends within 24 hours. Current bid ${auction.currentBid ? pesoText(auction.currentBid) : "none yet"}.`,
+    auctionId: auction._id
+  });
+}
+
 // --- Public ---------------------------------------------------------------
 
 export const listPublicAuctions = asyncHandler(async (req, res) => {
@@ -74,7 +135,12 @@ export const listPublicAuctions = asyncHandler(async (req, res) => {
   const category = String(req.query.category || "").trim();
   const statusFilter = String(req.query.status || "").trim(); // live|ending_soon|sold|ended|all
   const search = String(req.query.search || "").trim().toLowerCase();
-  const auctions = await Auction.find({});
+  const [auctions, watcherCounts] = await Promise.all([Auction.find({}), watcherCountsMap()]);
+  if (req.user) {
+    for (const auction of auctions) {
+      await maybeNotifyEndingSoon(auction.toObject(), req.user, now);
+    }
+  }
   let items = auctions
     .map((auction) => auction.toObject())
     .filter((auction) => auction.status !== "draft" && auction.status !== "cancelled")
@@ -84,7 +150,7 @@ export const listPublicAuctions = asyncHandler(async (req, res) => {
         !search ||
         `${auction.title} ${auction.brand} ${auction.model}`.toLowerCase().includes(search)
     )
-    .map((auction) => serializeAuctionPublic(auction, now));
+    .map((auction) => serializeAuctionPublic(auction, now, { watchCount: watcherCounts.get(String(auction._id)) || 0 }));
   if (statusFilter && statusFilter !== "all") {
     items = items.filter((item) =>
       statusFilter === "live"
@@ -111,16 +177,19 @@ export const getPublicAuction = withAuctionLock(
     await auction.save();
     const now = new Date();
     const bids = await bidsFor(auction._id);
+    await maybeNotifyEndingSoon(auction.toObject(), req.user || null, now);
     res.json({
-      auction: serializeAuctionPublic(auction.toObject(), now),
+      auction: serializeAuctionPublic(auction.toObject(), now, { watchCount: await watchCountFor(auction._id) }),
       bids: bids.filter((bid) => bid.status === "valid").map(serializeBidPublic),
       serverNow: now.toISOString()
     });
   })
 );
 
-// Device-saved watchlist: the browser keeps the list, this only keeps
-// the watcher count honest for the admin dashboard.
+// Watch/unwatch, idempotent per watcher: watching twice counts once,
+// unwatching when not watching changes nothing. The device keeps its
+// own watchlist for display; this row is the real backend count.
+// Identity (account or device token) is hashed, never returned.
 export const watchAuction = withAuctionLock(
   asyncHandler(async (req, res) => {
     const auction = await loadAuction(req.params.id);
@@ -128,9 +197,36 @@ export const watchAuction = withAuctionLock(
       throw new ApiError(404, "Bidding listing not found");
     }
     const watching = req.body?.watching !== false;
-    auction.watchCount = Math.max(0, Number(auction.watchCount || 0) + (watching ? 1 : -1));
-    await auction.save();
-    res.json({ watchCount: auction.watchCount, serverNow: new Date().toISOString() });
+    const identity = watcherIdentity({
+      user: req.user || null,
+      deviceToken: req.body?.deviceToken,
+      ip: req.ip,
+      userAgent: req.headers["user-agent"]
+    });
+    const existing = await AuctionWatcher.find({
+      auctionId: String(auction._id),
+      watcherKey: identity.watcherKey
+    });
+    if (watching && !existing.length) {
+      await AuctionWatcher.create({
+        auctionId: String(auction._id),
+        watcherKey: identity.watcherKey,
+        userId: identity.userId
+      });
+    } else if (!watching && existing.length) {
+      for (const row of existing) await row.deleteOne();
+    } else if (watching && identity.userId && existing.length && !existing[0].userId) {
+      // Same device later signed in: link the row so alerts can reach them.
+      existing[0].userId = identity.userId;
+      await existing[0].save();
+    }
+    const watchCount = await watchCountFor(auction._id);
+    if (Number(auction.watchCount || 0) !== watchCount) {
+      auction.watchCount = watchCount;
+      await auction.save();
+    }
+    if (watching) await maybeNotifyEndingSoon(auction.toObject(), req.user || null);
+    res.json({ watching, watchCount, serverNow: new Date().toISOString() });
   })
 );
 
@@ -184,6 +280,7 @@ export const placeBid = withAuctionLock(
         );
       }
 
+      let previousHighest = null;
       // Already highest: raising your own bid only inflates the price
       // (accidental double-tap or shill pattern). Wait to be outbid.
       if (data.highestBidId) {
@@ -192,6 +289,7 @@ export const placeBid = withAuctionLock(
           [data.highestBidId]
         );
         const highestData = highest.rows.length ? parseRowData(highest.rows[0]) : null;
+        previousHighest = highestData;
         if (
           highestData &&
           (highestData.contact === input.contact ||
@@ -239,13 +337,43 @@ export const placeBid = withAuctionLock(
       );
       await client.query("commit");
 
+      // The bidder becomes a watcher (same device row the watch button
+      // uses), and a signed-in previous highest bidder gets an outbid
+      // alert. Guests see the outbid alert in their device watchlist.
+      const identity = watcherIdentity({
+        user: req.user || null,
+        deviceToken: req.body?.deviceToken,
+        ip: req.ip,
+        userAgent: req.headers["user-agent"]
+      });
+      const existingWatch = await AuctionWatcher.find({
+        auctionId,
+        watcherKey: identity.watcherKey
+      });
+      if (!existingWatch.length) {
+        await AuctionWatcher.create({ auctionId, watcherKey: identity.watcherKey, userId: identity.userId });
+      } else if (identity.userId && !existingWatch[0].userId) {
+        existingWatch[0].userId = identity.userId;
+        await existingWatch[0].save();
+      }
+      if (previousHighest?.userId && previousHighest.userId !== input.userId) {
+        await notifyBidding({
+          userIds: [previousHighest.userId],
+          type: "bidding_outbid",
+          title: "You were outbid",
+          message: `Someone bid ${pesoText(input.amount)} on ${data.title}. Bid again before it ends if you still want it.`,
+          auctionId
+        });
+      }
+      const watchCount = await watchCountFor(auctionId);
+
       res.status(201).json({
         message: extended
           ? "Bid placed. Bidding was extended by 2 minutes because the bid came in near the end."
           : input.verifiedAccount
             ? "Bid placed with your verified FixHub account. You are the highest bidder for now."
             : "Bid placed. You are the highest bidder for now. Keep your contact number reachable in case you win.",
-        auction: serializeAuctionPublic(updated, now),
+        auction: serializeAuctionPublic(updated, now, { watchCount }),
         bid: serializeBidPublic(bidData),
         extended,
         serverNow: now.toISOString()
@@ -263,7 +391,11 @@ export const placeBid = withAuctionLock(
 
 export const listAdminAuctions = asyncHandler(async (_req, res) => {
   const now = new Date();
-  const [auctions, bids] = await Promise.all([Auction.find({}), Bid.find({})]);
+  const [auctions, bids, watcherCounts] = await Promise.all([
+    Auction.find({}),
+    Bid.find({}),
+    watcherCountsMap()
+  ]);
   const bidsByAuction = new Map();
   for (const bid of bids) {
     const plain = bid.toObject();
@@ -274,13 +406,14 @@ export const listAdminAuctions = asyncHandler(async (_req, res) => {
   const items = auctions
     .map((auction) => auction.toObject())
     .sort((a, b) => new Date(b.createdAt) - new Date(a.createdAt))
-    .map((auction) => serializeAuctionAdmin(auction, bidsByAuction.get(String(auction._id)) || [], now));
+    .map((auction) => serializeAuctionAdmin(auction, bidsByAuction.get(String(auction._id)) || [], now, { watchCount: watcherCounts.get(String(auction._id)) || 0 }));
   res.json({
     auctions: items,
     stats: summarizeAuctions(
       auctions.map((a) => a.toObject()),
       bids.map((b) => b.toObject()),
-      now
+      now,
+      watcherCounts
     ),
     categories: AUCTION_CATEGORIES,
     serverNow: now.toISOString()
@@ -291,7 +424,9 @@ export const getAdminAuction = asyncHandler(async (req, res) => {
   const auction = await loadAuction(req.params.id);
   const bids = await bidsFor(auction._id);
   res.json({
-    auction: serializeAuctionAdmin(auction.toObject(), bids),
+    auction: serializeAuctionAdmin(auction.toObject(), bids, new Date(), {
+      watchCount: await watchCountFor(auction._id)
+    }),
     bids: bids.map(serializeBidAdmin),
     templates: buildAuctionTemplates(auction.toObject(), bids),
     autoSend: false,
@@ -361,6 +496,15 @@ export const auctionAction = withAuctionLock(
         message = `Bidding ended early. ${plan.message}`;
       }
       await auction.save();
+      if (winner?.userId && auction.winnerStatus === "pending_contact") {
+        await notifyBidding({
+          userIds: [winner.userId],
+          type: "bidding_winner",
+          title: "You won the bidding",
+          message: `You are the winning bidder for ${auction.title} at ${pesoText(winner.amount)}. Reply to FixHub within ${auction.winnerReplyHours} hours to set the meetup in Aurora, Isabela.`,
+          auctionId: auction._id
+        });
+      }
       return res.json({ message, auction: serializeAuctionAdmin(auction.toObject(), bids, now) });
     }
 
@@ -370,6 +514,18 @@ export const auctionAction = withAuctionLock(
       const plan = planWinnerTransition(auction.toObject(), bids, action, now);
       Object.assign(auction, plan.patch);
       await auction.save();
+      if (["contact_winner", "offer_next"].includes(action)) {
+        const offered = bids.find((bid) => String(bid._id) === String(auction.offeredBidId || ""));
+        if (offered?.userId) {
+          await notifyBidding({
+            userIds: [offered.userId],
+            type: "bidding_winner",
+            title: "You won the bidding",
+            message: `You are the winning bidder for ${auction.title} at ${pesoText(offered.amount)}. Reply to FixHub within ${auction.winnerReplyHours} hours to set the meetup in Aurora, Isabela.`,
+            auctionId: auction._id
+          });
+        }
+      }
       return res.json({
         message: plan.message,
         auction: serializeAuctionAdmin(auction.toObject(), bids, now),
@@ -409,6 +565,15 @@ export const auctionAction = withAuctionLock(
       if (buyer && !auction.offeredBidId) auction.offeredBidId = String(buyer._id);
       if (new Date(auction.endsAt) > now) auction.endsAt = now;
       await auction.save();
+      if (buyer?.userId) {
+        await notifyBidding({
+          userIds: [buyer.userId],
+          type: "bidding_winner",
+          title: "Bidding sold to you",
+          message: `${auction.title} is marked sold to you for ${pesoText(soldPrice)}. FixHub will message you for the meetup in Aurora, Isabela. Test the unit before payment.`,
+          auctionId: auction._id
+        });
+      }
       return res.json({ message: "Marked as sold. It now appears in the sold archive.", auction: serializeAuctionAdmin(auction.toObject(), bids, now) });
     }
 

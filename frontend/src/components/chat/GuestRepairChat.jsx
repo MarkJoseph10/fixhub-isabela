@@ -1,14 +1,49 @@
-import { Bell, CheckCheck, LoaderCircle } from "lucide-react";
+import { ArrowLeft, Bell, CheckCheck, LoaderCircle, MessageSquare } from "lucide-react";
+import { useNavigate, useSearchParams } from "react-router-dom";
 import { useCallback, useEffect, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import api from "../../api/client";
 import { resolveApiBaseUrl } from "../../api/baseUrl";
 import RepairChatPanel from "./RepairChatPanel";
+import { ChatAvatar } from "./chatUi";
+import useVisualViewportHeight from "./useVisualViewportHeight";
 
 // Guest repair chat + notifications on the track page. Identity is
 // the guest session token from request number + contact proof.
 // Updates arrive by realtime stream with a 4-second polling fallback,
 // so admin replies and pictures appear without manual refresh.
 export default function GuestRepairChat({ guestToken, requestNumber }) {
+  const navigate = useNavigate();
+  const [searchParams, setSearchParams] = useSearchParams();
+  // Chat opens as its own full-screen page (modal route ?chat=1,
+  // MJ Jan 1, 2027) instead of a small card on the track page.
+  // Browser/native back closes it; the deep link opens it directly.
+  const chatOpen = searchParams.get("chat") === "1";
+  const openedByClickRef = useRef(false);
+  useVisualViewportHeight(chatOpen);
+
+  function openChat() {
+    openedByClickRef.current = true;
+    setSearchParams((current) => {
+      const next = new URLSearchParams(current);
+      next.set("chat", "1");
+      return next;
+    });
+  }
+
+  function closeChat() {
+    if (openedByClickRef.current) {
+      openedByClickRef.current = false;
+      navigate(-1);
+      return;
+    }
+    setSearchParams((current) => {
+      const next = new URLSearchParams(current);
+      next.delete("chat");
+      return next;
+    }, { replace: true });
+  }
+
   const [conversation, setConversation] = useState(null);
   const [notifications, setNotifications] = useState([]);
   const [unreadNotifications, setUnreadNotifications] = useState(0);
@@ -131,6 +166,9 @@ export default function GuestRepairChat({ guestToken, requestNumber }) {
     loadAll().catch(() => {});
   }
 
+  const lastMessage = conversation?.messages?.[conversation.messages.length - 1];
+  const unreadChat = Number(conversation?.unreadCount || 0);
+
   return (
     <section id="repair-chat" className="mt-4 scroll-mt-24 rounded-[20px] border border-white/10 bg-white/5 p-4 sm:p-5" aria-label="Chat with FixHub">
       <div className="flex flex-wrap items-start justify-between gap-2">
@@ -146,24 +184,66 @@ export default function GuestRepairChat({ guestToken, requestNumber }) {
         </span>
       </div>
 
-      <div className="mt-3">
-        <RepairChatPanel
-          messages={conversation?.messages || []}
-          mineRole="customer"
-          loading={loading}
-          error={error}
-          sending={sending}
-          onSend={handleSend}
-          onRetryLoad={() => { setLoading(true); loadAll().catch(() => {}); }}
-          emptyText="No messages yet. Ask FixHub about your repair, or send a picture of the problem."
-          placeholder="Message FixHub..."
-          quickReplies={[
-            "Hello, how is my repair going?",
-            "How much is the estimate?",
-            "When can I pick it up?"
-          ]}
-        />
-      </div>
+      <button
+        type="button"
+        onClick={openChat}
+        className="mt-3 flex w-full items-center gap-3 rounded-2xl border border-white/10 bg-white/5 px-4 py-3.5 text-left transition hover:bg-white/10"
+        aria-label={unreadChat ? `Open chat, ${unreadChat} unread` : "Open chat"}
+      >
+        <ChatAvatar name="FixHub Isabela" />
+        <span className="min-w-0 flex-1">
+          <span className="flex items-center gap-2 font-semibold text-white">
+            FixHub Isabela
+            {unreadChat ? <span className="fx-chat-badge">{unreadChat > 9 ? "9+" : unreadChat}</span> : null}
+          </span>
+          <span className="mt-0.5 block truncate text-sm text-slate-400">
+            {loading && !conversation
+              ? "Loading chat..."
+              : lastMessage?.text || (lastMessage?.attachments?.length ? "Sent a picture" : "No messages yet. Tap to message FixHub.")}
+          </span>
+        </span>
+        <span className="inline-flex shrink-0 items-center gap-1.5 rounded-full bg-brand-500 px-4 py-2 text-sm font-semibold text-white">
+          <MessageSquare size={15} /> Open chat
+        </span>
+      </button>
+
+      {chatOpen ? createPortal(
+        <div className="fx-chat-overlay" role="dialog" aria-modal="true" aria-label="Chat with FixHub">
+          <div className="fx-chat-head">
+            <button type="button" aria-label="Back to repair tracking" onClick={closeChat} className="fx-chat-iconbtn">
+              <ArrowLeft size={18} />
+            </button>
+            <ChatAvatar name="FixHub Isabela" online={realtimeLive} />
+            <div className="min-w-0 flex-1">
+              <p className="truncate font-bold leading-tight" style={{ color: "var(--fx-text)" }}>FixHub Isabela</p>
+              <p className="truncate text-xs" style={{ color: "var(--fx-dim)" }}>
+                {[requestNumber, realtimeLive ? "Live" : "Auto-updating"].filter(Boolean).join(" · ")}
+              </p>
+            </div>
+          </div>
+          <div className="min-h-0 flex-1">
+            <RepairChatPanel
+              fill
+              messages={conversation?.messages || []}
+              mineRole="customer"
+              loading={loading}
+              error={error}
+              sending={sending}
+              onSend={handleSend}
+              onRetryLoad={() => { setLoading(true); loadAll().catch(() => {}); }}
+              emptyText="No messages yet. Ask FixHub about your repair, or send a picture of the problem."
+              placeholder="Message..."
+              peerName="FixHub"
+              quickReplies={[
+                "Hello, how is my repair going?",
+                "How much is the estimate?",
+                "When can I pick it up?"
+              ]}
+            />
+          </div>
+        </div>,
+        document.body
+      ) : null}
 
       <div className="mt-4 border-t border-white/10 pt-3">
         <div className="flex items-center justify-between gap-2">

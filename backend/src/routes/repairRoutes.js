@@ -37,6 +37,7 @@ import {
   getPublicQueue,
   getRepairMessageTemplates,
   linkInventoryPartToRepair,
+  removeRepairPhoto,
   listAdminQueue,
   listEstimateRates,
   listInventory,
@@ -151,6 +152,7 @@ router.delete("/:id/parts/:partEntryId", ...adminOnly, unlinkRepairPart);
 router.patch("/:id/costing", ...adminOnly, updateRepairCosting);
 router.patch("/:id/warranty", ...adminOnly, updateRepairWarranty);
 router.post("/:id/photos/link", ...adminOnly, addRepairPhotoLink);
+router.post("/:id/photos/remove", ...adminOnly, removeRepairPhoto);
 router.patch("/:id/photo-consent", ...adminOnly, updateRepairPhotoConsent);
 
 export default router;

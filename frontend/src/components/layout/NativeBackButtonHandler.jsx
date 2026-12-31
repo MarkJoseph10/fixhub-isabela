@@ -38,6 +38,11 @@ export default function NativeBackButtonHandler() {
     let removeListener = () => {};
 
     CapacitorApp.addListener("backButton", () => {
+      // Force-update gate is up: Back exits, nothing else.
+      if (window.__fixhubForceUpdate) {
+        CapacitorApp.exitApp();
+        return;
+      }
       const { pathname, isAdmin: currentIsAdmin, isSeller: currentIsSeller } = latestStateRef.current;
       const homeRoute = getNativeHomeRoute({ isAdmin: currentIsAdmin, isSeller: currentIsSeller });
       const onAuthRoute = isNativeAuthRoute(pathname);

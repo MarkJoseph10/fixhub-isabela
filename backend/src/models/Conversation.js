@@ -151,7 +151,7 @@ const conversationSchema = new Schema(
   {
     contextType: {
       type: String,
-      enum: ["product", "order", "repair"],
+      enum: ["product", "order", "repair", "contact"],
       default: "product"
     },
     product: {
@@ -178,6 +178,24 @@ const conversationSchema = new Schema(
       default: null
     },
     guestName: {
+      type: String,
+      default: "",
+      trim: true
+    },
+    // Contact-form guests (no account, no repair yet): reply path is
+    // the email/contact they gave. Admin-only in serializers.
+    guestEmail: {
+      type: String,
+      default: "",
+      trim: true,
+      lowercase: true
+    },
+    guestContact: {
+      type: String,
+      default: "",
+      trim: true
+    },
+    contactReference: {
       type: String,
       default: "",
       trim: true

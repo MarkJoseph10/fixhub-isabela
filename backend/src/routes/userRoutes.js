@@ -7,6 +7,7 @@ import {
   getSellerApplications,
   getSellerDashboardSummary,
   getTechnicianApplications,
+  getAdminUsersOverview,
   getUsers,
   getWishlist,
   requestSellerPayout,
@@ -34,6 +35,7 @@ const profileUploadLimit = createRateLimiter({
 
 // Seller appeal endpoints stay under /api/users to reuse the authenticated user context.
 router.get("/", protect, authorize("admin"), getUsers);
+router.get("/admin/overview", protect, authorize("admin"), getAdminUsersOverview);
 router.get("/me/profile", protect, getMyAccountProfile);
 router.put("/me/profile", protect, profileUploadLimit, upload.single("avatar"), updateMyAccountProfile);
 router.put("/me/password", protect, updateMyPassword);

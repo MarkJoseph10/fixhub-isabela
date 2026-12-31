@@ -46,6 +46,13 @@ export async function protect(req, _, next) {
       await user.save();
     }
 
+    // Last-activity for the Admin Users counts: one quiet write at
+    // most every 15 minutes per signed-in user, never blocking.
+    const lastActive = user.presence?.lastActiveAt || user.lastLoginAt;
+    if (!lastActive || Date.now() - new Date(lastActive).getTime() > 15 * 60 * 1000) {
+      User.updateOne({ _id: user._id }, { $set: { "presence.lastActiveAt": new Date() } }).catch(() => {});
+    }
+
     req.user = user;
     next();
   } catch {

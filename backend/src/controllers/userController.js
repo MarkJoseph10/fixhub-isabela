@@ -10,6 +10,13 @@ import { getOrCreateStoreSettings } from "../services/storeSettingsService.js";
 import { recordActivity } from "../services/activityLogService.js";
 import { isValidEmail, isValidPhone, normalizePhilippinePhone } from "../utils/validators.js";
 import { sanitizeSellerApplication, sanitizeSellerProfile } from "../utils/sanitizeUser.js";
+import { RepairRequest } from "../models/RepairRequest.js";
+import { Bid } from "../models/Bid.js";
+import {
+  computeUserStats,
+  filterAdminUsers,
+  serializeAdminUser
+} from "../services/adminUsersService.js";
 
 function generatePayoutReference(prefix = "PO") {
   const now = new Date();
@@ -356,6 +363,57 @@ export const getUsers = asyncHandler(async (_, res) => {
     })
   );
   res.json(users);
+});
+
+// Admin Users overview: counts + newest-first list with masked
+// contact details. Admin accounts are not counted as users. Only
+// counts of bookings/bids are exposed, never money or private logs.
+export const getAdminUsersOverview = asyncHandler(async (req, res) => {
+  const filter = ["all", "new", "active", "inactive"].includes(String(req.query.filter || "all"))
+    ? String(req.query.filter || "all")
+    : "all";
+  const search = String(req.query.search || "").slice(0, 120);
+  const limit = Math.min(200, Math.max(1, Number(req.query.limit || 100) || 100));
+  const now = new Date();
+
+  const users = await User.find({ role: { $ne: "admin" } })
+    .select("name email phone role createdAt lastLoginAt presence")
+    .sort({ createdAt: -1 })
+    .lean();
+  const stats = computeUserStats(users, now);
+  const matched = filterAdminUsers(users, { filter, search }, now);
+  const page = matched.slice(0, limit);
+
+  const [repairs, bids] = await Promise.all([
+    RepairRequest.find({}).select("customer").lean(),
+    Bid.find({}).select("userId").lean()
+  ]);
+  const bookingCounts = new Map();
+  for (const repair of repairs) {
+    const key = String(repair.customer || "");
+    if (key) bookingCounts.set(key, (bookingCounts.get(key) || 0) + 1);
+  }
+  const bidCounts = new Map();
+  for (const bid of bids) {
+    const key = String(bid.userId || "");
+    if (key) bidCounts.set(key, (bidCounts.get(key) || 0) + 1);
+  }
+
+  res.json({
+    stats,
+    filter,
+    totalMatched: matched.length,
+    users: page.map((user) =>
+      serializeAdminUser(
+        user,
+        {
+          bookings: bookingCounts.get(String(user._id)) || 0,
+          bids: bidCounts.get(String(user._id)) || 0
+        },
+        now
+      )
+    )
+  });
 });
 
 export const applyAsSeller = asyncHandler(async (req, res) => {

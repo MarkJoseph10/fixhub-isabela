@@ -1157,3 +1157,307 @@ button, a, select, input, textarea, summary {
   .fx-slide-row { scroll-snap-type: none; }
   html { scroll-behavior: auto; }
 }
+
+/* ---------- bidding watcher visuals (Jan 1, 2027) ---------- */
+.fx-live-dot {
+  width: 7px; height: 7px; border-radius: 999px; background: #fff;
+  box-shadow: 0 0 0 0 rgba(255,255,255,0.7);
+  animation: fx-live-pulse 1.6s ease-out infinite;
+}
+@keyframes fx-live-pulse {
+  0% { box-shadow: 0 0 0 0 rgba(255,255,255,0.55); }
+  70% { box-shadow: 0 0 0 6px rgba(255,255,255,0); }
+  100% { box-shadow: 0 0 0 0 rgba(255,255,255,0); }
+}
+.fx-bid-box {
+  border: 1px solid var(--fx-line);
+  border-radius: 0.9rem;
+  padding: 0.5rem 0.7rem;
+  background: var(--fx-chip);
+  min-width: 0;
+}
+.fx-bid-box p {
+  font-size: 10px; font-weight: 800; letter-spacing: 0.12em;
+  text-transform: uppercase; color: var(--fx-dim);
+}
+.fx-bid-box span {
+  display: flex; align-items: center; gap: 0.4rem; margin-top: 2px;
+  font-size: clamp(16px, 4.6vw, 20px); font-weight: 900; line-height: 1.15;
+  color: var(--fx-text); font-variant-numeric: tabular-nums;
+  overflow-wrap: break-word;
+}
+.fx-bid-box.text-center span { justify-content: center; }
+.fx-watch-btn {
+  display: inline-flex; align-items: center; justify-content: center; gap: 0.4rem;
+  min-height: 2.75rem; padding: 0.6rem 0.9rem; border-radius: 999px;
+  font-size: 0.875rem; font-weight: 800; color: var(--fx-text);
+  background: var(--fx-chip); border: 1.5px solid var(--fx-line);
+  transition: background 0.2s ease, border-color 0.2s ease, transform 0.15s ease;
+  white-space: nowrap;
+}
+.fx-watch-btn:active { transform: scale(0.97); }
+.fx-watch-btn.is-watching {
+  color: #fff; border-color: transparent;
+  background: linear-gradient(120deg, #e11d48, #be123c);
+  box-shadow: 0 10px 22px -10px rgba(225,29,72,0.8);
+}
+/* Swipe photo gallery: snap slides, dots, thumbnails, full view. */
+.fx-gallery {
+  display: flex; overflow-x: auto; scroll-snap-type: x mandatory;
+  scrollbar-width: none; -webkit-overflow-scrolling: touch;
+  scroll-behavior: smooth;
+}
+.fx-gallery::-webkit-scrollbar { display: none; }
+.fx-gallery > * { scroll-snap-align: center; scroll-snap-stop: always; flex: 0 0 100%; min-width: 0; }
+.fx-gallery-dots { display: flex; justify-content: center; gap: 6px; padding: 8px 0 2px; }
+.fx-gallery-dots button {
+  width: 8px; height: 8px; border-radius: 999px; padding: 0;
+  background: var(--fx-track); border: 0; transition: all 0.2s ease;
+}
+.fx-gallery-dots button.is-active { width: 22px; background: var(--fx-acc2); }
+.fx-lightbox {
+  position: fixed; inset: 0; z-index: 80; background: rgba(2,6,16,0.96);
+  display: flex; flex-direction: column;
+  padding: calc(0.75rem + env(safe-area-inset-top, 0px)) 0.75rem calc(0.75rem + env(safe-area-inset-bottom, 0px));
+}
+.fx-lightbox .fx-gallery { flex: 1; align-items: center; }
+.fx-lightbox img { max-height: 100%; width: 100%; object-fit: contain; }
+/* Sticky bid bar on the detail page: numbers + Watch + Bid now. */
+.fx-bid-bar {
+  border: 1px solid var(--fx-line);
+  background: var(--fx-nav);
+  backdrop-filter: blur(18px); -webkit-backdrop-filter: blur(18px);
+  box-shadow: 0 18px 40px -16px rgba(0,0,0,0.5);
+  border-radius: 1.1rem;
+}
+@media (prefers-reduced-motion: reduce) {
+  .fx-live-dot { animation: none; }
+  .fx-gallery { scroll-behavior: auto; }
+}
+
+/* Modern Messages interface (MJ Jan 1, 2027): inbox + thread that
+   feels like a current messaging app, in every FixHub theme.
+   All colors come from the --fx-* theme variables. */
+.fx-chat-shell {
+  border: 1px solid var(--fx-line);
+  background: var(--fx-card);
+  border-radius: 1.75rem;
+  box-shadow: var(--fx-shadow);
+  overflow: hidden;
+}
+.fx-chat-inbox { background: var(--fx-card); }
+.fx-chat-thread { background: var(--fx-card2); }
+.fx-chat-row {
+  display: flex; gap: 0.75rem; width: 100%; text-align: left;
+  padding: 0.8rem 0.9rem; border-radius: 1.25rem;
+  border: 1px solid transparent; background: transparent;
+  transition: background 0.15s ease, border-color 0.15s ease, transform 0.15s ease;
+}
+.fx-chat-row:hover { background: var(--fx-chip); }
+.fx-chat-row:active { transform: scale(0.99); }
+.fx-chat-row.is-active { background: var(--fx-accsoft); border-color: var(--fx-line); }
+.fx-chat-row.is-unread .fx-chat-name { font-weight: 800; }
+.fx-chat-name { color: var(--fx-text); font-weight: 650; }
+.fx-chat-sub { color: var(--fx-dim); }
+.fx-chat-preview { color: var(--fx-dim); }
+.fx-chat-row.is-unread .fx-chat-preview { color: var(--fx-text); font-weight: 600; }
+.fx-chat-time { color: var(--fx-faint); font-size: 0.68rem; white-space: nowrap; }
+.fx-chat-row.is-unread .fx-chat-time { color: var(--fx-acctext); font-weight: 700; }
+.fx-chat-avatar {
+  position: relative; flex: 0 0 auto; width: 3rem; height: 3rem;
+  border-radius: 999px; display: flex; align-items: center; justify-content: center;
+  color: var(--fx-onacc); font-weight: 800; font-size: 1rem; overflow: visible;
+  background: linear-gradient(135deg, var(--fx-acc1), var(--fx-acc2));
+}
+.fx-chat-avatar img { width: 100%; height: 100%; object-fit: cover; border-radius: 999px; }
+.fx-chat-avatar.sm { width: 2.25rem; height: 2.25rem; font-size: 0.8rem; }
+.fx-chat-online {
+  position: absolute; right: 0; bottom: 0; width: 0.8rem; height: 0.8rem;
+  border-radius: 999px; background: #22c55e; border: 2px solid var(--fx-card);
+}
+.fx-chat-badge {
+  min-width: 1.35rem; height: 1.35rem; padding: 0 0.35rem;
+  display: inline-flex; align-items: center; justify-content: center;
+  border-radius: 999px; color: var(--fx-onacc); font-size: 0.7rem; font-weight: 800;
+  background: linear-gradient(135deg, var(--fx-acc1), var(--fx-acc2));
+}
+.fx-chat-search {
+  display: flex; align-items: center; gap: 0.6rem;
+  border: 1px solid var(--fx-line); background: var(--fx-input);
+  border-radius: 999px; padding: 0.65rem 1rem; color: var(--fx-dim);
+}
+.fx-chat-search input { background: transparent; border: 0; outline: 0; width: 100%; color: var(--fx-text); font-size: 0.9rem; }
+.fx-chat-search input::placeholder { color: var(--fx-faint); }
+.fx-chat-filter {
+  min-height: 2.5rem; padding: 0.45rem 1rem; border-radius: 999px; white-space: nowrap;
+  border: 1px solid var(--fx-line); background: var(--fx-chip);
+  color: var(--fx-dim); font-size: 0.82rem; font-weight: 650; transition: all 0.15s ease;
+}
+.fx-chat-filter.is-active {
+  color: var(--fx-onacc); border-color: transparent;
+  background: linear-gradient(120deg, var(--fx-acc1), var(--fx-acc2));
+}
+.fx-chat-head {
+  position: sticky; top: 0; z-index: 5;
+  display: flex; align-items: center; gap: 0.7rem;
+  padding: 0.7rem 0.9rem; border-bottom: 1px solid var(--fx-line);
+  background: var(--fx-nav); backdrop-filter: blur(16px); -webkit-backdrop-filter: blur(16px);
+}
+.fx-chat-iconbtn {
+  width: 2.75rem; height: 2.75rem; flex: 0 0 auto;
+  display: inline-flex; align-items: center; justify-content: center;
+  border-radius: 999px; border: 1px solid var(--fx-line);
+  background: var(--fx-chip); color: var(--fx-text); transition: all 0.15s ease;
+}
+.fx-chat-iconbtn:hover { background: var(--fx-accsoft); }
+.fx-chat-iconbtn:active { transform: scale(0.95); }
+.fx-chat-iconbtn:disabled { opacity: 0.45; }
+.fx-chat-scroll { scroll-behavior: smooth; }
+.fx-chat-date {
+  display: flex; justify-content: center; margin: 0.9rem 0 0.4rem;
+}
+.fx-chat-date span {
+  font-size: 0.68rem; font-weight: 700; letter-spacing: 0.04em;
+  color: var(--fx-dim); background: var(--fx-chip);
+  border: 1px solid var(--fx-line); border-radius: 999px; padding: 0.25rem 0.7rem;
+}
+.fx-chat-bubble {
+  max-width: 82%; padding: 0.6rem 0.85rem 0.45rem;
+  font-size: 0.925rem; line-height: 1.45; word-break: break-word;
+  box-shadow: 0 6px 18px -12px rgba(0,0,0,0.55);
+  animation: fx-chat-in 0.18s ease both;
+}
+@media (min-width: 640px) { .fx-chat-bubble { max-width: 68%; } }
+.fx-chat-bubble.mine {
+  color: var(--fx-onacc); border-radius: 1.35rem 1.35rem 0.35rem 1.35rem;
+  background: linear-gradient(135deg, var(--fx-acc1), var(--fx-acc2));
+}
+.fx-chat-bubble.theirs {
+  color: var(--fx-text); border-radius: 1.35rem 1.35rem 1.35rem 0.35rem;
+  background: var(--fx-card); border: 1px solid var(--fx-line);
+}
+.fx-chat-meta { margin-top: 0.25rem; font-size: 0.65rem; text-align: right; opacity: 0.75; }
+.fx-chat-bubble.theirs .fx-chat-meta { color: var(--fx-faint); opacity: 1; }
+@keyframes fx-chat-in {
+  from { opacity: 0; transform: translateY(6px) scale(0.98); }
+  to { opacity: 1; transform: none; }
+}
+.fx-chat-typing { display: inline-flex; gap: 4px; align-items: center; padding: 0.7rem 0.9rem; }
+.fx-chat-typing i {
+  width: 7px; height: 7px; border-radius: 999px; background: var(--fx-dim);
+  animation: fx-chat-blink 1.1s infinite ease-in-out;
+}
+.fx-chat-typing i:nth-child(2) { animation-delay: 0.15s; }
+.fx-chat-typing i:nth-child(3) { animation-delay: 0.3s; }
+@keyframes fx-chat-blink {
+  0%, 60%, 100% { transform: translateY(0); opacity: 0.45; }
+  30% { transform: translateY(-3px); opacity: 1; }
+}
+.fx-chat-composer {
+  position: sticky; bottom: 0; z-index: 5;
+  border-top: 1px solid var(--fx-line);
+  background: var(--fx-nav); backdrop-filter: blur(16px); -webkit-backdrop-filter: blur(16px);
+  padding: 0.6rem 0.7rem calc(0.6rem + env(safe-area-inset-bottom, 0px));
+}
+.fx-chat-input {
+  flex: 1; min-width: 0; resize: none; max-height: 7.5rem;
+  border: 1px solid var(--fx-line); background: var(--fx-input); color: var(--fx-text);
+  border-radius: 1.6rem; padding: 0.7rem 1rem; font-size: 0.925rem; outline: none;
+}
+.fx-chat-input:focus { border-color: var(--fx-acc1); }
+.fx-chat-input::placeholder { color: var(--fx-faint); }
+.fx-chat-send {
+  width: 2.9rem; height: 2.9rem; flex: 0 0 auto; border-radius: 999px;
+  display: inline-flex; align-items: center; justify-content: center;
+  color: var(--fx-onacc); border: 0;
+  background: linear-gradient(135deg, var(--fx-acc1), var(--fx-acc2));
+  box-shadow: 0 12px 24px -12px var(--fx-acc2); transition: all 0.15s ease;
+}
+.fx-chat-send:active { transform: scale(0.94); }
+.fx-chat-send:disabled { opacity: 0.4; box-shadow: none; }
+.fx-chat-quick {
+  flex: 0 0 auto; min-height: 2.4rem; padding: 0.4rem 0.85rem; border-radius: 999px;
+  border: 1px solid var(--fx-line); background: var(--fx-chip);
+  color: var(--fx-text); font-size: 0.78rem; font-weight: 600; white-space: nowrap;
+}
+.fx-chat-quick:hover { background: var(--fx-accsoft); }
+.fx-chat-skeleton {
+  border-radius: 1.25rem; background: var(--fx-chip);
+  animation: fx-chat-pulse 1.2s ease-in-out infinite;
+}
+@keyframes fx-chat-pulse { 0%, 100% { opacity: 0.55; } 50% { opacity: 1; } }
+@media (prefers-reduced-motion: reduce) {
+  .fx-chat-bubble, .fx-chat-typing i, .fx-chat-skeleton { animation: none; }
+  .fx-chat-scroll { scroll-behavior: auto; }
+}
+.fx-chat-shell { max-width: 100%; }
+.fx-chat-shell > * { min-width: 0; }
+.fx-chat-thread, .fx-chat-inbox { min-width: 0; max-width: 100%; }
+.fx-chat-bubble { max-width: min(82%, 34rem); }
+@media (max-width: 639px) { .fx-chat-bubble { max-width: calc(100vw - 7.5rem); } }
+
+/* Full-screen chat thread page (MJ Jan 1, 2027): the thread is its
+   own page filling the viewport — sticky header, scrolling
+   messages, sticky composer above safe area / keyboard. No page
+   title, head card, navbar, or bottom nav on this route. Height
+   tracks --fx-vvh (visualViewport) so the keyboard never covers
+   the composer; 100dvh is the fallback. */
+.fx-chat-page {
+  height: 100vh;
+  height: var(--fx-vvh, 100dvh);
+  overflow: hidden;
+  background: var(--fx-card2);
+}
+.fx-chat-page .fx-chat-head {
+  flex-shrink: 0;
+  padding-top: calc(0.65rem + env(safe-area-inset-top, 0px));
+}
+.fx-chat-page .fx-chat-inbox { background: var(--fx-card); }
+@media (min-width: 1280px) {
+  .fx-chat-page .fx-chat-thread { border-left: 1px solid var(--fx-line); }
+}
+/* Inbox keeps its shell, but the list scrolls inside a bounded
+   height instead of growing the page. */
+.fx-chat-shell-inbox {
+  height: calc(100dvh - 15.5rem);
+  min-height: 26rem;
+}
+body.native-app .fx-chat-shell-inbox { height: calc(100dvh - 18rem); }
+@media (min-width: 1280px) {
+  .fx-chat-shell-inbox { height: calc(100dvh - 14rem); }
+  body.native-app .fx-chat-shell-inbox { height: calc(100dvh - 15rem); }
+}
+/* Guest track chat full-screen overlay (modal route ?chat=1). */
+.fx-chat-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 90;
+  height: 100vh;
+  height: var(--fx-vvh, 100dvh);
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  background: var(--fx-card2);
+}
+.fx-chat-overlay .fx-chat-head {
+  flex-shrink: 0;
+  padding-top: calc(0.65rem + env(safe-area-inset-top, 0px));
+}
+/* RepairChatPanel fill variant: thread + composer fill the page. */
+.fx-chat-fill {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  min-height: 0;
+  border: 0;
+  border-radius: 0;
+  box-shadow: none;
+}
+.fx-chat-fill .fx-chat-composer { flex-shrink: 0; }
+/* Composer input: one clean line, placeholder never clips. */
+.fx-chat-input { height: 2.9rem; line-height: 1.35; }
+/* .fx-chat-iconbtn display must not beat Tailwind's hidden on phone
+   (camera button squeezed the composer input). */
+@media (max-width: 639px) {
+  .fx-chat-iconbtn.hidden { display: none; }
+}

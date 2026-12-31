@@ -263,7 +263,9 @@ export const registerUser = asyncHandler(async (req, res) => {
     birthDate: parsedBirthDate,
     gender: normalizedGender,
     authProvider: "local",
-    role: "customer"
+    role: "customer",
+    lastLoginAt: new Date(),
+    presence: { lastActiveAt: new Date() }
   });
 
   const token = createToken(user._id, user.role, env.jwtSecret, user.tokenVersion || 0);

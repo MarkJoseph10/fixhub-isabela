@@ -138,8 +138,16 @@ export const getPublicEstimate = asyncHandler(async (req, res) => {
   // "not_sure" means the customer did not pick a device: only all-device
   // rates may match, same as a blank device.
   const deviceType = rawDevice === "not_sure" ? "" : rawDevice;
-  const issue = trimText(req.body?.issue || req.query?.issue);
   const issueKey = trimText(req.body?.issueKey || req.query?.issueKey).toLowerCase();
+  // The only free text in the public estimate is the unit brand/model
+  // (MJ, Jan 1). The issue text is derived from the picked choice; a
+  // typed issue from an older build is kept only for legacy keyword
+  // rate matching when no choice was picked.
+  const brand = trimText(req.body?.brand || req.query?.brand).slice(0, 60);
+  const model = trimText(req.body?.model || req.query?.model).slice(0, 60);
+  const issue = issueKey
+    ? issueChoiceFor(serviceKey, issueKey)?.label || ""
+    : trimText(req.body?.issue || req.query?.issue);
   if (!REPAIR_SERVICES.some((service) => service.key === serviceKey)) {
     throw new ApiError(400, "Please choose a repair service");
   }
@@ -150,6 +158,8 @@ export const getPublicEstimate = asyncHandler(async (req, res) => {
   res.json({
     serviceKey,
     deviceType,
+    brand,
+    model,
     issue,
     issueKey,
     estimate: buildEstimate(rates, { serviceKey, deviceType, issue, issueKey }),
@@ -517,7 +527,11 @@ export const updateRepairWarranty = asyncHandler(async (req, res) => {
   res.json({ message: "Warranty saved.", repairRequest: serializeRepairRequest(repair, req.user) });
 });
 
-// --- 7. Before/after photos by link + consent flag ---
+// --- 7. Before/after photos + consent flag ---
+// The UI adds photos with Add picture / Take photo buttons through the
+// repair attachments upload. The link endpoint below stays only for
+// API compatibility with older clients; no screen shows a photo-link
+// field anymore, and link-based photos already stored still display.
 export const addRepairPhotoLink = asyncHandler(async (req, res) => {
   const repair = await loadRepair(req.params.id);
   const kind = trimText(req.body.kind).toLowerCase();
@@ -532,6 +546,22 @@ export const addRepairPhotoLink = asyncHandler(async (req, res) => {
   appendTimeline(repair, req.user, "Photo added", `${kind === "before" ? "Before" : "After"} photo linked.`);
   await repair.save();
   res.json({ message: "Photo linked.", repairRequest: serializeRepairRequest(repair, req.user) });
+});
+
+export const removeRepairPhoto = asyncHandler(async (req, res) => {
+  const repair = await loadRepair(req.params.id);
+  const kind = trimText(req.body.kind).toLowerCase();
+  const url = trimText(req.body.url);
+  if (!["before", "after"].includes(kind)) throw new ApiError(400, "Photo kind must be before or after");
+  if (!url) throw new ApiError(400, "Choose a photo to remove");
+  const field = kind === "before" ? "beforeRepairAttachments" : "afterRepairAttachments";
+  const items = repair[field] || [];
+  const index = items.findIndex((item) => item?.url === url);
+  if (index === -1) throw new ApiError(404, "That photo is no longer on this repair");
+  repair[field] = items.filter((_, i) => i !== index);
+  appendTimeline(repair, req.user, "Photo removed", `${kind === "before" ? "Before" : "After"} photo removed.`);
+  await repair.save();
+  res.json({ message: "Photo removed.", repairRequest: serializeRepairRequest(repair, req.user) });
 });
 
 export const updateRepairPhotoConsent = asyncHandler(async (req, res) => {

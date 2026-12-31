@@ -18,6 +18,10 @@ const contactMessageSchema = new Schema(
       required: true,
       trim: true
     },
+    contactNumber: { type: String, default: "", trim: true },
+    requestNumber: { type: String, default: "", trim: true },
+    reference: { type: String, default: "", trim: true },
+    conversationId: { type: String, default: "", trim: true },
     status: {
       type: String,
       enum: ["new", "read", "resolved"],

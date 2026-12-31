@@ -10,7 +10,8 @@ export default function ContactPage() {
   const { settings } = useStoreSettings();
   const shop = settings.shop || {};
   const facebookUrl = settings.socialLinks?.facebook || "";
-  const [form, setForm] = useState({ name: "", email: "", message: "" });
+  const [form, setForm] = useState({ name: "", email: "", contactNumber: "", requestNumber: "", message: "", website: "" });
+  const [reference, setReference] = useState("");
   const [status, setStatus] = useState("");
   const [error, setError] = useState("");
   const [submitting, setSubmitting] = useState(false);
@@ -29,11 +30,13 @@ export default function ContactPage() {
     setSubmitting(true);
     setError("");
     setStatus("");
+    setReference("");
 
     try {
       const { data } = await api.post("/contact", form);
-      setStatus(data.message || "Your message has been sent.");
-      setForm((current) => ({ ...current, message: "" }));
+      setStatus(data.message || "Your message has been sent to FixHub.");
+      setReference(data.reference || "");
+      setForm((current) => ({ ...current, message: "", requestNumber: "" }));
     } catch (requestError) {
       setError(requestError.response?.data?.message || "Unable to send your message right now.");
     } finally {
@@ -125,6 +128,29 @@ export default function ContactPage() {
               placeholder="Email"
               className="rounded-2xl border border-white/10 bg-slate-950/40 px-4 py-3 text-white outline-none"
             />
+            <input
+              value={form.contactNumber}
+              onChange={(event) => setForm((current) => ({ ...current, contactNumber: event.target.value }))}
+              placeholder="Contact number (optional)"
+              inputMode="tel"
+              autoComplete="tel"
+              className="rounded-2xl border border-white/10 bg-slate-950/40 px-4 py-3 text-white outline-none"
+            />
+            <input
+              value={form.requestNumber}
+              onChange={(event) => setForm((current) => ({ ...current, requestNumber: event.target.value }))}
+              placeholder="Request number if booked (optional, e.g. RPR-...)"
+              autoComplete="off"
+              className="rounded-2xl border border-white/10 bg-slate-950/40 px-4 py-3 text-white outline-none"
+            />
+            <input
+              value={form.website}
+              onChange={(event) => setForm((current) => ({ ...current, website: event.target.value }))}
+              tabIndex={-1}
+              autoComplete="off"
+              aria-hidden="true"
+              className="hidden"
+            />
             <textarea
               required
               rows={8}
@@ -134,8 +160,17 @@ export default function ContactPage() {
               className="rounded-2xl border border-white/10 bg-slate-950/40 px-4 py-3 text-white outline-none md:col-span-2"
             />
           </div>
-          {error && <div className="mt-4 rounded-2xl bg-rose-500/10 px-4 py-3 text-sm text-rose-200">{error}</div>}
-          {status && <div className="mt-4 rounded-2xl bg-emerald-500/10 px-4 py-3 text-sm text-emerald-200">{status}</div>}
+          {error && <div className="mt-4 rounded-2xl bg-rose-500/10 px-4 py-3 text-sm text-rose-200" role="alert">{error} Your message was not sent.</div>}
+          {status && (
+            <div className="mt-4 rounded-2xl bg-emerald-500/10 px-4 py-3 text-sm text-emerald-200" role="status">
+              {status}
+              {reference ? <span className="mt-1 block font-semibold">Reference: {reference}</span> : null}
+              <span className="mt-1 block text-emerald-100/80">
+                Keep your reference. Replies go to your email; if you booked a repair, you can also
+                follow the chat on the track page.
+              </span>
+            </div>
+          )}
           <button
             disabled={submitting}
             className="mt-6 rounded-2xl bg-brand-500 px-5 py-3 font-semibold text-white transition duration-300 hover:bg-brand-600 disabled:opacity-60"

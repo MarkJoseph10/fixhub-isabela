@@ -339,7 +339,7 @@ export default function ProfilePage() {
 
                 <label className={`mt-5 inline-flex cursor-pointer items-center justify-center gap-2 rounded-full bg-brand-500 px-4 py-2 text-sm font-semibold text-white transition hover:bg-brand-600 ${isNativeApp ? "w-full" : ""}`}>
                   <Camera size={16} />
-                  Upload profile picture
+                  Add profile picture
                   <input type="file" accept="image/*" className="hidden" onChange={handleAvatarSelect} />
                 </label>
                 {nativeMediaEnabled ? (

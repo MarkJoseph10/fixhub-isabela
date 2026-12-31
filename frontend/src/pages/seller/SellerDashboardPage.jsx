@@ -390,7 +390,7 @@ export default function SellerDashboardPage() {
                   {profile?.avatar ? <img src={withAbsoluteUrl(profile.avatar)} alt="Store logo" className="h-full w-full object-cover" /> : <div className="flex h-full items-center justify-center text-sm text-slate-400">Store logo preview</div>}
                 </div>
                 <label className="inline-flex cursor-pointer items-center justify-center rounded-2xl border border-white/10 bg-white/5 px-4 py-3 text-sm text-white transition hover:bg-white/10">
-                  {uploading.avatar ? "Uploading..." : "Upload store logo"}
+                  {uploading.avatar ? "Uploading..." : "Add logo picture"}
                   <input type="file" accept="image/*" onChange={(event) => handleMediaUpload("avatar", event)} className="hidden" />
                 </label>
               </div>
@@ -399,7 +399,7 @@ export default function SellerDashboardPage() {
                   {profile?.banner ? <img src={withAbsoluteUrl(profile.banner)} alt="Store banner" className="h-full w-full object-cover" /> : <div className="flex h-full items-center justify-center text-sm text-slate-400">Store banner preview</div>}
                 </div>
                 <label className="inline-flex cursor-pointer items-center justify-center rounded-2xl border border-white/10 bg-white/5 px-4 py-3 text-sm text-white transition hover:bg-white/10">
-                  {uploading.banner ? "Uploading..." : "Upload store banner"}
+                  {uploading.banner ? "Uploading..." : "Add banner picture"}
                   <input type="file" accept="image/*" onChange={(event) => handleMediaUpload("banner", event)} className="hidden" />
                 </label>
               </div>

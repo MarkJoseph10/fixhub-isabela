@@ -37,6 +37,7 @@ const GROUPS = [
       { to: "/admin/queue", label: "Walk-in queue", caption: "Issue and serve numbers", icon: Ticket },
       { to: "/admin/bidding", label: "Bidding", caption: "Listings, bids, winner", icon: Gavel },
       { to: "/admin/messages", label: "Messages", caption: "Customer repair chats", icon: MessageSquare },
+      { to: "/admin/users", label: "Users", caption: "New and active users", icon: Users },
       { to: "/admin/customers", label: "Customers", caption: "List and phone history", icon: Users }
     ]
   },
@@ -75,14 +76,15 @@ export default function AdminHomePage() {
   const [openGroups, setOpenGroups] = useState(() => new Set(["Work today"]));
 
   const loadDashboard = useCallback(async () => {
-    const [repairsRes, queueRes, biddingRes, inventoryRes, costingRes, activityRes] =
+    const [repairsRes, queueRes, biddingRes, inventoryRes, costingRes, activityRes, usersRes] =
       await Promise.allSettled([
         fetchRepairRequests("admin", { limit: 100 }),
         api.get("/repairs/admin/queue"),
         api.get("/auctions/admin"),
         api.get("/repairs/admin/inventory"),
         api.get("/repairs/admin/costing-summary"),
-        api.get("/activity-logs", { params: { page: 1, limit: 5 } })
+        api.get("/activity-logs", { params: { page: 1, limit: 5 } }),
+        api.get("/users/admin/overview", { params: { limit: 1 } })
       ]);
     const repairs = repairsRes.status === "fulfilled" ? repairsRes.value.repairRequests || [] : [];
     const queueEntries = queueRes.status === "fulfilled" ? queueRes.value.data.entries || [] : [];
@@ -93,7 +95,10 @@ export default function AdminHomePage() {
       waitingQueue: queueEntries.filter((e) => e.status === "waiting").length,
       liveListings: (biddingStats?.byStatus?.live || 0) + (biddingStats?.byStatus?.ending_soon || 0),
       lowStock: inventoryRes.status === "fulfilled" ? inventoryRes.value.data.lowStockCount || 0 : 0,
-      profitToday: costingRes.status === "fulfilled" ? costingRes.value.data.summary?.today?.profit || 0 : 0
+      profitToday: costingRes.status === "fulfilled" ? costingRes.value.data.summary?.today?.profit || 0 : 0,
+      activeUsersToday: usersRes.status === "fulfilled" ? usersRes.value.data.stats?.activeToday : undefined,
+      newUsersToday: usersRes.status === "fulfilled" ? usersRes.value.data.stats?.newToday || 0 : 0,
+      totalUsers: usersRes.status === "fulfilled" ? usersRes.value.data.stats?.totalUsers : undefined
     });
     setNewBookings(repairs.filter((r) => r.status === "pending").slice(0, 3));
     if (activityRes.status === "fulfilled") {
@@ -140,7 +145,14 @@ export default function AdminHomePage() {
     { to: "/admin/repairs", label: "Open repairs", value: counts?.openRepairs },
     { to: "/admin/repairs", label: "Ready for pickup", value: counts?.readyPickup },
     { to: "/admin/queue", label: "Waiting in queue", value: counts?.waitingQueue },
-    { to: "/costing", label: "Profit today", value: counts ? peso(counts.profitToday) : undefined, toOverride: "/admin/costing" }
+    { to: "/costing", label: "Profit today", value: counts ? peso(counts.profitToday) : undefined, toOverride: "/admin/costing" },
+    {
+      to: "/admin/users",
+      label: "Active users today",
+      value: counts?.activeUsersToday,
+      alert: (counts?.newUsersToday || 0) > 0,
+      caption: counts?.totalUsers !== undefined ? `${counts.newUsersToday} new today · ${counts.totalUsers} total users` : ""
+    }
   ];
 
   function toggleGroup(title) {
@@ -243,6 +255,7 @@ export default function AdminHomePage() {
               {tile.value ?? "…"}
               {tile.alert ? <span className="fx-nav-badge">!</span> : null}
             </p>
+            {tile.caption ? <p className="mt-1 text-xs text-slate-400">{tile.caption}</p> : null}
           </Link>
         ))}
       </section>

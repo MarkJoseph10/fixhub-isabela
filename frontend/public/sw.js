@@ -2,7 +2,7 @@
 // cached shell instantly while a fresh copy loads in the background.
 // API/auth/booking/track/payment responses are NEVER cached: only
 // same-origin GET shell, hashed assets, and images live here.
-const CACHE = "fixhub-shell-v3";
+const CACHE = "fixhub-shell-v6";
 const SHELL = ["/", "/index.html", "/manifest.webmanifest", "/favicon.svg", "/branding/pwa-icon-192.png", "/branding/pwa-icon-512.png"];
 self.addEventListener("install", (event) => {
   // Cache each shell file on its own: one missing/failed file (degraded

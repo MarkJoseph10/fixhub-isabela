@@ -41,12 +41,12 @@ router.patch("/admin/:id", ...adminOnly, updateAuction);
 router.post("/admin/:id/action", ...adminOnly, auctionAction);
 router.post("/admin/:id/bids/:bidId/void", ...adminOnly, voidBid);
 
-// Public: browse, view, watch (device-saved), and bid. Guest bidding
+// Public: browse, view, watch (real hashed watcher rows, count only), and bid. Guest bidding
 // (name + contact) is the default; optionalAuth only flags signed-in
 // bidders as verified and enforces listings admin marked requireAccount.
-router.get("/", listPublicAuctions);
-router.get("/:id", getPublicAuction);
+router.get("/", optionalAuth, listPublicAuctions);
+router.get("/:id", optionalAuth, getPublicAuction);
 router.post("/:id/bids", optionalAuth, bidLimit, placeBid);
-router.post("/:id/watch", watchLimit, watchAuction);
+router.post("/:id/watch", optionalAuth, watchLimit, watchAuction);
 
 export default router;

@@ -170,6 +170,15 @@ create table if not exists fixhub.bidder_bans (
   updated_at timestamptz not null default now(),
   seq bigint generated always as identity
 );
+-- Real watchers (Jan 1, 2027): one row per watcher per listing, identity
+-- only as a SHA-256 hash. Public/admin responses carry the count only.
+create table if not exists fixhub.auction_watchers (
+  id text primary key,
+  data jsonb not null,
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now(),
+  seq bigint generated always as identity
+);
 
 -- Full-document search/containment support per table.
 create index if not exists users_data_gin on fixhub.users using gin (data);
@@ -189,6 +198,7 @@ create index if not exists repair_estimate_rates_data_gin on fixhub.repair_estim
 create index if not exists auctions_data_gin on fixhub.auctions using gin (data);
 create index if not exists bids_data_gin on fixhub.bids using gin (data);
 create index if not exists bidder_bans_data_gin on fixhub.bidder_bans using gin (data);
+create index if not exists auction_watchers_data_gin on fixhub.auction_watchers using gin (data);
 
 -- Unique fields (sparse: empty/missing values never collide, matching the
 -- old sparse unique indexes). Email uniqueness is case-insensitive.
@@ -251,6 +261,9 @@ create index if not exists auctions_category_idx on fixhub.auctions ((data->>'ca
 create index if not exists auctions_ends_at_idx on fixhub.auctions ((data->>'endsAt'));
 create index if not exists bids_auction_idx on fixhub.bids ((data->>'auctionId'));
 create index if not exists bids_contact_idx on fixhub.bids ((data->>'contact'));
+create index if not exists auction_watchers_auction_idx on fixhub.auction_watchers ((data->>'auctionId'));
+create unique index if not exists auction_watchers_unique
+  on fixhub.auction_watchers ((data->>'auctionId'), (data->>'watcherKey'));
 create unique index if not exists bidder_bans_contact_unique
   on fixhub.bidder_bans ((data->>'contact'))
   where data->>'contact' is not null and data->>'contact' <> '';
@@ -274,19 +287,20 @@ alter table fixhub.repair_estimate_rates enable row level security;
 alter table fixhub.auctions enable row level security;
 alter table fixhub.bids enable row level security;
 alter table fixhub.bidder_bans enable row level security;
+alter table fixhub.auction_watchers enable row level security;
 alter table fixhub.media_assets enable row level security;
 revoke all on table fixhub.users, fixhub.products, fixhub.orders, fixhub.repair_requests, fixhub.conversations,
   fixhub.notifications, fixhub.reviews, fixhub.store_settings, fixhub.activity_logs, fixhub.contact_messages,
   fixhub.newsletter_subscribers, fixhub.parts_inventory, fixhub.walk_in_queue, fixhub.repair_estimate_rates,
-  fixhub.auctions, fixhub.bids, fixhub.bidder_bans, fixhub.media_assets from anon;
+  fixhub.auctions, fixhub.bids, fixhub.bidder_bans, fixhub.auction_watchers, fixhub.media_assets from anon;
 revoke all on table fixhub.users, fixhub.products, fixhub.orders, fixhub.repair_requests, fixhub.conversations,
   fixhub.notifications, fixhub.reviews, fixhub.store_settings, fixhub.activity_logs, fixhub.contact_messages,
   fixhub.newsletter_subscribers, fixhub.parts_inventory, fixhub.walk_in_queue, fixhub.repair_estimate_rates,
-  fixhub.auctions, fixhub.bids, fixhub.bidder_bans, fixhub.media_assets from authenticated;
+  fixhub.auctions, fixhub.bids, fixhub.bidder_bans, fixhub.auction_watchers, fixhub.media_assets from authenticated;
 revoke all on table fixhub.users, fixhub.products, fixhub.orders, fixhub.repair_requests, fixhub.conversations,
   fixhub.notifications, fixhub.reviews, fixhub.store_settings, fixhub.activity_logs, fixhub.contact_messages,
   fixhub.newsletter_subscribers, fixhub.parts_inventory, fixhub.walk_in_queue, fixhub.repair_estimate_rates,
-  fixhub.auctions, fixhub.bids, fixhub.bidder_bans, fixhub.media_assets from public;
+  fixhub.auctions, fixhub.bids, fixhub.bidder_bans, fixhub.auction_watchers, fixhub.media_assets from public;
 revoke all on schema fixhub from anon;
 revoke all on schema fixhub from authenticated;
 revoke all on schema fixhub from public;

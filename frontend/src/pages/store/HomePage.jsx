@@ -21,8 +21,9 @@ import { useStoreSettings } from "../../context/StoreSettingsContext";
 import { apiErrorMessage } from "../../utils/apiError";
 import { compressImageFiles } from "../../utils/imageCompress";
 import ChatPendingAttachments from "../../components/common/ChatPendingAttachments";
+import { MediaButtons } from "../../components/common/MediaPicker";
 import AuctionCard from "../../components/auction/AuctionCard";
-import { loadWatchlist, saveWatchlist, serverOffsetMs } from "../../utils/auctions";
+import { loadDeviceToken, loadWatchlist, saveWatchlist, serverOffsetMs } from "../../utils/auctions";
 import {
   FALLBACK_REPAIR_SERVICES,
   REPAIR_SCOPE_NOTE,
@@ -124,24 +125,63 @@ export default function HomePage() {
   }, []);
 
   function toggleWatch(auction) {
+    const id = String(auction._id);
+    const watching = !loadWatchlist().includes(id);
     setWatchlist((current) => {
-      const watching = current.includes(String(auction._id));
-      const next = watching
-        ? current.filter((id) => id !== String(auction._id))
-        : [...current, String(auction._id)];
+      const next = watching ? [...current, id] : current.filter((entry) => entry !== id);
       saveWatchlist(next);
-      api.post(`/auctions/${auction._id}/watch`, { watching: !watching }).catch(() => {});
       return next;
     });
+    setEndingSoon((current) =>
+      current.map((entry) =>
+        String(entry._id) === id
+          ? { ...entry, watchCount: Math.max(0, (entry.watchCount || 0) + (watching ? 1 : -1)) }
+          : entry
+      )
+    );
+    api
+      .post(`/auctions/${id}/watch`, { watching, deviceToken: loadDeviceToken() })
+      .then(({ data }) => {
+        if (typeof data.watchCount === "number") {
+          setEndingSoon((current) =>
+            current.map((entry) =>
+              String(entry._id) === id ? { ...entry, watchCount: data.watchCount } : entry
+            )
+          );
+        }
+      })
+      .catch(() => {});
   }
 
   // Book-repair links use /?book=1 (not /#book) so they also work in
   // the APK, where the route itself lives in the hash.
   useEffect(() => {
-    if (new URLSearchParams(routerLocation.search).get("book")) {
+    const params = new URLSearchParams(routerLocation.search);
+    if (params.get("book")) {
+      // Estimate handoff: prefill only what the customer already gave
+      // (brand/model/device/service picks), never overwrite typed values.
+      const brand = (params.get("brand") || "").slice(0, 60);
+      const model = (params.get("model") || "").slice(0, 60);
+      const deviceType = params.get("deviceType") || "";
+      const serviceKey = params.get("serviceKey") || "";
+      if (brand || model || deviceType || serviceKey) {
+        setForm((current) => {
+          const next = { ...current };
+          if (brand && !current.brand) next.brand = brand;
+          if (model && !current.model) next.model = model;
+          if (["phone", "laptop", "desktop", "tablet", "other"].includes(deviceType)) {
+            next.deviceType = deviceType;
+          }
+          const picked = services.find((item) => item.key === serviceKey);
+          if (picked) next.serviceLabel = picked.label;
+          return next;
+        });
+      }
       document.getElementById("book")?.scrollIntoView({ behavior: "smooth" });
     }
-  }, [routerLocation.search]);
+    // services identity changes once options load; prefill is idempotent.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [routerLocation.search, services.length]);
 
   useEffect(() => {
     if (user?.name) {
@@ -426,22 +466,13 @@ apiErrorMessage(requestError, "Your request was not sent. Please check your conn
               />
             </div>
             <div>
-              <label htmlFor="repair-photos" className={labelClass}>Picture of the problem (optional, up to 4)</label>
+              <p className={labelClass}>Picture or video of the problem (optional, up to 4)</p>
               <ChatPendingAttachments
                 files={bookingPhotos}
                 onRemove={(index) => setBookingPhotos((current) => current.filter((_, i) => i !== index))}
               />
-              <input
-                id="repair-photos"
-                type="file"
-                accept="image/*,video/*"
-                multiple
-                onChange={(event) => {
-                  const picked = Array.from(event.target.files || []);
-                  setBookingPhotos((current) => [...current, ...picked].slice(0, 4));
-                  event.target.value = "";
-                }}
-                className="block w-full rounded-xl border border-dashed border-white/15 bg-slate-950/30 px-3 py-3 text-sm text-slate-300 file:mr-3 file:min-h-[40px] file:rounded-full file:border-0 file:bg-brand-500 file:px-4 file:py-2 file:text-sm file:font-semibold file:text-white"
+              <MediaButtons
+                onFiles={(picked) => setBookingPhotos((current) => [...current, ...picked].slice(0, 4))}
               />
               <p className="mt-1 text-[11px] text-slate-500">A clear picture helps FixHub check the problem faster.</p>
             </div>

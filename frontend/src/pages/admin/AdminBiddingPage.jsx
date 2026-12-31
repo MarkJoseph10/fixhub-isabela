@@ -11,16 +11,17 @@ import {
   Pencil,
   Plus,
   Share2,
-  Trash2,
-  Upload
+  Trash2
 } from "lucide-react";
 import api from "../../api/client";
 import { StatusPill } from "../../components/auction/AuctionCard";
 import { apiErrorMessage } from "../../utils/apiError";
 import { resolveMediaUrl } from "../../utils/media";
+import MediaPicker from "../../components/common/MediaPicker";
 import {
   CATEGORY_LABELS,
   auctionShareUrl,
+  formatCountdown,
   formatDateTime,
   peso
 } from "../../utils/auctions";
@@ -42,7 +43,7 @@ const EMPTY_FORM = {
   warrantyNote: "",
   specsText: "",
   testResultsText: "",
-  photoUrlsText: "",
+  photos: [],
   videoUrl: "",
   startingBid: "1000",
   reservePrice: "",
@@ -103,7 +104,7 @@ export default function AdminBiddingPage({ view = "list" }) {
   const [detail, setDetail] = useState(null); // { auction, bids, templates }
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
-  const [uploading, setUploading] = useState(false);
+  const [mediaBusy, setMediaBusy] = useState(false);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState(location.state?.message || "");
 
@@ -179,7 +180,7 @@ export default function AdminBiddingPage({ view = "list" }) {
       warrantyNote: auction.warrantyNote || "",
       specsText: pairsToText(auction.specs, "value"),
       testResultsText: pairsToText(auction.testResults, "result"),
-      photoUrlsText: (auction.photos || []).map((photo) => photo.url).join("\n"),
+      photos: (auction.photos || []).filter((photo) => photo?.url).map((photo) => ({ url: photo.url, alt: photo.alt || "" })),
       videoUrl: auction.videoUrl || "",
       startingBid: String(auction.startingBid || 1000),
       reservePrice: auction.reservePrice ? String(auction.reservePrice) : "",
@@ -194,34 +195,6 @@ export default function AdminBiddingPage({ view = "list" }) {
     setError("");
   }
 
-  async function handlePhotoUpload(event) {
-    const files = [...(event.target.files || [])];
-    if (!files.length) return;
-    setUploading(true);
-    setError("");
-    try {
-      const urls = [];
-      for (const file of files.slice(0, 12)) {
-        const payload = new FormData();
-        payload.append("image", file);
-        const { data } = await api.post("/uploads", payload, {
-          headers: { "Content-Type": "multipart/form-data" }
-        });
-        if (data.url) urls.push(data.url);
-      }
-      if (!urls.length) throw new Error("Upload returned no photo URL. Paste photo URLs instead.");
-      setForm((current) => ({
-        ...current,
-        photoUrlsText: [current.photoUrlsText, ...urls].filter(Boolean).join("\n")
-      }));
-      setNotice(`${urls.length} photo(s) uploaded. Use real photos of the actual unit only.`);
-    } catch (err) {
-      setError(apiErrorMessage(err, "Photo upload failed. You can paste photo URLs instead."));
-    } finally {
-      setUploading(false);
-      event.target.value = "";
-    }
-  }
 
   async function handleSave(event) {
     event.preventDefault();
@@ -241,7 +214,7 @@ export default function AdminBiddingPage({ view = "list" }) {
       warrantyNote: form.warrantyNote.trim(),
       specs: textToPairs(form.specsText, "value"),
       testResults: textToPairs(form.testResultsText, "result"),
-      photos: form.photoUrlsText.split("\n").map((url) => url.trim()).filter(Boolean).map((url) => ({ url, alt: form.title.trim() })),
+      photos: form.photos.map((photo) => ({ url: photo.url, alt: photo.alt || form.title.trim() })),
       videoUrl: form.videoUrl.trim(),
       startingBid: Number(form.startingBid),
       reservePrice: form.reservePrice === "" ? null : Number(form.reservePrice),
@@ -454,6 +427,20 @@ export default function AdminBiddingPage({ view = "list" }) {
                 ))}
               </div>
             </div>
+            <div className="rounded-2xl border border-white/10 bg-white/5 p-4 sm:col-span-2">
+              <MediaPicker
+                label="Pictures and video of the actual unit"
+                help="Tap Add picture or Take photo. First picture is the cover; use the arrows to reorder. Video is optional."
+                pictures={form.photos}
+                onPicturesChange={(photos) => update("photos", photos)}
+                maxPictures={12}
+                video={form.videoUrl}
+                onVideoChange={(videoUrl) => update("videoUrl", videoUrl)}
+                allowVideo
+                pictureAlt={form.title.trim()}
+                onBusyChange={setMediaBusy}
+              />
+            </div>
             <details className="rounded-2xl border border-white/10 bg-white/5 p-4 sm:col-span-2">
               <summary className="cursor-pointer text-sm font-semibold text-white">Unit details (optional, but honest details help bidding)</summary>
               <div className="mt-4 grid gap-4 sm:grid-cols-2">
@@ -496,26 +483,6 @@ export default function AdminBiddingPage({ view = "list" }) {
             <div>
               <label htmlFor="auction-tests" className={labelClass}>Test results, one per line (Label: result)</label>
               <textarea id="auction-tests" rows={4} value={form.testResultsText} onChange={(e) => update("testResultsText", e.target.value)} placeholder={"LCD: Pass\nBattery: Pass\nCamera: Pass\nCharging: Pass"} className={inputClass} />
-            </div>
-            <div className="sm:col-span-2">
-              <label htmlFor="auction-photos" className={labelClass}>Photo URLs, one per line (actual unit only)</label>
-              <textarea id="auction-photos" rows={3} value={form.photoUrlsText} onChange={(e) => update("photoUrlsText", e.target.value)} className={inputClass} />
-              <label className="fx-btn-ghost mt-2 cursor-pointer !px-4 !py-2 text-sm">
-                {uploading ? <LoaderCircle size={15} className="animate-spin" /> : <Upload size={15} />}
-                Upload photos
-                <input type="file" accept="image/*" multiple className="hidden" onChange={handlePhotoUpload} />
-              </label>
-              {form.photoUrlsText.trim() ? (
-                <div className="mt-3 flex flex-wrap gap-2">
-                  {form.photoUrlsText.split("\n").map((url) => url.trim()).filter(Boolean).map((url) => (
-                    <img key={url} src={resolveMediaUrl(url)} alt="Listing photo preview" className="h-16 w-20 rounded-xl object-cover" />
-                  ))}
-                </div>
-              ) : null}
-            </div>
-            <div className="sm:col-span-2">
-              <label htmlFor="auction-video" className={labelClass}>Video link of actual unit (optional)</label>
-              <input id="auction-video" value={form.videoUrl} onChange={(e) => update("videoUrl", e.target.value)} placeholder="https://..." className={inputClass} />
             </div>
               </div>
             </details>
@@ -569,9 +536,9 @@ export default function AdminBiddingPage({ view = "list" }) {
             </p>
           </div>
           <div className="mt-5 flex flex-wrap gap-2">
-            <button type="submit" disabled={saving} className="fx-btn-primary !px-5 !py-2.5 text-sm">
-              {saving ? <LoaderCircle size={15} className="animate-spin" /> : <Gavel size={15} />}
-              {editingId ? "Save changes" : "Create listing"}
+            <button type="submit" disabled={saving || mediaBusy} className="fx-btn-primary !px-5 !py-2.5 text-sm">
+              {saving || mediaBusy ? <LoaderCircle size={15} className="animate-spin" /> : <Gavel size={15} />}
+              {mediaBusy ? "Uploading media..." : editingId ? "Save changes" : "Create listing"}
             </button>
             <Link to={editingId ? `/admin/bidding/${editingId}` : "/admin/bidding"} className="fx-btn-ghost !px-5 !py-2.5 text-sm">
               Cancel
@@ -584,11 +551,11 @@ export default function AdminBiddingPage({ view = "list" }) {
       <section className="space-y-3" aria-label="All bidding listings">
         {(view === "detail" ? auctions.filter((a) => String(a._id) === String(routeId)) : auctions).length ? (view === "detail" ? auctions.filter((a) => String(a._id) === String(routeId)) : auctions).map((auction) => (
           <article key={auction._id} className="fx-card rounded-[24px] p-4 sm:p-5">
-            <div className="flex flex-wrap items-start gap-4">
+            <div className="flex flex-col gap-3 sm:flex-row sm:flex-wrap sm:items-start sm:gap-4">
               {auction.photos?.[0]?.url ? (
-                <img src={resolveMediaUrl(auction.photos[0].url)} alt={auction.title} className="h-20 w-24 shrink-0 rounded-2xl object-cover" />
+                <img src={resolveMediaUrl(auction.photos[0].url)} alt={auction.title} className="aspect-[16/9] w-full shrink-0 rounded-2xl object-cover sm:aspect-auto sm:h-24 sm:w-32" loading="lazy" decoding="async" />
               ) : (
-                <div className="flex h-20 w-24 shrink-0 items-center justify-center rounded-2xl bg-slate-900/60 text-slate-500"><Gavel size={26} /></div>
+                <div className="flex aspect-[16/9] w-full shrink-0 items-center justify-center rounded-2xl bg-slate-900/60 text-slate-500 sm:aspect-auto sm:h-24 sm:w-32"><Gavel size={26} /></div>
               )}
               <div className="min-w-0 flex-1">
                 <div className="flex flex-wrap items-center gap-2">
@@ -613,8 +580,29 @@ export default function AdminBiddingPage({ view = "list" }) {
                   {auction.reservePrice ? ` · reserve ${peso(auction.reservePrice)} (${auction.reserveMet ? "met" : "not met"})` : ""}
                 </p>
                 <p className="mt-0.5 text-sm text-slate-400">
-                  Ends {formatDateTime(auction.endsAt)} · {auction.viewCount || 0} views · {auction.watchCount || 0} watchers
+                  Ends {formatDateTime(auction.endsAt)}
+                  {["live", "ending_soon"].includes(auction.status) ? ` · ${formatCountdown(auction.endsAt)}` : ""}
                 </p>
+                <div className="mt-2.5 grid max-w-md grid-cols-4 gap-1.5" aria-label="Listing activity">
+                  <div className="fx-bid-box !px-2 !py-1.5 text-center">
+                    <p>Watchers</p>
+                    <span className="!text-base">{auction.watchCount || 0}</span>
+                  </div>
+                  <div className="fx-bid-box !px-2 !py-1.5 text-center">
+                    <p>Bids</p>
+                    <span className="!text-base">{auction.bidCount || 0}</span>
+                  </div>
+                  <div className="fx-bid-box !px-2 !py-1.5 text-center">
+                    <p>Views</p>
+                    <span className="!text-base">{auction.viewCount || 0}</span>
+                  </div>
+                  <div className="fx-bid-box !px-2 !py-1.5 text-center">
+                    <p>Next bid</p>
+                    <span className="!text-base">
+                      {["live", "ending_soon"].includes(auction.status) ? peso(auction.minimumNextBid) : "—"}
+                    </span>
+                  </div>
+                </div>
                 {auction.winner ? (
                   <p className="mt-1 text-sm text-slate-200">
                     {auction.offeredBidId ? "Offered to" : "Highest bidder"}: <strong>{auction.winner.name}</strong> · {auction.winner.contact}
@@ -758,9 +746,10 @@ export default function AdminBiddingPage({ view = "list" }) {
 
       {view === "list" ? (
       <p className="inline-flex items-center gap-1.5 text-xs text-slate-500">
-        <Heart size={12} /> Watchlists are saved on each buyer's device. Guest bidding by default
-        (account required only per listing), no auto-bid, no alerts, no deposit, no GCash, no
-        delivery in this version.
+        <Heart size={12} /> Watcher counts are real (one per device/account) and watcher names
+        are never shown, here or publicly. Watchers get ending-soon, outbid, and winner alerts
+        in the app; signed-in watchers also get notifications. Guest bidding by default
+        (account required only per listing), no auto-bid, no deposit, no GCash, no delivery.
       </p>
       ) : null}
     </main>

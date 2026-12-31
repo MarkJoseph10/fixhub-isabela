@@ -1,14 +1,18 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { Link } from "react-router-dom";
-import { ChevronDown, Gavel, Heart, LoaderCircle, Search } from "lucide-react";
+import { BellRing, ChevronDown, Gavel, Heart, LoaderCircle, Search, Trophy } from "lucide-react";
 import api from "../../api/client";
 import AuctionCard from "../../components/auction/AuctionCard";
 import { apiErrorMessage } from "../../utils/apiError";
 import {
   AUCTION_CATEGORIES,
+  loadDeviceToken,
+  loadMyBids,
   loadWatchlist,
   saveWatchlist,
-  serverOffsetMs
+  serverOffsetMs,
+  sortWatchlist,
+  watchlistAlerts
 } from "../../utils/auctions";
 
 // Public bidding list. Long-term bidding: each listing shows its own end
@@ -43,20 +47,50 @@ export default function BiddingPage() {
     return () => window.clearInterval(timer);
   }, [load]);
 
+  // Optimistic device watchlist + real backend watcher row. The server
+  // returns the true count, which replaces the card number.
   const toggleWatch = useCallback((auction) => {
+    const id = String(auction._id);
+    const watching = !loadWatchlist().includes(id);
     setWatchlist((current) => {
-      const watching = current.includes(String(auction._id));
-      const next = watching
-        ? current.filter((id) => id !== String(auction._id))
-        : [...current, String(auction._id)];
+      const next = watching ? [...current, id] : current.filter((entry) => entry !== id);
       saveWatchlist(next);
-      api.post(`/auctions/${auction._id}/watch`, { watching: !watching }).catch(() => {});
       return next;
+    });
+    setAuctions((current) =>
+      current.map((entry) =>
+        String(entry._id) === id
+          ? { ...entry, watchCount: Math.max(0, (entry.watchCount || 0) + (watching ? 1 : -1)) }
+          : entry
+      )
+    );
+    api
+      .post(`/auctions/${id}/watch`, { watching, deviceToken: loadDeviceToken() })
+      .then(({ data }) => {
+        if (typeof data.watchCount === "number") {
+          setAuctions((current) =>
+            current.map((entry) =>
+              String(entry._id) === id ? { ...entry, watchCount: data.watchCount } : entry
+            )
+          );
+        }
+      })
+      .catch(() => {});
+  }, []);
+
+  // Register this device's saved watchlist with the backend once, so
+  // watchers saved before real watcher rows existed are counted.
+  useEffect(() => {
+    const saved = loadWatchlist();
+    if (!saved.length) return;
+    const token = loadDeviceToken();
+    saved.forEach((id) => {
+      api.post(`/auctions/${id}/watch`, { watching: true, deviceToken: token }).catch(() => {});
     });
   }, []);
 
   const visible = useMemo(() => {
-    return auctions.filter((auction) => {
+    const filtered = auctions.filter((auction) => {
       if (category !== "all" && auction.category !== category) return false;
       if (search && !`${auction.title} ${auction.brand} ${auction.model}`.toLowerCase().includes(search.toLowerCase())) {
         return false;
@@ -65,7 +99,24 @@ export default function BiddingPage() {
       if (tab === "watchlist") return watchlist.includes(String(auction._id));
       return ["live", "ending_soon", "upcoming"].includes(auction.status);
     });
+    return tab === "watchlist" ? sortWatchlist(filtered) : filtered;
   }, [auctions, category, search, tab, watchlist]);
+
+  const alerts = useMemo(
+    () =>
+      watchlistAlerts(
+        auctions.filter((auction) => watchlist.includes(String(auction._id))),
+        loadMyBids()
+      ),
+    [auctions, watchlist]
+  );
+  const alertByAuction = useMemo(() => {
+    const map = {};
+    for (const alert of alerts) {
+      if (!map[alert.auctionId]) map[alert.auctionId] = alert.kind;
+    }
+    return map;
+  }, [alerts]);
 
   const endingSoon = useMemo(
     () =>
@@ -108,6 +159,7 @@ export default function BiddingPage() {
                 offsetMs={offsetMs}
                 watched={watchlist.includes(String(auction._id))}
                 onToggleWatch={toggleWatch}
+                alertKind={alertByAuction[String(auction._id)] || ""}
               />
             ))}
           </div>
@@ -132,6 +184,34 @@ export default function BiddingPage() {
           </button>
         ))}
       </div>
+
+      {alerts.length ? (
+        <section className="mt-4 space-y-2" aria-label="Watchlist alerts">
+          {alerts.slice(0, 3).map((alert) => (
+            <Link
+              key={`${alert.auctionId}-${alert.kind}`}
+              to={`/bidding/${alert.auctionId}`}
+              className={`flex items-start gap-3 rounded-2xl border px-4 py-3 ${
+                alert.kind === "winner"
+                  ? "border-emerald-400/40 bg-emerald-400/10"
+                  : alert.kind === "outbid"
+                    ? "border-rose-400/40 bg-rose-400/10"
+                    : "border-amber-400/40 bg-amber-400/10"
+              }`}
+            >
+              {alert.kind === "winner" ? (
+                <Trophy size={18} className="mt-0.5 shrink-0 text-emerald-200" />
+              ) : (
+                <BellRing size={18} className="mt-0.5 shrink-0 text-amber-100" />
+              )}
+              <span className="min-w-0">
+                <span className="block text-sm font-bold text-white">{alert.title}</span>
+                <span className="block text-sm leading-5 text-slate-300">{alert.message}</span>
+              </span>
+            </Link>
+          ))}
+        </section>
+      ) : null}
 
       <div className="fx-chip-row mt-2.5 items-center">
         {AUCTION_CATEGORIES.map(({ key, label }) => (
@@ -168,7 +248,7 @@ export default function BiddingPage() {
           </button>
         </div>
       ) : visible.length ? (
-        <div className="mt-4 grid grid-cols-2 gap-2.5 sm:gap-4 lg:grid-cols-3">
+        <div className="mt-4 grid grid-cols-1 gap-3.5 sm:grid-cols-2 sm:gap-4 lg:grid-cols-3">
           {visible.map((auction) => (
             <AuctionCard
               key={auction._id}
@@ -176,6 +256,7 @@ export default function BiddingPage() {
               offsetMs={offsetMs}
               watched={watchlist.includes(String(auction._id))}
               onToggleWatch={toggleWatch}
+              alertKind={alertByAuction[String(auction._id)] || ""}
             />
           ))}
         </div>
@@ -191,9 +272,14 @@ export default function BiddingPage() {
           </p>
           <p className="mx-auto mt-1 max-w-md text-sm leading-6 text-slate-400">
             {tab === "watchlist"
-              ? "Tap the heart on a listing to save it on this device and see it here."
+              ? "Tap Watch on a listing to save it here. You will see ending-soon, outbid, and winner alerts on this device, no account needed."
               : "New units are listed after they are repaired and tested. Check back soon, or message FixHub Isabela on Facebook."}
           </p>
+          {tab === "watchlist" ? (
+            <button type="button" onClick={() => setTab("live")} className="fx-btn-primary mt-4 !px-5 !py-2.5 text-sm">
+              <Gavel size={15} /> See live listings
+            </button>
+          ) : null}
         </div>
       )}
     </main>

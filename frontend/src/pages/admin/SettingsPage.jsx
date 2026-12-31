@@ -8,6 +8,7 @@ import api from "../../api/client";
 import LoadingScreen from "../../components/common/LoadingScreen";
 import { useStoreSettings } from "../../context/StoreSettingsContext";
 import { ThemeGrid } from "../../components/layout/ThemePicker";
+import MediaPicker from "../../components/common/MediaPicker";
 import { useTheme } from "../../context/ThemeContext";
 
 // Phase 2 repair-only admin settings: shop name, public copy, Facebook
@@ -48,8 +49,16 @@ export default function SettingsPage({ section = "menu" }) {
     gcashAccountName: "",
     gcashNumber: "",
     seoTitle: "",
-    seoDescription: ""
+    seoDescription: "",
+    androidLatestVersion: "",
+    androidMinimumVersion: "",
+    androidUpdateMessage: ""
   });
+  // Shop pictures are added with buttons only; stored URLs stay
+  // internal and are never shown as editable fields.
+  const [shopMedia, setShopMedia] = useState(null);
+  const [mediaBusyKeys, setMediaBusyKeys] = useState({});
+  const mediaBusy = Object.values(mediaBusyKeys).some(Boolean);
 
   useEffect(() => {
     let cancelled = false;
@@ -76,7 +85,16 @@ export default function SettingsPage({ section = "menu" }) {
           gcashAccountName: data.paymentDetails?.gcash?.accountName || "",
           gcashNumber: data.paymentDetails?.gcash?.number || "",
           seoTitle: data.seo?.title || "",
-          seoDescription: data.seo?.description || ""
+          seoDescription: data.seo?.description || "",
+          androidLatestVersion: data.mobileApp?.androidLatestVersion || "",
+          androidMinimumVersion: data.mobileApp?.androidMinimumVersion || "",
+          androidUpdateMessage: data.mobileApp?.androidUpdateMessage || ""
+        });
+        setShopMedia({
+          logo: { url: data.logo?.url || "", alt: data.logo?.alt || "" },
+          banner: { url: data.banner?.url || "", alt: data.banner?.alt || "" },
+          heroImage: { url: data.heroImage?.url || "", alt: data.heroImage?.alt || "" },
+          backgroundImage: { url: data.backgroundImage?.url || "", alt: data.backgroundImage?.alt || "" }
         });
       })
       .catch((requestError) => {
@@ -126,7 +144,20 @@ export default function SettingsPage({ section = "menu" }) {
         paymentDetails: {
           gcash: { accountName: form.gcashAccountName, number: form.gcashNumber }
         },
-        seo: { title: form.seoTitle, description: form.seoDescription }
+        seo: { title: form.seoTitle, description: form.seoDescription },
+        mobileApp: {
+          androidLatestVersion: form.androidLatestVersion.trim(),
+          androidMinimumVersion: form.androidMinimumVersion.trim(),
+          androidUpdateMessage: form.androidUpdateMessage.trim()
+        },
+        ...(shopMedia
+          ? {
+              logo: shopMedia.logo,
+              banner: shopMedia.banner,
+              heroImage: shopMedia.heroImage,
+              backgroundImage: shopMedia.backgroundImage
+            }
+          : {})
       });
       if (data?.settings) setSettings(data.settings);
       // Re-read the public payload so shop/GCash visibility matches
@@ -344,6 +375,63 @@ export default function SettingsPage({ section = "menu" }) {
         </label>
         </>
         ) : null}
+        {section === "app" && shopMedia ? (
+        <details className="rounded-2xl border border-white/10 bg-white/5 p-4">
+          <summary className="cursor-pointer text-sm font-semibold text-white">Shop pictures (logo, banner, background)</summary>
+          <p className="mt-2 text-xs leading-5 text-slate-500">
+            Tap Add picture or Take photo, then Save settings. Remove a picture to go back to the default look.
+          </p>
+          <div className="mt-4 grid gap-5 md:grid-cols-2">
+            {[
+              ["logo", "Shop logo", "Shown in the header and admin."],
+              ["banner", "Shop banner", "Wide picture for the shop front."],
+              ["heroImage", "Home page picture", "Main picture on the public home page."],
+              ["backgroundImage", "Background picture", "Soft background photo behind the pages."]
+            ].map(([key, label, help]) => (
+              <MediaPicker
+                key={key}
+                label={label}
+                help={help}
+                pictures={shopMedia[key].url ? [shopMedia[key]] : []}
+                onPicturesChange={(pictures) =>
+                  setShopMedia((current) => ({
+                    ...current,
+                    [key]: pictures[0] ? { url: pictures[0].url, alt: pictures[0].alt || current[key].alt } : { url: "", alt: current[key].alt }
+                  }))
+                }
+                maxPictures={1}
+                pictureAlt={shopMedia[key].alt}
+                onBusyChange={(busy) => setMediaBusyKeys((current) => ({ ...current, [key]: busy }))}
+              />
+            ))}
+          </div>
+        </details>
+        ) : null}
+        {section === "app" ? (
+        <fieldset className="rounded-2xl border border-amber-300/20 bg-amber-400/5 p-4">
+          <legend className="px-1 text-sm font-bold text-white">Android app update gate</legend>
+          <div className="grid gap-4 md:grid-cols-2">
+            <div>
+              <label htmlFor="settings-android-latest" className={labelClass}>Latest version</label>
+              <input id="settings-android-latest" value={form.androidLatestVersion} onChange={(e) => update("androidLatestVersion", e.target.value)} className={inputClass} placeholder="e.g. 1.2.0" inputMode="decimal" autoComplete="off" />
+            </div>
+            <div>
+              <label htmlFor="settings-android-minimum" className={labelClass}>Minimum supported version</label>
+              <input id="settings-android-minimum" value={form.androidMinimumVersion} onChange={(e) => update("androidMinimumVersion", e.target.value)} className={inputClass} placeholder="e.g. 1.2.0" inputMode="decimal" autoComplete="off" />
+            </div>
+          </div>
+          <div className="mt-4">
+            <label htmlFor="settings-android-message" className={labelClass}>Update message (optional)</label>
+            <input id="settings-android-message" value={form.androidUpdateMessage} onChange={(e) => update("androidUpdateMessage", e.target.value)} className={inputClass} placeholder="Shown on the update popup" />
+          </div>
+          <p className="mt-3 text-xs leading-5 text-amber-100/90">
+            Warning: phones with an app version below the minimum get a blocking
+            “Update required” popup. They can only tap Update or press Back to exit.
+            Set the minimum only after the new APK is ready to download, and never
+            higher than the latest version.
+          </p>
+        </fieldset>
+        ) : null}
         {section === "app" ? (
         <div className="grid gap-4 md:grid-cols-2">
           <div>
@@ -359,11 +447,11 @@ export default function SettingsPage({ section = "menu" }) {
         <div className="flex justify-end">
           <button
             type="submit"
-            disabled={saving || loadFailed}
+            disabled={saving || loadFailed || mediaBusy}
             className="inline-flex items-center gap-2 rounded-full bg-brand-500 px-6 py-3 text-sm font-semibold text-white transition hover:bg-brand-600 disabled:cursor-not-allowed disabled:opacity-60"
           >
-            {saving ? <LoaderCircle size={16} className="animate-spin" /> : <Save size={16} />}
-            Save settings
+            {saving || mediaBusy ? <LoaderCircle size={16} className="animate-spin" /> : <Save size={16} />}
+            {mediaBusy ? "Uploading picture..." : "Save settings"}
           </button>
         </div>
       </form>

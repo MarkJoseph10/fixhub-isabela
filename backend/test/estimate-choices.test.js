@@ -222,6 +222,23 @@ test("HTTP: guided rate setup, choice estimate, legacy estimate, bulk starter, c
     });
     assert.equal(byChoice.json.estimate.minPrice, 900);
     assert.equal(byChoice.json.estimate.maxPrice, 1400);
+
+    // MJ Jan 1: Brand/Model are the only free text; they echo back for
+    // the summary/booking handoff and never change the rate. A typed
+    // random issue word next to a picked choice is ignored.
+    const withUnit = await request("POST", "/repairs/estimate", {
+      body: { serviceKey: "lcd", deviceType: "phone", issueKey: "cracked_screen", brand: " Infinix ", model: "Smart 8", issue: "randomword" }
+    });
+    assert.equal(withUnit.status, 200, withUnit.text);
+    assert.equal(withUnit.json.brand, "Infinix");
+    assert.equal(withUnit.json.model, "Smart 8");
+    assert.equal(withUnit.json.issue, "Cracked / broken screen");
+    assert.equal(withUnit.json.estimate.minPrice, 900);
+    const longUnit = await request("POST", "/repairs/estimate", {
+      body: { serviceKey: "lcd", deviceType: "phone", issueKey: "cracked_screen", brand: "x".repeat(200), model: "y".repeat(200) }
+    });
+    assert.equal(longUnit.json.brand.length, 60);
+    assert.equal(longUnit.json.model.length, 60);
     const byText = await request("POST", "/repairs/estimate", {
       body: { serviceKey: "lcd", deviceType: "phone", issue: "cracked screen" }
     });
@@ -356,10 +373,15 @@ test("frontend wiring: choice wizards, no required free text, no invented prices
   const repoDir = path.dirname(new URL("..", import.meta.url).pathname.replace(/\/$/, ""));
   const read = (relative) => fs.readFileSync(path.join(repoDir, relative), "utf8");
   const estimate = read("frontend/src/pages/store/EstimatePage.jsx");
-  for (const marker of ["What device is it?", "What service do you need?", "What is the issue?", "Get estimate", "Book a repair", "Message us", "Add details (optional)", "issueKey"]) {
+  for (const marker of ["What device is it?", "What service do you need?", "What is the issue?", "Get estimate", "Book a repair", "Message us", "Brand (optional)", "Model (optional)", "issueKey", "bookParams"]) {
     assert.ok(estimate.includes(marker), marker);
   }
   assert.doesNotMatch(estimate, /₱\s?\d/);
+  // MJ Jan 1: the only free text is unit Brand/Model. No generic
+  // details/issue typing field in the public estimate.
+  assert.doesNotMatch(estimate, /Add details|est-details|Device model or anything else/);
+  assert.equal((estimate.match(/<input/g) || []).length, 2, "only Brand and Model inputs");
+  assert.doesNotMatch(estimate, /<textarea/);
   const admin = read("frontend/src/pages/admin/AdminEstimatePage.jsx");
   for (const marker of [
     "How the estimate gets its data",

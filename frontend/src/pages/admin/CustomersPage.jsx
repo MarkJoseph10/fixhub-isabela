@@ -88,6 +88,7 @@ export default function CustomersPage({ view = "list" }) {
       ) : null}
 
       <AdminPageNav ariaLabel="Customer pages" items={[
+        { to: "/admin/users", label: "Users" },
         { to: "/admin/customers", label: "Customer list", end: true },
         { to: "/admin/customers/history", label: "History by phone" }
       ]} />

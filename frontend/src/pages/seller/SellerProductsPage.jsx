@@ -919,12 +919,12 @@ export default function SellerProductsPage() {
                 <div className="rounded-[28px] border border-dashed border-white/15 bg-slate-950/30 p-5">
                   <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
                     <div>
-                      <p className="text-sm font-semibold text-white">Upload product images</p>
+                      <p className="text-sm font-semibold text-white">Add product pictures</p>
                       <p className="mt-1 text-sm leading-6 text-slate-400">Use clear front, side, and detail shots. Multiple images are supported.</p>
                     </div>
                     <label className="inline-flex cursor-pointer items-center gap-2 rounded-2xl bg-cyan-500 px-4 py-3 text-sm font-semibold text-white transition hover:bg-cyan-600">
                       <Upload size={16} />
-                      {uploadingImages ? "Uploading..." : "Add images"}
+                      {uploadingImages ? "Uploading..." : "Add picture"}
                       <input type="file" multiple accept="image/*" onChange={handleImageUpload} className="hidden" />
                     </label>
                   </div>
@@ -1008,7 +1008,7 @@ export default function SellerProductsPage() {
                   </div>
                   <label className="mt-4 inline-flex cursor-pointer items-center gap-2 rounded-2xl border border-white/10 bg-white/5 px-4 py-3 text-sm font-medium text-white transition hover:bg-white/10">
                     <Upload size={16} />
-                    {uploadingVideo ? "Uploading..." : form.video ? "Replace video" : "Upload video"}
+                    {uploadingVideo ? "Uploading..." : form.video ? "Replace video" : "Add video"}
                     <input type="file" accept="video/*" onChange={handleVideoUpload} className="hidden" />
                   </label>
                 </div>

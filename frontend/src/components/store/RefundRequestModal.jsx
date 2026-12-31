@@ -109,7 +109,7 @@ export default function RefundRequestModal({ open, order, onClose, onSubmitted }
           <label className="flex items-center justify-between rounded-[24px] border border-dashed border-white/10 bg-white/5 px-4 py-4 text-sm text-slate-300">
             <span className="flex items-center gap-2">
               <Upload size={16} className="text-brand-100" />
-              {proofFile ? proofFile.name : "Upload proof image (optional)"}
+              {proofFile ? proofFile.name : "Add proof picture (optional)"}
             </span>
             <input
               type="file"

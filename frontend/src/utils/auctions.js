@@ -1,7 +1,7 @@
 // Bidding helpers (Dec 30, 2026). English UI. Countdowns are computed
 // from server time: pages store the offset between serverNow and the
 // device clock, so a wrong phone clock cannot fake the end time.
-import { peso } from "./commerce";
+import { peso } from "./commerce.js";
 
 export { peso };
 
@@ -112,4 +112,120 @@ export async function shareAuction(auction) {
     return "copied";
   }
   return url;
+}
+
+// --- Watcher identity + device alerts (Jan 1, 2027) -----------------------
+// The device token is a random id kept on this phone/browser only. The
+// server hashes it before storage and only ever returns a watcher
+// count, so watchers stay anonymous. The device watchlist above is
+// preserved as-is; this token just makes the backend count real
+// (watching twice = one watcher) and lets alerts work for guests.
+const DEVICE_KEY = "fixhub-bidding-device";
+const MY_BIDS_KEY = "fixhub-bidding-my-bids";
+const GUEST_KEY = "fixhub-bidding-guest";
+
+export function loadDeviceToken() {
+  try {
+    let token = window.localStorage.getItem(DEVICE_KEY) || "";
+    if (!/^[A-Za-z0-9_-]{16,128}$/.test(token)) {
+      token =
+        typeof crypto !== "undefined" && crypto.randomUUID
+          ? crypto.randomUUID().replace(/-/g, "")
+          : `dev${Date.now().toString(36)}${Math.random().toString(36).slice(2, 14)}`;
+      window.localStorage.setItem(DEVICE_KEY, token);
+    }
+    return token;
+  } catch {
+    return "";
+  }
+}
+
+function loadJson(key, fallback) {
+  try {
+    const parsed = JSON.parse(window.localStorage.getItem(key) || "null");
+    return parsed ?? fallback;
+  } catch {
+    return fallback;
+  }
+}
+
+// Bids placed from this device: { [auctionId]: amount }. Amount only,
+// no contact - enough to show "outbid" / "you may have won" alerts.
+export function loadMyBids() {
+  const parsed = loadJson(MY_BIDS_KEY, {});
+  return parsed && typeof parsed === "object" && !Array.isArray(parsed) ? parsed : {};
+}
+
+export function saveMyBid(auctionId, amount) {
+  try {
+    const bids = loadMyBids();
+    bids[String(auctionId)] = Number(amount) || 0;
+    window.localStorage.setItem(MY_BIDS_KEY, JSON.stringify(bids));
+  } catch {
+    // Alerts just will not persist on this device.
+  }
+}
+
+// Guest name/contact remembered on this device so the next bid only
+// needs the amount. Never sent anywhere except the bid itself.
+export function loadGuestIdentity() {
+  const parsed = loadJson(GUEST_KEY, {});
+  return {
+    name: typeof parsed?.name === "string" ? parsed.name : "",
+    contact: typeof parsed?.contact === "string" ? parsed.contact : ""
+  };
+}
+
+export function saveGuestIdentity(name, contact) {
+  try {
+    window.localStorage.setItem(GUEST_KEY, JSON.stringify({ name, contact }));
+  } catch {
+    // Ignore: the form still works, it just will not prefill.
+  }
+}
+
+// Watchlist order: ending soonest first, then upcoming, finished last.
+export function sortWatchlist(auctions) {
+  const rank = { ending_soon: 0, live: 1, upcoming: 2, ended: 3, sold: 4 };
+  return [...auctions].sort((a, b) => {
+    const byRank = (rank[a.status] ?? 9) - (rank[b.status] ?? 9);
+    if (byRank) return byRank;
+    return new Date(a.endsAt || 0) - new Date(b.endsAt || 0);
+  });
+}
+
+// In-app alerts for watched listings on this device. Works for guests
+// (no account, no push permission); signed-in users also get server
+// notifications for the same events.
+export function watchlistAlerts(auctions, myBids = {}) {
+  const alerts = [];
+  for (const auction of auctions) {
+    const mine = Number(myBids[String(auction._id)] || 0);
+    const current = Number(auction.currentBid || 0);
+    if (mine && current > mine && ["live", "ending_soon"].includes(auction.status)) {
+      alerts.push({
+        auctionId: String(auction._id),
+        kind: "outbid",
+        title: "You were outbid",
+        message: `${auction.title} is now at ${peso(current)}. Your bid was ${peso(mine)}.`
+      });
+    } else if (mine && current === mine && ["ended", "sold"].includes(auction.status)) {
+      alerts.push({
+        auctionId: String(auction._id),
+        kind: "winner",
+        title: "You may have won",
+        message: `${auction.title} ended with your ${peso(mine)} bid on top. FixHub will message your contact number for the meetup.`
+      });
+    }
+    if (auction.status === "ending_soon") {
+      alerts.push({
+        auctionId: String(auction._id),
+        kind: "ending_soon",
+        title: "Ending soon",
+        message: `${auction.title} ends within 24 hours at ${current ? peso(current) : "no bids yet"}.`
+      });
+    }
+  }
+  const rank = { outbid: 0, winner: 1, ending_soon: 2 };
+  return alerts.sort((a, b) => rank[a.kind] - rank[b.kind]);
 }

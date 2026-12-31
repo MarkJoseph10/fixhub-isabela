@@ -322,6 +322,24 @@ export const updateStoreSettings = asyncHandler(async (req, res) => {
   }
 
   if (mobileApp) {
+    const versionPattern = /^\d+(\.\d+){0,3}$/;
+    const nextLatest = String(mobileApp.androidLatestVersion ?? settings.mobileApp.androidLatestVersion ?? "").trim();
+    const nextMinimum = String(mobileApp.androidMinimumVersion ?? settings.mobileApp.androidMinimumVersion ?? "").trim();
+    if (nextLatest && !versionPattern.test(nextLatest)) {
+      throw new ApiError(400, "Latest version must look like 1.2.0");
+    }
+    if (nextMinimum && !versionPattern.test(nextMinimum)) {
+      throw new ApiError(400, "Minimum supported version must look like 1.2.0");
+    }
+    const parts = (v) => v.split(".").map((n) => Number(n || 0));
+    const [a, b] = [parts(nextMinimum), parts(nextLatest)];
+    const minimumAboveLatest =
+      nextMinimum && nextLatest &&
+      a.some((value, index) => value !== (b[index] || 0) && value > (b[index] || 0) &&
+        a.slice(0, index).every((prev, i) => prev === (b[i] || 0)));
+    if (minimumAboveLatest) {
+      throw new ApiError(400, "Minimum supported version cannot be higher than the latest version");
+    }
     settings.mobileApp = {
       ...settings.mobileApp,
       androidLatestVersion:

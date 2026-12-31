@@ -10,6 +10,7 @@ const NativeAppUpdatePrompt = lazy(() => import("./components/layout/NativeAppUp
 const NativeBackButtonHandler = lazy(() => import("./components/layout/NativeBackButtonHandler"));
 const NativeNetworkBanner = lazy(() => import("./components/layout/NativeNetworkBanner"));
 const NativePushManager = lazy(() => import("./components/layout/NativePushManager"));
+const WebUpdateBanner = lazy(() => import("./components/layout/WebUpdateBanner"));
 import ProtectedRoute from "./routes/ProtectedRoute";
 import BrandingBackground from "./components/layout/BrandingBackground";
 
@@ -24,6 +25,7 @@ const StoreLayout = lazy(() => import("./layouts/StoreLayout"));
 const WebDownloadLayout = lazy(() => import("./layouts/WebDownloadLayout"));
 const AdminRepairsPage = lazy(() => import("./pages/admin/AdminRepairsPage"));
 const CustomersPage = lazy(() => import("./pages/admin/CustomersPage"));
+const AdminUsersPage = lazy(() => import("./pages/admin/AdminUsersPage"));
 const ActivityLogPage = lazy(() => import("./pages/admin/ActivityLogPage"));
 const SettingsPage = lazy(() => import("./pages/admin/SettingsPage"));
 const AdminInventoryPage = lazy(() => import("./pages/admin/AdminInventoryPage"));
@@ -115,9 +117,35 @@ export default function App() {
             <NativeAppUpdatePrompt />
             <NativeNetworkBanner />
           </Suspense>
-        ) : null}
+        ) : (
+          <Suspense fallback={null}>
+            <WebUpdateBanner />
+            <NativeAppUpdatePrompt />
+          </Suspense>
+        )}
         <ErrorBoundary>
           <Routes>
+            {/* Chat thread = its own full-screen page (MJ Jan 1, 2027):
+                outside the store/admin layouts so no title card, navbar,
+                sidebar, or bottom nav eats space. The inbox routes stay
+                inside their layouts below; old ?conversation=<id> links
+                redirect here from MessagesPage. */}
+            <Route
+              path="/messages/:conversationId"
+              element={
+                <ProtectedRoute>
+                  <LazyBoundary label="Loading chat..."><MessagesPage /></LazyBoundary>
+                </ProtectedRoute>
+              }
+            />
+            <Route
+              path="/admin/messages/:conversationId"
+              element={
+                <ProtectedRoute adminOnly>
+                  <LazyBoundary label="Loading chat..."><MessagesPage /></LazyBoundary>
+                </ProtectedRoute>
+              }
+            />
             <Route element={<LazyBoundary label="Loading FixHub Isabela..."><StoreLayout /></LazyBoundary>}>
               <Route path="/" element={<LazyBoundary label="Loading repair page..."><HomePage /></LazyBoundary>} />
               <Route path="/book-repair" element={redirect("/?book=1")} />
@@ -205,6 +233,7 @@ export default function App() {
               <Route path="/admin/repairs/:id/messages" element={<LazyBoundary label="Loading repair messages..."><AdminRepairsPage view="detail" tab="messages" /></LazyBoundary>} />
               <Route path="/admin/repairs/:id/history" element={<LazyBoundary label="Loading repair history..."><AdminRepairsPage view="detail" tab="history" /></LazyBoundary>} />
               <Route path="/admin/messages" element={<LazyBoundary label="Loading admin messages..."><MessagesPage /></LazyBoundary>} />
+              <Route path="/admin/users" element={<LazyBoundary label="Loading users..."><AdminUsersPage /></LazyBoundary>} />
               <Route path="/admin/customers" element={<LazyBoundary label="Loading customers..."><CustomersPage view="list" /></LazyBoundary>} />
               <Route path="/admin/customers/history" element={<LazyBoundary label="Loading customer history..."><CustomersPage view="history" /></LazyBoundary>} />
               <Route path="/admin/activity-log" element={<LazyBoundary label="Loading activity log..."><ActivityLogPage /></LazyBoundary>} />

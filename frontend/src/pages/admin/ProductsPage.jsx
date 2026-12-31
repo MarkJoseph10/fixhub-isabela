@@ -821,11 +821,11 @@ export default function ProductsPage() {
                   <div className="flex flex-wrap items-center justify-between gap-3">
                     <div>
                       <p className="text-sm font-semibold text-white">Product images</p>
-                      <p className="text-xs text-slate-400">Upload multiple images, reorder them, and set alt text before saving.</p>
+                      <p className="text-xs text-slate-400">Add pictures, reorder them, and set alt text before saving.</p>
                     </div>
                     <label className="inline-flex cursor-pointer items-center gap-2 rounded-2xl border border-white/10 bg-white/5 px-4 py-3 text-sm text-slate-200">
                       <ImagePlus size={16} />
-                      {uploadingImages ? "Uploading..." : "Add images"}
+                      {uploadingImages ? "Uploading..." : "Add picture"}
                       <input type="file" accept="image/*" multiple onChange={handleImageUpload} className="hidden" />
                     </label>
                   </div>
@@ -859,7 +859,7 @@ export default function ProductsPage() {
                     </div>
                   ) : (
                     <div className="flex min-h-[180px] items-center justify-center rounded-[24px] border border-dashed border-white/10 bg-white/[0.03] text-sm text-slate-500">
-                      Upload product images to preview them here.
+                      Add pictures to preview them here.
                     </div>
                   )}
                 </div>

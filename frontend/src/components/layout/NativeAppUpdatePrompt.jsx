@@ -5,31 +5,17 @@ import { Download, Sparkles, X } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 import { useStoreSettings } from "../../context/StoreSettingsContext";
 import { resolveAndroidDownloadUrl } from "../../utils/androidDownload";
-
-function compareVersions(left = "", right = "") {
-  const leftParts = String(left).split(".").map((part) => Number(part || 0));
-  const rightParts = String(right).split(".").map((part) => Number(part || 0));
-  const length = Math.max(leftParts.length, rightParts.length);
-
-  for (let index = 0; index < length; index += 1) {
-    const leftValue = leftParts[index] || 0;
-    const rightValue = rightParts[index] || 0;
-
-    if (leftValue > rightValue) {
-      return 1;
-    }
-
-    if (leftValue < rightValue) {
-      return -1;
-    }
-  }
-
-  return 0;
-}
+import { isForceUpdateRequired, isUpdateAvailable } from "../../utils/appVersion";
 
 export default function NativeAppUpdatePrompt() {
   const { settings } = useStoreSettings();
-  const [currentVersion, setCurrentVersion] = useState("");
+  // Admin preview: /?previewForceUpdate=1.1.4 shows exactly what an old
+  // app build sees, without needing an old phone. Visual only.
+  const previewVersion =
+    typeof window !== "undefined"
+      ? new URLSearchParams(window.location.search).get("previewForceUpdate") || ""
+      : "";
+  const [currentVersion, setCurrentVersion] = useState(previewVersion);
   const [dismissedVersion, setDismissedVersion] = useState("");
 
   useEffect(() => {
@@ -55,15 +41,33 @@ export default function NativeAppUpdatePrompt() {
   const minimumVersion = String(config.androidMinimumVersion || "").trim();
   const updateUrl = resolveAndroidDownloadUrl(settings);
   const updateMessage = String(config.androidUpdateMessage || "").trim();
-  const forceUpdate = Boolean(minimumVersion && currentVersion && compareVersions(currentVersion, minimumVersion) < 0);
+  const forceUpdate = isForceUpdateRequired(currentVersion, minimumVersion);
   const shouldRecommendUpdate = Boolean(
-    latestVersion &&
-    currentVersion &&
-    compareVersions(currentVersion, latestVersion) < 0 &&
-    dismissedVersion !== latestVersion
+    isUpdateAvailable(currentVersion, latestVersion) && dismissedVersion !== latestVersion
   );
 
-  const shouldShow = Capacitor.isNativePlatform() && (forceUpdate || shouldRecommendUpdate);
+  // Force gate (MJ Jan 1): below the minimum supported version the app
+  // is blocked. Only Update (opens the download) or Back (exits the
+  // app) work. No close, no later, no continue. The flag lets the
+  // shared back-button handler exit immediately too.
+  useEffect(() => {
+    if (!forceUpdate) return undefined;
+    window.__fixhubForceUpdate = true;
+    let removeListener = () => {};
+    CapacitorApp.addListener("backButton", () => {
+      CapacitorApp.exitApp();
+    }).then((handle) => {
+      removeListener = () => handle.remove();
+    }).catch(() => {});
+    return () => {
+      window.__fixhubForceUpdate = false;
+      removeListener();
+    };
+  }, [forceUpdate]);
+
+  const shouldShow =
+    (Capacitor.isNativePlatform() || Boolean(previewVersion)) &&
+    (forceUpdate || shouldRecommendUpdate);
 
   const title = useMemo(() => {
     if (forceUpdate) {
@@ -78,7 +82,15 @@ export default function NativeAppUpdatePrompt() {
   }
 
   return (
-    <div className="fixed inset-0 z-[120] flex items-end justify-center bg-slate-950/60 p-4">
+    <div
+      className="fixed inset-0 z-[200] flex items-end justify-center bg-slate-950/80 p-4 sm:items-center"
+      role="alertdialog"
+      aria-modal="true"
+      aria-label={title}
+      onKeyDown={(event) => {
+        if (forceUpdate && event.key === "Escape") event.preventDefault();
+      }}
+    >
       <div className="w-full max-w-md overflow-hidden rounded-[30px] border border-white/10 fx-card shadow-2xl">
         <div className="flex items-center justify-between border-b border-white/10 bg-white/5 px-5 py-4">
           <div className="flex items-center gap-3">
@@ -111,13 +123,18 @@ export default function NativeAppUpdatePrompt() {
 
         <div className="px-5 py-5">
           <p className="text-sm leading-6 text-slate-200">
-            {updateMessage || "Install the latest Android build to keep login, uploads, and notifications working smoothly."}
+            {forceUpdate
+              ? updateMessage || "This version of the FixHub app is no longer supported. Please update to continue using FixHub."
+              : updateMessage || "Install the latest Android build to keep login, uploads, and notifications working smoothly."}
           </p>
           {latestVersion ? (
             <p className="mt-3 text-xs text-slate-400">Latest Android version: {latestVersion}</p>
           ) : null}
           {minimumVersion ? (
             <p className="mt-1 text-xs text-slate-400">Minimum supported version: {minimumVersion}</p>
+          ) : null}
+          {forceUpdate ? (
+            <p className="mt-2 text-xs text-slate-400">Press Back to exit the app.</p>
           ) : null}
 
           <div className="mt-5 flex gap-3">
@@ -145,7 +162,7 @@ export default function NativeAppUpdatePrompt() {
               className="inline-flex flex-1 items-center justify-center gap-2 rounded-full bg-brand-500 px-4 py-3 text-sm font-semibold text-white transition hover:bg-brand-600"
             >
               <Download size={15} />
-              Update now
+              {forceUpdate ? "Update" : "Update now"}
             </button>
           </div>
         </div>

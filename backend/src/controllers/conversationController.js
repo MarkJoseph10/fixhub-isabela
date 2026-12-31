@@ -398,18 +398,21 @@ function serializeConversation(conversation, user, { includeMessages = false } =
     product: serializeProduct(conversation.product),
     order: serializeOrder(conversation.order),
     repairRequest: serializeRepairRequest(conversation.repairRequest, user),
-    customer: serializeParticipant(conversation.customer) || (conversation.repairRequest ? {
+    customer: serializeParticipant(conversation.customer) || (conversation.repairRequest || conversation.contextType === "contact" ? {
       _id: null,
-      name: conversation.guestName || conversation.repairRequest.customerName || "Guest customer",
-      email: "",
+      name: conversation.guestName || conversation.repairRequest?.customerName || "Guest customer",
+      // Contact reply details are admin-only.
+      email: user.role === "admin" ? conversation.guestEmail || "" : "",
       role: "customer",
       avatar: "",
       storeName: "",
       displayName: "",
       guest: true,
-      presence: { isOnline: false, lastActiveAt: null, label: "Guest" }
+      presence: { isOnline: false, lastActiveAt: null, label: conversation.contextType === "contact" ? "Contact form" : "Guest" }
     } : null),
-    isGuest: !conversation.customer && Boolean(conversation.repairRequest),
+    isGuest: !conversation.customer && Boolean(conversation.repairRequest || conversation.contextType === "contact"),
+    contactReference: conversation.contactReference || "",
+    guestContact: user.role === "admin" ? conversation.guestContact || "" : "",
     seller: serializeParticipant(conversation.seller),
     lastMessageAt: conversation.lastMessageAt,
     lastMessagePreview: conversation.lastMessagePreview || "",
@@ -611,14 +614,14 @@ function buildAccessFilter(user, query = {}) {
 
 function buildConversationLink(role, conversationId) {
   if (role === "admin") {
-    return `/admin/messages?conversation=${conversationId}`;
+    return `/admin/messages/${conversationId}`;
   }
 
   if (role === "seller") {
     return `/seller/messages?conversation=${conversationId}`;
   }
 
-  return `/messages?conversation=${conversationId}`;
+  return `/messages/${conversationId}`;
 }
 
 async function uploadConversationAttachments(files = []) {
@@ -833,6 +836,16 @@ async function sendConversationEmailAlerts({ conversation, sender }) {
         to: conversation.seller.email,
         subject: `Customer chat update for ${contextSummary}`,
         text: `${senderName} sent a new chat message about ${contextSummary}. Open ${buildConversationLink("seller", conversation._id)}`
+      }).catch(() => {})
+    );
+  }
+
+  if (sender.role === "admin" && conversation.guestEmail && !conversation.customer) {
+    emailTasks.push(
+      sendEmailAlert({
+        to: conversation.guestEmail,
+        subject: `FixHub replied to your message${conversation.contactReference ? ` (${conversation.contactReference})` : ""}`,
+        text: `${senderName} replied in your FixHub chat. Open the contact page or track your repair to continue: /contact`
       }).catch(() => {})
     );
   }

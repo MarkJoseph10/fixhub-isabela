@@ -25,6 +25,7 @@ const pageLabels = [
   ["/admin/costing/warranty", "Warranty list"],
   ["/admin/costing/repairs", "Costing per repair"],
   ["/admin/costing", "Costing / profit"],
+  ["/admin/users", "Users"],
   ["/admin/customers/history", "Customer history"],
   ["/admin/customers", "Customers"],
   ["/admin/backup/restore", "Restore backup"],

@@ -1,5 +1,5 @@
-import { useEffect, useState } from "react";
-import { Link, useSearchParams } from "react-router-dom";
+import { useState } from "react";
+import { Link } from "react-router-dom";
 import { LoaderCircle, SearchCheck, Wrench } from "lucide-react";
 import api from "../../api/client";
 import GuestRepairChat from "../../components/chat/GuestRepairChat";
@@ -23,7 +23,6 @@ function loadGuestSession() {
 }
 
 export default function TrackRepairPage() {
-  const [searchParams] = useSearchParams();
   const [guestSession, setGuestSession] = useState(() => loadGuestSession());
   const [form, setForm] = useState({
     requestNumber: guestSession?.requestNumber || "",
@@ -62,15 +61,8 @@ export default function TrackRepairPage() {
     }
   }
 
-  useEffect(() => {
-    if (searchParams.get("chat") === "1" && guestSession?.token) {
-      const timer = window.setTimeout(() => {
-        document.getElementById("repair-chat")?.scrollIntoView({ behavior: "smooth", block: "start" });
-      }, 350);
-      return () => window.clearTimeout(timer);
-    }
-    return undefined;
-  }, [searchParams, guestSession?.token]);
+  // ?chat=1 deep link: GuestRepairChat opens the full-screen chat
+  // page itself once the guest session exists.
 
   return (
     <main className="page-shell py-4 sm:py-8">

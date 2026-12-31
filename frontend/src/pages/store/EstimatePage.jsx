@@ -15,7 +15,8 @@ import {
 import { ChoiceCard, ChoiceGrid, SummaryChips, WizardSteps } from "../../components/repair/EstimateChoiceUi";
 import { OpsNotice, opsError, opsGhostBtn, opsInputClass, opsPrimaryBtn } from "../../components/repair/opsUi";
 
-// Public estimate: pick device -> service -> issue, no typing required.
+// Public estimate: pick device -> service -> issue. The only free text
+// is the unit Brand and Model (MJ, Jan 1); everything else is choices.
 // A price range shows only when an admin rate matches the picks; no rate
 // means no price, never an invented one.
 const STEPS = ["Device", "Service", "Issue", "Estimate"];
@@ -26,7 +27,8 @@ export default function EstimatePage() {
   const [deviceType, setDeviceType] = useState("");
   const [serviceKey, setServiceKey] = useState("");
   const [issueKey, setIssueKey] = useState("");
-  const [details, setDetails] = useState("");
+  const [brand, setBrand] = useState("");
+  const [model, setModel] = useState("");
   const [result, setResult] = useState(null);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
@@ -84,7 +86,8 @@ export default function EstimatePage() {
         serviceKey,
         deviceType: deviceType === "not_sure" ? "" : deviceType,
         issueKey,
-        issue: [issue?.label || "", details.trim()].filter(Boolean).join(" - ")
+        brand: brand.trim(),
+        model: model.trim()
       });
       setResult(data.estimate);
     } catch (e) {
@@ -94,11 +97,19 @@ export default function EstimatePage() {
     }
   }
 
+  const unitLabel = [brand.trim(), model.trim()].filter(Boolean).join(" ");
   const summary = [
     { label: "Device", value: deviceType ? deviceLabel(deviceType) : "", onChange: () => go(0) },
     { label: "Service", value: service ? shortServiceLabel(service) : "", onChange: () => go(1) },
-    { label: "Issue", value: issue?.label || "", onChange: () => go(2) }
+    { label: "Issue", value: issue?.label || "", onChange: () => go(2) },
+    ...(unitLabel ? [{ label: "Unit", value: unitLabel, onChange: () => go(3) }] : [])
   ];
+  const bookParams = new URLSearchParams({ book: "1" });
+  if (brand.trim()) bookParams.set("brand", brand.trim());
+  if (model.trim()) bookParams.set("model", model.trim());
+  if (deviceType && deviceType !== "not_sure") bookParams.set("deviceType", deviceType);
+  if (serviceKey) bookParams.set("serviceKey", serviceKey);
+  const bookTo = `/?${bookParams.toString()}`;
 
   return (
     <main className="page-shell py-4 sm:py-8">
@@ -107,7 +118,8 @@ export default function EstimatePage() {
           How much is the repair?
         </h1>
         <p className="mt-1 text-xs leading-5 sm:text-sm sm:leading-6" style={{ color: "var(--fx-dim)" }}>
-          Just tap your answers, no typing needed. You will see a price range only if one is set for
+          Just tap your answers. The only typing is your unit brand and model, and even that is
+          optional. You will see a price range only if one is set for
           your picks; the final price is confirmed after the unit is checked, before any repair starts.
         </p>
 
@@ -201,22 +213,44 @@ export default function EstimatePage() {
                 <li>Device: <strong style={{ color: "var(--fx-text)" }}>{deviceLabel(deviceType)}</strong></li>
                 <li>Service: <strong style={{ color: "var(--fx-text)" }}>{service ? shortServiceLabel(service) : ""}</strong></li>
                 <li>Issue: <strong style={{ color: "var(--fx-text)" }}>{issue?.label || ""}</strong></li>
+                {unitLabel ? (
+                  <li>Unit: <strong style={{ color: "var(--fx-text)" }}>{unitLabel}</strong></li>
+                ) : null}
               </ul>
-              <details className="mt-3 rounded-2xl border p-3" style={{ borderColor: "var(--fx-line)" }}>
-                <summary className="cursor-pointer text-sm font-semibold" style={{ color: "var(--fx-text)" }}>
-                  Add details (optional)
-                </summary>
-                <label className="mt-2 block text-xs" style={{ color: "var(--fx-dim)" }} htmlFor="est-details">
-                  Device model or anything else, only if you want. Not required for the estimate.
-                </label>
-                <input
-                  id="est-details"
-                  value={details}
-                  onChange={(e) => setDetails(e.target.value)}
-                  className={`${opsInputClass} mt-1.5`}
-                  placeholder="e.g. Infinix Smart 8"
-                />
-              </details>
+              <div className="mt-4 grid gap-3 sm:grid-cols-2">
+                <div>
+                  <label className="block text-xs font-semibold" style={{ color: "var(--fx-dim)" }} htmlFor="est-brand">
+                    Brand (optional)
+                  </label>
+                  <input
+                    id="est-brand"
+                    value={brand}
+                    onChange={(e) => setBrand(e.target.value)}
+                    className={`${opsInputClass} mt-1.5`}
+                    placeholder="e.g. Infinix"
+                    maxLength={60}
+                    autoComplete="off"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-semibold" style={{ color: "var(--fx-dim)" }} htmlFor="est-model">
+                    Model (optional)
+                  </label>
+                  <input
+                    id="est-model"
+                    value={model}
+                    onChange={(e) => setModel(e.target.value)}
+                    className={`${opsInputClass} mt-1.5`}
+                    placeholder="e.g. Smart 8"
+                    maxLength={60}
+                    autoComplete="off"
+                  />
+                </div>
+              </div>
+              <p className="mt-2 text-xs leading-5" style={{ color: "var(--fx-dim)" }}>
+                Brand and model help us prepare the right part. The price range comes from your
+                device, service, and issue picks above.
+              </p>
               <button type="button" onClick={submit} disabled={busy || !serviceKey || !issueKey} className={`${opsPrimaryBtn} mt-4 w-full py-3.5`}>
                 {busy ? <LoaderCircle size={16} className="animate-spin" /> : <Calculator size={16} />}
                 {busy ? "Checking..." : "Get estimate"}
@@ -247,8 +281,14 @@ export default function EstimatePage() {
                   <p className="mt-3 rounded-2xl border border-amber-300/20 bg-amber-400/10 p-3 text-sm leading-6 text-amber-50">
                     {result.disclaimer}
                   </p>
+                  {unitLabel ? (
+                    <p className="mt-3 text-sm" style={{ color: "var(--fx-dim)" }}>
+                      Unit: <strong style={{ color: "var(--fx-text)" }}>{unitLabel}</strong>
+                      {" · "}{deviceLabel(deviceType)} · {service ? shortServiceLabel(service) : ""} · {issue?.label || ""}
+                    </p>
+                  ) : null}
                   <div className="mt-3 flex flex-wrap gap-2.5">
-                    <Link to="/?book=1" className={opsPrimaryBtn}>
+                    <Link to={bookTo} className={opsPrimaryBtn}>
                       <Wrench size={15} /> Book a repair
                     </Link>
                     <Link to="/contact" className={opsGhostBtn}>
@@ -268,7 +308,7 @@ export default function EstimatePage() {
         </div>
 
         <div className="mt-4 flex flex-wrap gap-2.5">
-          <Link to="/?book=1" className={opsGhostBtn}><Wrench size={15} /> Book a repair</Link>
+          <Link to={bookTo} className={opsGhostBtn}><Wrench size={15} /> Book a repair</Link>
           <Link to="/contact" className={opsGhostBtn}><MessageCircle size={15} /> Message us</Link>
           <Link to="/track-repair" className={opsGhostBtn}>Track my repair</Link>
           <Link to="/queue" className={opsGhostBtn}>Walk-in queue</Link>

@@ -1,6 +1,9 @@
 import { useEffect, useState } from "react";
-import { Copy, ExternalLink, LoaderCircle, PackagePlus, Save, Trash2 } from "lucide-react";
+import { Copy, ExternalLink, LoaderCircle, PackagePlus, RotateCcw, Save, Trash2 } from "lucide-react";
 import api from "../../api/client";
+import { MediaButtons, validateMediaFile } from "../common/MediaPicker";
+import { compressImageFile } from "../../utils/imageCompress";
+import { resolveMediaUrl } from "../../utils/media";
 import { peso } from "../../utils/commerce";
 import {
   OpsNotice,
@@ -25,7 +28,7 @@ const TEMPLATE_LABELS = {
 
 // Phase 3 per-repair admin tools: public tracking ETA/note, English
 // Messenger templates (copy/open only, never auto-send), inventory part
-// linking, job costing, warranty, before/after photo links + consent.
+// linking, job costing, warranty, before/after photos + consent.
 export default function Phase3RepairPanel({ repair, onUpdated, sections }) {
   const show = (key) => !sections || sections.includes(key);
   const [error, setError] = useState("");
@@ -55,7 +58,8 @@ export default function Phase3RepairPanel({ repair, onUpdated, sections }) {
     claimNote: repair.warranty?.claimNote || "",
     note: repair.warranty?.note || ""
   });
-  const [photoForm, setPhotoForm] = useState({ kind: "before", url: "", caption: "" });
+  const [photoKind, setPhotoKind] = useState("before");
+  const [photoUploads, setPhotoUploads] = useState([]); // {id, kind, file, previewUrl, progress, error, replaceUrl}
   const [consentForm, setConsentForm] = useState({
     granted: Boolean(repair.photoConsent?.granted),
     note: repair.photoConsent?.note || ""
@@ -96,6 +100,58 @@ export default function Phase3RepairPanel({ repair, onUpdated, sections }) {
     } finally {
       setBusy("");
     }
+  }
+
+  async function uploadRepairPhoto(item) {
+    setPhotoUploads((current) => current.map((entry) => (entry.id === item.id ? { ...entry, error: "", progress: 0 } : entry)));
+    try {
+      const kind = item.file.type.startsWith("video/") ? "video" : "picture";
+      const prepared = kind === "picture" ? await compressImageFile(item.file) : item.file;
+      const invalid = validateMediaFile(prepared, kind);
+      if (invalid) throw new Error(invalid);
+      const payload = new FormData();
+      payload.append("attachments", prepared);
+      const category = item.kind === "before" ? "before_repair" : "after_repair";
+      const { data } = await api.post(`/repairs/${repair._id}/attachments/${category}`, payload, {
+        headers: { "Content-Type": "multipart/form-data" },
+        timeout: 120000,
+        onUploadProgress: (event) => {
+          if (event.total) {
+            const progress = Math.round((event.loaded / event.total) * 100);
+            setPhotoUploads((current) => current.map((entry) => (entry.id === item.id ? { ...entry, progress } : entry)));
+          }
+        }
+      });
+      let repairRequest = data.repairRequest;
+      if (item.replaceUrl) {
+        const removed = await api.post(`/repairs/${repair._id}/photos/remove`, { kind: item.kind, url: item.replaceUrl });
+        repairRequest = removed.data.repairRequest || repairRequest;
+      }
+      if (repairRequest && onUpdated) onUpdated(repairRequest);
+      setMessage(`${item.kind === "before" ? "Before" : "After"} ${kind === "video" ? "video" : "photo"} added.`);
+      setPhotoUploads((current) => current.filter((entry) => entry.id !== item.id));
+      URL.revokeObjectURL(item.previewUrl);
+    } catch (requestError) {
+      setPhotoUploads((current) =>
+        current.map((entry) =>
+          entry.id === item.id ? { ...entry, error: opsError(requestError, requestError?.message || "Upload failed. Please try again.") } : entry
+        )
+      );
+    }
+  }
+
+  function queueRepairPhotos(files, kind, replaceUrl = "") {
+    const items = files.slice(0, replaceUrl ? 1 : 4).map((file, index) => ({
+      id: `${Date.now()}-${index}-${Math.random().toString(36).slice(2, 8)}`,
+      kind,
+      file,
+      previewUrl: URL.createObjectURL(file),
+      progress: 0,
+      error: "",
+      replaceUrl
+    }));
+    setPhotoUploads((current) => [...current, ...items]);
+    items.forEach((item) => uploadRepairPhoto(item));
   }
 
   async function copyTemplate(template) {
@@ -448,42 +504,115 @@ export default function Phase3RepairPanel({ repair, onUpdated, sections }) {
       <section className={opsCardClass}>
         <h2 className="text-xl font-semibold text-white">Before / after photos + consent</h2>
         <p className="mt-1 text-sm leading-6 text-slate-400">
-          Link a photo here, or upload one in the Media record section below. It appears on public tracking only when customer consent is on.
+          Tap Add picture, Take photo, or Add video. They appear on public tracking only when customer consent is on.
         </p>
-        <details className="mt-4 rounded-2xl border border-white/10 bg-white/5 p-4">
-          <summary className="cursor-pointer text-sm font-semibold text-white">More options: add a photo link</summary>
-        <div className="mt-4 grid gap-3 sm:grid-cols-[140px_1fr]">
-          <div>
-            <label className={opsLabelClass} htmlFor="p3-photo-kind">Kind</label>
-            <select id="p3-photo-kind" value={photoForm.kind} onChange={(e) => setPhotoForm((c) => ({ ...c, kind: e.target.value }))} className={opsInputClass}>
-              <option value="before">Before</option>
-              <option value="after">After</option>
-            </select>
-          </div>
-          <div>
-            <label className={opsLabelClass} htmlFor="p3-photo-url">Photo link (https)</label>
-            <input id="p3-photo-url" value={photoForm.url} onChange={(e) => setPhotoForm((c) => ({ ...c, url: e.target.value }))} className={opsInputClass} placeholder="https://..." />
-          </div>
-          <div className="sm:col-span-2">
-            <label className={opsLabelClass} htmlFor="p3-photo-caption">Caption</label>
-            <input id="p3-photo-caption" value={photoForm.caption} onChange={(e) => setPhotoForm((c) => ({ ...c, caption: e.target.value }))} className={opsInputClass} />
-          </div>
+        <div className="mt-4 flex gap-2" role="group" aria-label="Photo kind">
+          {[["before", "Before repair"], ["after", "After repair"]].map(([value, label]) => (
+            <button
+              key={value}
+              type="button"
+              aria-pressed={photoKind === value}
+              onClick={() => setPhotoKind(value)}
+              className={photoKind === value
+                ? "min-h-[44px] rounded-full bg-brand-500 px-4 py-2 text-sm font-semibold text-white"
+                : "min-h-[44px] rounded-full border border-white/10 bg-white/5 px-4 py-2 text-sm text-white"}
+            >
+              {label}
+            </button>
+          ))}
         </div>
-        <button
-          type="button"
-          disabled={!photoForm.url || busy === "photo"}
-          onClick={() =>
-            run("photo", async () => {
-              const { data } = await api.post(`/repairs/${repair._id}/photos/link`, photoForm);
-              setPhotoForm((c) => ({ ...c, url: "", caption: "" }));
-              return data;
-            })
-          }
-          className={`${opsPrimaryBtn} mt-4`}
-        >
-          Add photo link
-        </button>
-        </details>
+        <div className="mt-3">
+          <MediaButtons onFiles={(files) => queueRepairPhotos(files, photoKind)} />
+        </div>
+        {photoUploads.length ? (
+          <ul className="mt-3 space-y-2" aria-label="Uploading repair photos">
+            {photoUploads.map((item) => (
+              <li key={item.id} className="flex items-center gap-3 rounded-2xl border border-white/10 bg-white/5 p-2.5">
+                {item.file.type.startsWith("video/") ? (
+                  <video src={item.previewUrl} preload="metadata" className="h-14 w-20 shrink-0 rounded-xl bg-slate-950 object-cover" />
+                ) : (
+                  <img src={item.previewUrl} alt="" className="h-14 w-20 shrink-0 rounded-xl object-cover" />
+                )}
+                <div className="min-w-0 flex-1">
+                  <p className="text-xs font-semibold text-slate-200">{item.kind === "before" ? "Before" : "After"} · {item.file.name || "Photo"}</p>
+                  {item.error ? (
+                    <p role="alert" className="mt-0.5 text-xs leading-5 text-rose-200">{item.error}</p>
+                  ) : (
+                    <div className="mt-1.5 h-2 overflow-hidden rounded-full bg-slate-950/60" role="progressbar" aria-valuenow={item.progress} aria-valuemin={0} aria-valuemax={100}>
+                      <div className="h-full rounded-full bg-brand-500 transition-all" style={{ width: `${Math.max(4, item.progress)}%` }} />
+                    </div>
+                  )}
+                </div>
+                {item.error ? (
+                  <>
+                    <button type="button" onClick={() => uploadRepairPhoto(item)} className={opsGhostBtn}>
+                      <RotateCcw size={13} /> Retry
+                    </button>
+                    <button
+                      type="button"
+                      aria-label="Remove failed upload"
+                      onClick={() => setPhotoUploads((current) => current.filter((entry) => entry.id !== item.id))}
+                      className={opsGhostBtn}
+                    >
+                      <Trash2 size={13} />
+                    </button>
+                  </>
+                ) : (
+                  <span className="inline-flex items-center gap-1 text-xs text-slate-400">
+                    <LoaderCircle size={13} className="animate-spin" /> {item.progress}%
+                  </span>
+                )}
+              </li>
+            ))}
+          </ul>
+        ) : null}
+        {[["before", "Before repair", repair.attachments?.beforeRepair || []], ["after", "After repair", repair.attachments?.afterRepair || []]].map(([kind, label, items]) => (
+          <div key={kind} className="mt-4">
+            <p className="text-sm font-semibold text-white">{label} ({items.length})</p>
+            {items.length ? (
+              <div className="mt-2 flex flex-wrap gap-3">
+                {items.map((item, index) => (
+                  <figure key={`${item.url}-${index}`} className="w-28">
+                    {item.type === "video" || String(item.mimeType || "").startsWith("video/") ? (
+                      <video src={resolveMediaUrl(item.url)} controls preload="metadata" className="h-24 w-28 rounded-2xl border border-white/10 bg-slate-950 object-cover" />
+                    ) : (
+                      <img src={resolveMediaUrl(item.url)} alt={item.originalName || `${label} photo ${index + 1}`} className="h-24 w-28 rounded-2xl border border-white/10 object-cover" loading="lazy" decoding="async" />
+                    )}
+                    <figcaption className="mt-1.5 flex flex-wrap gap-1">
+                      <label className="inline-flex min-h-[36px] cursor-pointer items-center justify-center rounded-full border border-white/10 bg-slate-950/60 px-2.5 py-1 text-xs font-semibold text-white transition hover:bg-white/10">
+                        Replace
+                        <input
+                          type="file"
+                          accept="image/*,video/*"
+                          className="hidden"
+                          onChange={(event) => {
+                            const files = Array.from(event.target.files || []);
+                            event.target.value = "";
+                            if (files.length) queueRepairPhotos(files, kind, item.url);
+                          }}
+                        />
+                      </label>
+                      <button
+                        type="button"
+                        disabled={busy === `remove-photo-${kind}-${index}`}
+                        onClick={() =>
+                          run(`remove-photo-${kind}-${index}`, async () =>
+                            (await api.post(`/repairs/${repair._id}/photos/remove`, { kind, url: item.url })).data
+                          )
+                        }
+                        className="inline-flex min-h-[36px] items-center justify-center gap-1 rounded-full border border-white/10 bg-slate-950/60 px-2.5 py-1 text-xs font-semibold text-white transition hover:bg-white/10 disabled:opacity-50"
+                      >
+                        <Trash2 size={12} /> Remove
+                      </button>
+                    </figcaption>
+                  </figure>
+                ))}
+              </div>
+            ) : (
+              <p className="mt-1 text-xs text-slate-500">No {kind} photos yet.</p>
+            )}
+          </div>
+        ))}
         <div className="mt-5 rounded-2xl border border-white/10 bg-slate-950/30 p-4">
           <label className="flex cursor-pointer items-start gap-3 text-sm text-slate-200">
             <input

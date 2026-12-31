@@ -1,23 +1,16 @@
-import { ArrowDown, ImagePlus, LoaderCircle, MessageSquare, RotateCcw, Send } from "lucide-react";
+import { ArrowDown, Camera, Check, CheckCheck, ImagePlus, LoaderCircle, MessageSquare, RotateCcw, Send, Video } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import ChatMessageAttachments from "../common/ChatMessageAttachments";
 import ChatPendingAttachments from "../common/ChatPendingAttachments";
 import { compressImageFiles } from "../../utils/imageCompress";
+import { ChatAvatar, TypingBubble, formatBubbleTime, groupMessagesByDay } from "./chatUi";
 
-function formatMessageTime(value) {
-  if (!value) return "Just now";
-  return new Date(value).toLocaleString("en-PH", {
-    month: "short",
-    day: "numeric",
-    hour: "numeric",
-    minute: "2-digit"
-  });
-}
-
-// One chat thread UI for guest track page, repair Messages tab, and
-// any repair-linked chat: smooth auto-scroll to the latest message,
-// a "new message" pill when scrolled up reading history, picture
-// sending with preview, and a retry that keeps the failed draft.
+// One modern chat thread for the guest track page, repair Messages
+// tab, and any repair-linked chat (MJ Jan 1, 2027 redesign): date
+// separators, grouped bubbles with avatars, typing indicator,
+// Add picture / Take photo / Add video buttons, sticky composer,
+// smooth auto-scroll with a "new message" pill, and a retry that
+// keeps the failed draft.
 export default function RepairChatPanel({
   messages = [],
   mineRole = "customer",
@@ -29,7 +22,12 @@ export default function RepairChatPanel({
   emptyText = "No messages yet. Send the first message below.",
   placeholder = "Type your message...",
   quickReplies = [],
-  heightClass = "h-[380px]"
+  heightClass = "h-[380px]",
+  typingLabel = "",
+  peerName = "",
+  // fill: thread + composer fill a full-screen chat page/overlay
+  // (sticky composer at the bottom, messages scroll in between).
+  fill = false
 }) {
   const [draft, setDraft] = useState("");
   const [files, setFiles] = useState([]);
@@ -37,7 +35,9 @@ export default function RepairChatPanel({
   const [failedPayload, setFailedPayload] = useState(null);
   const [showNewPill, setShowNewPill] = useState(false);
   const scrollRef = useRef(null);
-  const fileInputRef = useRef(null);
+  const pictureRef = useRef(null);
+  const cameraRef = useRef(null);
+  const videoRef = useRef(null);
   const nearBottomRef = useRef(true);
   const lastCountRef = useRef(0);
 
@@ -61,6 +61,13 @@ export default function RepairChatPanel({
     lastCountRef.current = count;
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [messages.length]);
+
+  useEffect(() => {
+    if (typingLabel && nearBottomRef.current) {
+      requestAnimationFrame(() => scrollToLatest());
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [typingLabel]);
 
   function handleScroll() {
     const node = scrollRef.current;
@@ -93,58 +100,90 @@ export default function RepairChatPanel({
     await submit({ text, files: prepared });
   }
 
+  function appendFiles(picked) {
+    if (picked.length) setFiles((current) => [...current, ...picked].slice(0, 4));
+  }
+
+  const groups = groupMessagesByDay(messages);
+  const canSend = Boolean(draft.trim() || files.length) && !sending;
+
   return (
-    <div className="relative">
+    <div className={`fx-chat-shell relative ${fill ? "fx-chat-fill" : ""}`}>
       <div
         ref={scrollRef}
         onScroll={handleScroll}
-        className={`fx-scroll ${heightClass} space-y-3 overflow-y-auto overscroll-contain rounded-[24px] border border-white/10 bg-slate-950/20 p-3 sm:p-4`}
+        className={`fx-scroll fx-chat-scroll fx-chat-thread ${fill ? "min-h-0 flex-1" : heightClass} overflow-y-auto overscroll-contain px-3 py-3 sm:px-4`}
         aria-live="polite"
         aria-label="Chat messages"
       >
         {loading && !messages.length ? (
-          <div className="flex h-full flex-col items-center justify-center gap-2 text-sm text-slate-400">
-            <LoaderCircle size={20} className="animate-spin" /> Loading chat...
+          <div className="space-y-3 py-2" aria-label="Loading chat">
+            <div className="fx-chat-skeleton h-12 w-3/5" />
+            <div className="fx-chat-skeleton ml-auto h-12 w-2/5" />
+            <div className="fx-chat-skeleton h-12 w-1/2" />
+            <p className="flex items-center justify-center gap-2 pt-2 text-sm" style={{ color: "var(--fx-dim)" }}>
+              <LoaderCircle size={16} className="animate-spin" /> Loading chat...
+            </p>
           </div>
         ) : error && !messages.length ? (
           <div className="flex h-full flex-col items-center justify-center gap-3 px-4 text-center">
-            <p className="text-sm text-rose-100">{error}</p>
+            <p className="text-sm text-rose-200">{error}</p>
             {onRetryLoad ? (
-              <button
-                type="button"
-                onClick={onRetryLoad}
-                className="inline-flex min-h-[44px] items-center gap-1.5 rounded-full border border-white/15 bg-white/5 px-4 py-2 text-sm font-semibold text-white"
-              >
+              <button type="button" onClick={onRetryLoad} className="fx-chat-quick inline-flex items-center gap-1.5">
                 <RotateCcw size={14} /> Try again
               </button>
             ) : null}
           </div>
         ) : messages.length ? (
-          messages.map((message) => {
-            const mine = message.senderRole === mineRole;
-            return (
-              <div key={message._id} className={`flex ${mine ? "justify-end" : "justify-start"}`}>
-                <div className={`max-w-[86%] rounded-[22px] px-3.5 py-2.5 sm:max-w-[75%] ${mine ? "bg-brand-500/25 text-white" : "bg-white/10 text-slate-100"}`}>
-                  {message.attachments?.length ? (
-                    <div className={message.text ? "mb-2" : ""}>
-                      <ChatMessageAttachments attachments={message.attachments} />
-                    </div>
-                  ) : null}
-                  {message.text ? <p className="whitespace-pre-wrap break-words text-sm leading-6">{message.text}</p> : null}
-                  <p className={`mt-1.5 text-[11px] ${mine ? "text-brand-100/80" : "text-slate-400"}`}>
-                    {message.sender?.name || (message.senderRole === "admin" ? "FixHub" : "Customer")}
-                    {" • "}
-                    {formatMessageTime(message.createdAt)}
-                    {mine && message.deliveryStatus ? ` • ${message.deliveryStatus}` : ""}
-                  </p>
+          <>
+            {groups.map((group) => (
+              <div key={group.key}>
+                <div className="fx-chat-date"><span>{group.label}</span></div>
+                <div className="space-y-1.5">
+                  {group.messages.map((message, index) => {
+                    const mine = message.senderRole === mineRole;
+                    const previous = group.messages[index - 1];
+                    const showAvatar = !mine && (!previous || previous.senderRole === mineRole);
+                    const senderName = message.sender?.name || peerName || (message.senderRole === "admin" ? "FixHub" : "Customer");
+                    return (
+                      <div key={message._id} className={`flex items-end gap-2 ${mine ? "justify-end" : "justify-start"}`}>
+                        {!mine ? (
+                          showAvatar
+                            ? <ChatAvatar name={senderName} avatar={message.sender?.avatar || ""} small />
+                            : <span className="w-9 shrink-0" aria-hidden />
+                        ) : null}
+                        <div className={`fx-chat-bubble ${mine ? "mine" : "theirs"}`}>
+                          {message.attachments?.length ? (
+                            <div className={message.text ? "mb-2" : ""}>
+                              <ChatMessageAttachments attachments={message.attachments} />
+                            </div>
+                          ) : null}
+                          {message.text ? <p className="whitespace-pre-wrap">{message.text}</p> : null}
+                          <p className="fx-chat-meta">
+                            {formatBubbleTime(message.createdAt)}
+                            {mine ? (
+                              message.deliveryStatus === "read" || message.readAt
+                                ? <CheckCheck size={13} className="ml-1 inline" aria-label="Read" />
+                                : <Check size={13} className="ml-1 inline" aria-label="Sent" />
+                            ) : null}
+                          </p>
+                        </div>
+                      </div>
+                    );
+                  })}
                 </div>
               </div>
-            );
-          })
+            ))}
+            {typingLabel ? (
+              <div className="mt-2">
+                <TypingBubble label={typingLabel} />
+              </div>
+            ) : null}
+          </>
         ) : (
-          <div className="flex h-full flex-col items-center justify-center px-4 text-center text-sm text-slate-400">
-            <MessageSquare size={24} className="mb-2 text-slate-500" />
-            {emptyText}
+          <div className="flex h-full flex-col items-center justify-center px-6 text-center">
+            <span className="fx-chat-avatar"><MessageSquare size={20} /></span>
+            <p className="mt-3 max-w-sm text-sm leading-6" style={{ color: "var(--fx-dim)" }}>{emptyText}</p>
           </div>
         )}
       </div>
@@ -153,21 +192,22 @@ export default function RepairChatPanel({
         <button
           type="button"
           onClick={() => scrollToLatest()}
-          className="absolute bottom-24 left-1/2 inline-flex min-h-[40px] -translate-x-1/2 items-center gap-1.5 rounded-full bg-brand-500 px-4 py-2 text-xs font-bold text-white shadow-lg"
+          className="absolute bottom-32 left-1/2 inline-flex min-h-[40px] -translate-x-1/2 items-center gap-1.5 rounded-full px-4 py-2 text-xs font-bold text-white shadow-lg"
+          style={{ background: "linear-gradient(120deg, var(--fx-acc1), var(--fx-acc2))" }}
         >
           <ArrowDown size={14} /> New message
         </button>
       ) : null}
 
       {sendError ? (
-        <div className="mt-3 flex flex-wrap items-center justify-between gap-2 rounded-2xl bg-rose-500/10 px-4 py-3 text-sm text-rose-100" role="alert">
+        <div className="mx-3 mt-3 flex flex-wrap items-center justify-between gap-2 rounded-2xl bg-rose-500/10 px-4 py-3 text-sm text-rose-100" role="alert">
           <span>{sendError}</span>
           {failedPayload ? (
             <button
               type="button"
               disabled={sending}
               onClick={() => submit(failedPayload)}
-              className="inline-flex min-h-[40px] items-center gap-1.5 rounded-full border border-rose-200/30 bg-white/5 px-3 py-1.5 text-xs font-semibold text-white disabled:opacity-60"
+              className="fx-chat-quick inline-flex items-center gap-1.5 disabled:opacity-60"
             >
               <RotateCcw size={13} /> Send again
             </button>
@@ -176,64 +216,60 @@ export default function RepairChatPanel({
       ) : null}
 
       {quickReplies.length ? (
-        <div className="fx-scroll-x mt-3 flex gap-2 overflow-x-auto pb-1">
+        <div className="fx-slide-row shrink-0 px-3 pb-1 pt-2">
           {quickReplies.map((reply) => (
-            <button
-              key={reply}
-              type="button"
-              onClick={() => setDraft(reply)}
-              className="min-h-[40px] shrink-0 rounded-full border border-white/10 bg-white/5 px-3 py-1.5 text-xs text-slate-200 transition hover:bg-white/10"
-            >
+            <button key={reply} type="button" onClick={() => setDraft(reply)} className="fx-chat-quick">
               {reply}
             </button>
           ))}
         </div>
       ) : null}
 
-      <form onSubmit={handleSubmit} className="mt-3">
+      <form onSubmit={handleSubmit} className={`fx-chat-composer ${fill ? "" : "mt-3"}`}>
         <ChatPendingAttachments
           files={files}
           onRemove={(index) => setFiles((current) => current.filter((_, i) => i !== index))}
         />
-        <input
-          ref={fileInputRef}
-          type="file"
-          accept="image/*,video/*"
-          multiple
-          className="hidden"
-          onChange={(event) => {
-            const picked = Array.from(event.target.files || []);
-            setFiles((current) => [...current, ...picked].slice(0, 4));
-            event.target.value = "";
-          }}
-        />
-        <div className="flex items-center gap-2">
-          <button
-            type="button"
-            onClick={() => fileInputRef.current?.click()}
-            className="inline-flex h-12 w-12 shrink-0 items-center justify-center rounded-full border border-white/10 bg-white/5 text-slate-100 transition hover:bg-white/10"
-            title="Send a picture"
-            aria-label="Send a picture"
-          >
-            <ImagePlus size={17} />
+        <input ref={pictureRef} type="file" accept="image/*" multiple className="hidden"
+          onChange={(event) => { appendFiles(Array.from(event.target.files || [])); event.target.value = ""; }} />
+        <input ref={cameraRef} type="file" accept="image/*" capture="environment" className="hidden"
+          onChange={(event) => { appendFiles(Array.from(event.target.files || [])); event.target.value = ""; }} />
+        <input ref={videoRef} type="file" accept="video/*" multiple className="hidden"
+          onChange={(event) => { appendFiles(Array.from(event.target.files || [])); event.target.value = ""; }} />
+        <div className="flex items-end gap-2">
+          <button type="button" onClick={() => pictureRef.current?.click()} className="fx-chat-iconbtn" title="Add picture" aria-label="Add picture">
+            <ImagePlus size={18} />
           </button>
-          <input
+          <button type="button" onClick={() => cameraRef.current?.click()} className="fx-chat-iconbtn hidden sm:inline-flex" title="Take photo" aria-label="Take photo">
+            <Camera size={18} />
+          </button>
+          <button type="button" onClick={() => videoRef.current?.click()} className="fx-chat-iconbtn" title="Add video" aria-label="Add video">
+            <Video size={18} />
+          </button>
+          <textarea
             value={draft}
             onChange={(event) => setDraft(event.target.value)}
+            onKeyDown={(event) => {
+              if (event.key === "Enter" && !event.shiftKey) {
+                event.preventDefault();
+                if (canSend) handleSubmit(event);
+              }
+            }}
             placeholder={placeholder}
+            onFocus={() => {
+              window.setTimeout(() => {
+                if (nearBottomRef.current) scrollToLatest("auto");
+              }, 300);
+            }}
             maxLength={2000}
-            className="h-12 min-w-0 flex-1 rounded-full border border-white/10 bg-slate-950/40 px-4 text-sm text-white outline-none placeholder:text-slate-500 focus:border-brand-500/60"
+            rows={1}
+            className="fx-chat-input"
+            aria-label="Message"
           />
-          <button
-            type="submit"
-            disabled={sending || (!draft.trim() && !files.length)}
-            className="inline-flex h-12 shrink-0 items-center justify-center gap-1.5 rounded-full bg-brand-500 px-4 text-sm font-semibold text-white transition hover:bg-brand-600 disabled:cursor-not-allowed disabled:opacity-50 sm:px-5"
-          >
-            {sending ? <LoaderCircle size={16} className="animate-spin" /> : <Send size={15} />}
-            <span className="hidden sm:inline">Send</span>
+          <button type="submit" disabled={!canSend} className="fx-chat-send" aria-label="Send message">
+            {sending ? <LoaderCircle size={18} className="animate-spin" /> : <Send size={17} />}
           </button>
         </div>
-        <p className="mt-1.5 px-1 text-[11px] text-slate-500">You can send text and pictures of your unit here.</p>
       </form>
     </div>
   );

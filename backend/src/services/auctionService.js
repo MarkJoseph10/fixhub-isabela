@@ -22,9 +22,12 @@
 //   deadline. Nothing is auto-sent; admin messages the bidder manually.
 // - Countdowns use server time: every public response carries serverNow
 //   and the client offsets its clock by it.
-// Future items are deliberately NOT built here: auto-bid, bid alerts,
-// deposit, GCash payment, delivery/shipping.
+// Watcher alerts (Jan 1, 2027): real watcher rows, count-only public,
+// signed-in watchers get outbid / ending-soon / winner notifications;
+// guests get in-app alerts on their device watchlist. Still NOT built:
+// auto-bid, deposit, GCash payment, delivery/shipping.
 
+import { createHash } from "node:crypto";
 import { ApiError } from "../utils/ApiError.js";
 import { normalizePhone } from "./repairOpsService.js";
 
@@ -61,6 +64,29 @@ export const TRUST_BADGES = [
 
 export function pesoText(value) {
   return `₱${Number(value || 0).toLocaleString("en-PH")}`;
+}
+
+// Real watcher identity, hashed before storage. Signed-in watchers key
+// on their device token (account id is linked on the row for alerts);
+// device token kept on their phone/browser. Old clients that send no
+// token fall back to IP + user-agent, which is still idempotent per
+// device instead of the old blind +/- counter anyone could inflate.
+// The raw token/account id is never stored in the watcher row key and
+// never leaves the server; responses carry only the count.
+export function watcherIdentity({ user = null, deviceToken = "", ip = "", userAgent = "" } = {}) {
+  const userId = user?._id ? String(user._id) : "";
+  const token = String(deviceToken || "").trim();
+  // Device token first: the same phone watching as guest, then signing
+  // in, stays ONE watcher (the row just gains the userId for alerts).
+  const raw = /^[A-Za-z0-9_-]{16,128}$/.test(token)
+    ? `device:${token}`
+    : userId
+      ? `user:${userId}`
+      : `anon:${String(ip || "unknown")}|${String(userAgent || "").slice(0, 200)}`;
+  return {
+    watcherKey: createHash("sha256").update(raw).digest("hex"),
+    userId
+  };
 }
 
 function trimText(value = "") {
@@ -136,7 +162,7 @@ function cleanPhotos(value) {
         ? { url: trimText(entry), alt: "" }
         : { url: trimText(entry?.url), alt: trimText(entry?.alt).slice(0, 160) }
     )
-    .filter((entry) => /^https?:\/\//i.test(entry.url) || entry.url.startsWith("/uploads/"));
+    .filter((entry) => /^https?:\/\//i.test(entry.url) || entry.url.startsWith("/uploads/") || entry.url.startsWith("/api/media/"));
 }
 
 // Validate + normalize an admin create/edit payload. `existing` is the
@@ -221,9 +247,13 @@ export function validateAuctionInput(body = {}, { existing = null, hasBids = fal
     );
   }
 
+  // Internal storage only: uploaded videos come back as a signed
+  // /api/media/ path (or Cloudinary https). Legacy external video
+  // links already stored keep working; the UI only adds videos with
+  // the Add video button, never a pasted link.
   const videoUrl = trimText(pick("videoUrl"));
-  if (videoUrl && !/^https?:\/\//i.test(videoUrl)) {
-    throw new ApiError(400, "Video link must start with http:// or https://");
+  if (videoUrl && !/^https?:\/\//i.test(videoUrl) && !videoUrl.startsWith("/api/media/") && !videoUrl.startsWith("/uploads/")) {
+    throw new ApiError(400, "That video could not be saved. Please add the video again.");
   }
 
   return {
@@ -478,7 +508,7 @@ export function planWinnerTransition(auction, bids = [], action, now = new Date(
 
 // Public shape: no reserve amount, no contact data, no internal ids
 // beyond the listing id needed for the share link.
-export function serializeAuctionPublic(auction, now = new Date()) {
+export function serializeAuctionPublic(auction, now = new Date(), { watchCount } = {}) {
   const status = effectiveStatus(auction, now);
   return {
     _id: String(auction._id),
@@ -508,7 +538,7 @@ export function serializeAuctionPublic(auction, now = new Date()) {
     winnerReplyHours: Number(auction.winnerReplyHours || 24),
     requireAccount: Boolean(auction.requireAccount),
     viewCount: Number(auction.viewCount || 0),
-    watchCount: Number(auction.watchCount || 0),
+    watchCount: Number(watchCount ?? auction.watchCount ?? 0),
     soldPrice: auction.soldPrice ? Number(auction.soldPrice) : null,
     soldAt: toDate(auction.soldAt)?.toISOString() || null,
     trustBadges: TRUST_BADGES,
@@ -529,7 +559,7 @@ export function serializeBidPublic(bid) {
 }
 
 // Admin shape: everything, including reserve and winner contact.
-export function serializeAuctionAdmin(auction, bids = [], now = new Date()) {
+export function serializeAuctionAdmin(auction, bids = [], now = new Date(), { watchCount } = {}) {
   const valid = sortedValidBids(bids);
   const highest = valid[0] || null;
   // Once the winner flow starts, "winner" is who the unit is offered to
@@ -553,7 +583,7 @@ export function serializeAuctionAdmin(auction, bids = [], now = new Date()) {
         }
       : null;
   return {
-    ...serializeAuctionPublic(auction, now),
+    ...serializeAuctionPublic(auction, now, { watchCount }),
     storedStatus: auction.status,
     reservePrice: auction.reservePrice ? Number(auction.reservePrice) : null,
     highestBidId: auction.highestBidId || "",
@@ -629,7 +659,7 @@ export function buildAuctionTemplates(auction, bids = []) {
   return templates;
 }
 
-export function summarizeAuctions(auctions = [], bids = [], now = new Date()) {
+export function summarizeAuctions(auctions = [], bids = [], now = new Date(), watcherCounts = null) {
   const byStatus = {};
   const byCategory = {};
   let totalViews = 0;
@@ -644,7 +674,7 @@ export function summarizeAuctions(auctions = [], bids = [], now = new Date()) {
     cat.listings += 1;
     cat.bids += Number(auction.bidCount || 0);
     totalViews += Number(auction.viewCount || 0);
-    totalWatchers += Number(auction.watchCount || 0);
+    totalWatchers += Number(watcherCounts?.get(String(auction._id)) ?? auction.watchCount ?? 0);
     if (status === "ended" || status === "sold") endedCount += 1;
     if (status === "sold") {
       soldCount += 1;

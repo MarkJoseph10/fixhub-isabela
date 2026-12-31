@@ -32,6 +32,7 @@ import {
 import { lazy, Suspense, useEffect, useMemo, useRef, useState } from "react";
 import { Link, useNavigate, useParams, useSearchParams } from "react-router-dom";
 import AdminPageNav from "../../components/admin/AdminPageNav";
+import { MediaButtons } from "../../components/common/MediaPicker";
 import api from "../../api/client";
 import LoadingScreen from "../../components/common/LoadingScreen";
 // Admin-only costing/warranty/photo panel: lazy so customer repairs
@@ -1138,23 +1139,16 @@ function AttachmentUploadCard({ title, category, disabled, busy, onUpload, helpe
               </button>
             </div>
           ) : null}
-          <input
-            type="file"
-            accept="image/*,video/*"
-            multiple
+          <MediaButtons
             disabled={disabled || busy}
-            onChange={(event) => {
-              const picked = Array.from(event.target.files || []);
-              appendFiles(picked);
-              event.target.value = "";
-            }}
-            className="block w-full rounded-2xl border border-dashed border-white/10 bg-slate-950/30 px-4 py-4 text-sm text-slate-300 file:mr-4 file:rounded-full file:border-0 file:bg-brand-500 file:px-4 file:py-2 file:text-sm file:font-semibold file:text-white"
-        />
+            showTakePhoto={!nativeMediaEnabled}
+            onFiles={appendFiles}
+          />
       </div>
       <div className="mt-4 flex justify-end">
         <button type="submit" disabled={disabled || busy || !files.length} className="inline-flex items-center gap-2 rounded-full bg-brand-500 px-4 py-2 text-sm font-semibold text-white transition hover:bg-brand-600 disabled:cursor-not-allowed disabled:opacity-60">
           {busy ? <LoaderCircle size={15} className="animate-spin" /> : <Upload size={15} />}
-          Upload
+          {busy ? "Uploading..." : "Send pictures"}
         </button>
       </div>
     </form>
@@ -1358,7 +1352,7 @@ export default function RepairWorkspacePage({ mode = "customer", adminView = "",
     const result = await openRepairChat(repair);
     const conversationId = result?.conversation?._id;
     const base = mode === "admin" ? "/admin/messages" : "/messages";
-    navigate(conversationId ? `${base}?conversation=${conversationId}` : base);
+    navigate(conversationId ? `${base}/${conversationId}` : base);
   }
   // One-tap accept: confirm the booking and move it to reviewing, so
   // a new booking needs a single tap from the list or dashboard.
@@ -2075,7 +2069,7 @@ export default function RepairWorkspacePage({ mode = "customer", adminView = "",
                   </button>
                 </div>
               ) : null}
-              <input type="file" accept="image/*,video/*" multiple onChange={(event) => { const picked = Array.from(event.target.files || []); appendBookingFiles(picked); event.target.value = ""; }} className="block w-full rounded-2xl border border-dashed border-white/10 bg-slate-950/30 px-4 py-4 text-sm text-slate-300 file:mr-4 file:rounded-full file:border-0 file:bg-brand-500 file:px-4 file:py-2 file:text-sm file:font-semibold file:text-white" />
+              <MediaButtons showTakePhoto={!nativeMediaEnabled} onFiles={appendBookingFiles} />
             </Field>
 
             <div className="flex flex-wrap justify-end gap-3">
