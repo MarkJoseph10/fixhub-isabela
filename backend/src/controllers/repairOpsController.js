@@ -37,6 +37,15 @@ import {
   validateBackupPayload,
   warrantyStatus
 } from "../services/repairOpsService.js";
+import {
+  ESTIMATE_CHOICES,
+  estimateCoverage,
+  isDuplicateRate,
+  isValidIssueKey,
+  issueChoiceFor,
+  issueKeyForLegacyKeyword,
+  overlappingRates
+} from "../services/estimateChoices.js";
 import { ApiError } from "../utils/ApiError.js";
 import { asyncHandler } from "../utils/asyncHandler.js";
 
@@ -125,18 +134,27 @@ export const getRepairMessageTemplates = asyncHandler(async (req, res) => {
 // --- 3. Estimate calculator (public) + admin rates ---
 export const getPublicEstimate = asyncHandler(async (req, res) => {
   const serviceKey = trimText(req.body?.serviceKey || req.query?.serviceKey).toLowerCase();
-  const deviceType = trimText(req.body?.deviceType || req.query?.deviceType);
+  const rawDevice = trimText(req.body?.deviceType || req.query?.deviceType).toLowerCase();
+  // "not_sure" means the customer did not pick a device: only all-device
+  // rates may match, same as a blank device.
+  const deviceType = rawDevice === "not_sure" ? "" : rawDevice;
   const issue = trimText(req.body?.issue || req.query?.issue);
+  const issueKey = trimText(req.body?.issueKey || req.query?.issueKey).toLowerCase();
   if (!REPAIR_SERVICES.some((service) => service.key === serviceKey)) {
     throw new ApiError(400, "Please choose a repair service");
+  }
+  if (!isValidIssueKey(serviceKey, issueKey)) {
+    throw new ApiError(400, "Please choose an issue from the list");
   }
   const rates = await RepairEstimateRate.find({ active: true });
   res.json({
     serviceKey,
     deviceType,
     issue,
-    estimate: buildEstimate(rates, { serviceKey, deviceType, issue }),
-    services: REPAIR_SERVICES
+    issueKey,
+    estimate: buildEstimate(rates, { serviceKey, deviceType, issue, issueKey }),
+    services: REPAIR_SERVICES,
+    estimateChoices: ESTIMATE_CHOICES
   });
 });
 
@@ -145,6 +163,7 @@ function serializeRate(rate) {
     _id: rate._id,
     serviceKey: rate.serviceKey,
     deviceType: rate.deviceType || "",
+    issueKey: rate.issueKey || "",
     issueKeyword: rate.issueKeyword || "",
     minPrice: roundMoney(rate.minPrice),
     maxPrice: roundMoney(rate.maxPrice),
@@ -163,10 +182,44 @@ function readRateBody(body, existing = {}) {
   const minPrice = nonNegative(body.minPrice ?? existing.minPrice, "Minimum price");
   const maxPrice = nonNegative(body.maxPrice ?? existing.maxPrice, "Maximum price");
   if (maxPrice < minPrice) throw new ApiError(400, "Maximum price must not be lower than minimum price");
+  let issueKey = trimText(body.issueKey ?? existing.issueKey).toLowerCase();
+  if (!isValidIssueKey(serviceKey, issueKey)) {
+    throw new ApiError(400, "Issue must be one of the choices for that service");
+  }
+  // Issue type comes from the choices only, never a typed random word
+  // (MJ, Jan 1 2027). A supplied keyword is either mapped to its choice
+  // or rejected; the only exception is an older rate whose existing
+  // keyword is left unchanged while editing, which is preserved as-is.
+  let issueKeyword = "";
+  if (issueKey) {
+    // Derived from the choice so older app builds that send free text
+    // can still match it. Any supplied keyword text is ignored.
+    issueKeyword = (issueChoiceFor(serviceKey, issueKey)?.keywords || "").split(" ")[0] || "";
+  } else {
+    const suppliedKeyword = trimText(body.issueKeyword ?? existing.issueKeyword);
+    if (suppliedKeyword) {
+      const mappedKey = issueKeyForLegacyKeyword(serviceKey, suppliedKeyword);
+      if (mappedKey) {
+        issueKey = mappedKey;
+        issueKeyword = (issueChoiceFor(serviceKey, issueKey)?.keywords || "").split(" ")[0] || "";
+      } else if (
+        existing.issueKeyword &&
+        suppliedKeyword.toLowerCase() === trimText(existing.issueKeyword).toLowerCase()
+      ) {
+        issueKeyword = trimText(existing.issueKeyword);
+      } else {
+        throw new ApiError(
+          400,
+          "Issue must be picked from the issue choices for that service, not typed as a custom word"
+        );
+      }
+    }
+  }
   return {
     serviceKey,
-    deviceType: trimText(body.deviceType ?? existing.deviceType),
-    issueKeyword: trimText(body.issueKeyword ?? existing.issueKeyword),
+    deviceType: trimText(body.deviceType ?? existing.deviceType).toLowerCase(),
+    issueKey,
+    issueKeyword,
     minPrice,
     maxPrice,
     note: trimText(body.note ?? existing.note),
@@ -176,12 +229,56 @@ function readRateBody(body, existing = {}) {
 
 export const listEstimateRates = asyncHandler(async (_req, res) => {
   const rates = await RepairEstimateRate.find({}).sort({ serviceKey: 1, deviceType: 1 });
-  res.json({ rates: rates.map(serializeRate), services: REPAIR_SERVICES });
+  const serialized = rates.map(serializeRate);
+  res.json({
+    rates: serialized,
+    services: REPAIR_SERVICES,
+    estimateChoices: ESTIMATE_CHOICES,
+    coverage: estimateCoverage(REPAIR_SERVICES, serialized)
+  });
 });
 
 export const createEstimateRate = asyncHandler(async (req, res) => {
-  const rate = await RepairEstimateRate.create(readRateBody(req.body));
-  res.status(201).json({ message: "Estimate rate saved.", rate: serializeRate(rate) });
+  const body = readRateBody(req.body);
+  const existing = await RepairEstimateRate.find({});
+  const overlaps = overlappingRates(existing.map(serializeRate), body);
+  const rate = await RepairEstimateRate.create(body);
+  res.status(201).json({
+    message: "Estimate rate saved.",
+    rate: serializeRate(rate),
+    overlapWarning: overlaps.length
+      ? "This rate overlaps an existing active rate. The more specific rate wins for customers."
+      : ""
+  });
+});
+
+// Starter-template bulk save: admin fills prices for as many template rows
+// as he wants; blank rows never reach here, exact duplicates are skipped
+// (never overwritten), and every price is admin-entered.
+export const bulkCreateEstimateRates = asyncHandler(async (req, res) => {
+  const rows = Array.isArray(req.body?.rates) ? req.body.rates : [];
+  if (!rows.length) throw new ApiError(400, "Fill in at least one price range first");
+  if (rows.length > 100) throw new ApiError(400, "Too many rates in one save");
+  const bodies = rows.map((row) => readRateBody(row));
+  const existing = (await RepairEstimateRate.find({})).map(serializeRate);
+  const created = [];
+  let skippedDuplicates = 0;
+  let overlapCount = 0;
+  for (const body of bodies) {
+    if ([...existing, ...created].some((rate) => isDuplicateRate(rate, body))) {
+      skippedDuplicates += 1;
+      continue;
+    }
+    if (overlappingRates([...existing, ...created], body).length) overlapCount += 1;
+    const rate = serializeRate(await RepairEstimateRate.create(body));
+    created.push(rate);
+  }
+  res.status(201).json({
+    message: `Saved ${created.length} estimate rate(s)${skippedDuplicates ? `, skipped ${skippedDuplicates} duplicate(s)` : ""}.`,
+    created,
+    skippedDuplicates,
+    overlapCount
+  });
 });
 
 export const updateEstimateRate = asyncHandler(async (req, res) => {

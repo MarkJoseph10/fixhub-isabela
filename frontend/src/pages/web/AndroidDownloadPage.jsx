@@ -48,7 +48,7 @@ export default function AndroidDownloadPage() {
   const mobileApp = settings.mobileApp || {};
   const downloadUrl = resolveAndroidDownloadUrl(settings);
   const heroImageUrl = resolveMediaUrl(settings.heroImage?.url || settings.banner?.url || settings.logo?.url || "");
-  const latestVersion = String(mobileApp.androidLatestVersion || "").trim() || "1.1.7";
+  const latestVersion = String(mobileApp.androidLatestVersion || "").trim() || "1.1.8";
   const updateMessage = String(mobileApp.androidUpdateMessage || "").trim()
     || "Install the latest Android build to keep login, uploads, repair tracking, and notifications working smoothly.";
   const isAndroidDevice = typeof navigator !== "undefined" && /android/i.test(navigator.userAgent || "");

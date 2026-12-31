@@ -23,6 +23,7 @@ import {
 } from "../controllers/repairController.js";
 import {
   addRepairPhotoLink,
+  bulkCreateEstimateRates,
   createEstimateRate,
   createInventoryPart,
   createQueueEntry,
@@ -108,6 +109,7 @@ router.get("/testimonials", getRepairTestimonials);
 const adminOnly = [protect, authorize("admin")];
 router.get("/admin/estimate-rates", ...adminOnly, listEstimateRates);
 router.post("/admin/estimate-rates", ...adminOnly, createEstimateRate);
+router.post("/admin/estimate-rates/bulk", ...adminOnly, bulkCreateEstimateRates);
 router.patch("/admin/estimate-rates/:rateId", ...adminOnly, updateEstimateRate);
 router.delete("/admin/estimate-rates/:rateId", ...adminOnly, deleteEstimateRate);
 router.get("/admin/inventory", ...adminOnly, listInventory);

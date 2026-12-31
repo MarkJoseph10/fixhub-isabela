@@ -1,6 +1,7 @@
 // Phase 3 repair operations: pure helpers (no DB, no secrets) so every
 // feature is unit-testable. Prices/warranty only ever come from admin
 // input; nothing here invents a price or a warranty period.
+import { issueChoiceText } from "./estimateChoices.js";
 
 export const ESTIMATE_DISCLAIMER =
   "This is only an estimate based on the service and device you picked. The final price is confirmed after the unit is checked, before any repair starts.";
@@ -153,12 +154,20 @@ export function buildMessengerTemplates(repair) {
   return MESSAGE_TEMPLATE_KEYS.map((key) => ({ key, text: templates[key] }));
 }
 
-// Most specific admin rate wins: issue keyword match beats device-only,
-// which beats service-only. Inactive rates never match.
-export function matchEstimateRate(rates = [], { serviceKey = "", deviceType = "", issue = "" } = {}) {
+// Most specific admin rate wins: exact issue-choice key beats legacy
+// issue keyword, which beats device-only, which beats service-only.
+// Inactive rates never match. A customer pick (issueKey) also expands to
+// its label/keywords text so a legacy keyword rate (e.g. "cracked") still
+// matches the Cracked screen choice; a legacy free-text request (no
+// issueKey) can still match a choice rate through its saved keyword.
+export function matchEstimateRate(
+  rates = [],
+  { serviceKey = "", deviceType = "", issue = "", issueKey = "" } = {}
+) {
   const service = trimText(serviceKey).toLowerCase();
   const device = trimText(deviceType).toLowerCase();
-  const issueText = trimText(issue).toLowerCase();
+  const pickedKey = trimText(issueKey).toLowerCase();
+  const issueText = `${trimText(issue).toLowerCase()} ${issueChoiceText(service, pickedKey)}`.trim();
   let best = null;
   let bestScore = -1;
   for (const rate of rates || []) {
@@ -167,9 +176,21 @@ export function matchEstimateRate(rates = [], { serviceKey = "", deviceType = ""
     const rateDevice = trimText(rate.deviceType).toLowerCase();
     if (rateDevice && device && rateDevice !== device) continue;
     if (rateDevice && !device) continue;
+    const rateKey = trimText(rate.issueKey).toLowerCase();
     const keyword = trimText(rate.issueKeyword).toLowerCase();
-    if (keyword && !issueText.includes(keyword)) continue;
-    const score = (keyword ? 2 : 0) + (rateDevice ? 1 : 0);
+    let issueScore = 0;
+    if (rateKey && pickedKey) {
+      if (rateKey !== pickedKey) continue;
+      issueScore = 4;
+    } else if (keyword) {
+      if (!issueText.includes(keyword)) continue;
+      issueScore = 2;
+    } else if (rateKey && !pickedKey) {
+      // Choice-specific rate with no keyword: a typed issue cannot prove
+      // it is that choice, so it does not match free text.
+      continue;
+    }
+    const score = issueScore + (rateDevice ? 1 : 0);
     if (score > bestScore) {
       best = rate;
       bestScore = score;
@@ -624,7 +645,7 @@ export function validateBackupPayload(payload, existing = {}) {
 const IMPORT_STRIP_KEYS = new Set(["_id", "id", "__v", "customer", "user", "createdAt", "updatedAt"]);
 
 export function estimateRateKey(rate = {}) {
-  return [rate.serviceKey, rate.deviceType, rate.issueKeyword]
+  return [rate.serviceKey, rate.deviceType, rate.issueKey, rate.issueKeyword]
     .map((part) => trimText(part).toLowerCase())
     .join("|");
 }

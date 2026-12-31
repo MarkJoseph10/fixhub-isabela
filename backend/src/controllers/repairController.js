@@ -3,6 +3,7 @@ import { Conversation } from "../models/Conversation.js";
 import { uploadBufferToCloudinary } from "./uploadController.js";
 import { createNotifications } from "../services/notificationService.js";
 import { issueGuestRepairToken } from "../services/guestRepairToken.js";
+import { ESTIMATE_CHOICES } from "../services/estimateChoices.js";
 import { recordActivity } from "../services/activityLogService.js";
 import { RepairRequest } from "../models/RepairRequest.js";
 import { PartInventory } from "../models/PartInventory.js";
@@ -876,6 +877,7 @@ export const getRepairBookingOptions = asyncHandler(async (_req, res) => {
   res.json({
     shop: REPAIR_SHOP,
     services: REPAIR_SERVICES,
+    estimateChoices: ESTIMATE_CHOICES,
     sellers: [],
     pickupMethods: [
       { value: "drop_off", label: "Drop-off" },

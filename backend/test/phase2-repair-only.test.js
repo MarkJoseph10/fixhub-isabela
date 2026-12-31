@@ -275,8 +275,9 @@ test("frontend routes and nav expose repair only; old shop URLs redirect", () =>
   assert.match(home, /Aurora, Isabela|location/);
   assert.doesNotMatch(home, /board-level|Replacement parts only/i);
   assert.match(home, /custom PC\s+builds/);
-  // Grouped presentation: category sections on home, optgroups in the
-  // booking, estimate, and admin estimate selects.
+  // Grouped presentation: category sections on home, optgroup in the
+  // booking select, grouped tappable choices in estimate + admin estimate
+  // (Jan 1, 2027: choices instead of selects/free text).
   assert.match(home, /groupRepairServices/);
   assert.match(home, /<optgroup/);
   for (const file of [
@@ -285,7 +286,7 @@ test("frontend routes and nav expose repair only; old shop URLs redirect", () =>
   ]) {
     const source = read(file);
     assert.match(source, /groupRepairServices/, file);
-    assert.match(source, /<optgroup/, file);
+    assert.match(source, /ChoiceCard/, file);
   }
   // Frontend fallback service keys/labels stay in sync with the backend list.
   const fallback = read("frontend/src/utils/repairServices.js");

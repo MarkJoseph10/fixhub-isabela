@@ -6,6 +6,9 @@ const repairEstimateRateSchema = new Schema(
   {
     serviceKey: { type: String, required: true, trim: true },
     deviceType: { type: String, default: "", trim: true },
+    // Stable issue-choice key (estimateChoices.js); "" = all issues.
+    // issueKeyword stays for legacy free-text rates.
+    issueKey: { type: String, default: "", trim: true },
     issueKeyword: { type: String, default: "", trim: true },
     minPrice: { type: Number, required: true },
     maxPrice: { type: Number, required: true },
