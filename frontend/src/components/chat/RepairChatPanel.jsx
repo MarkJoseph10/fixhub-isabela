@@ -45,15 +45,21 @@ export default function RepairChatPanel({
     const node = scrollRef.current;
     if (!node) return;
     const reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-    node.scrollTo({ top: node.scrollHeight, behavior: reduced ? "auto" : behavior });
+    // "instant" for the first jump: "auto" follows CSS
+    // scroll-behavior and animated through the whole history,
+    // fighting the user's swipe (Jan 1, 2027).
+    node.scrollTo({ top: node.scrollHeight, behavior: reduced ? "instant" : behavior });
     setShowNewPill(false);
   };
 
   useEffect(() => {
     const count = messages.length;
     if (count > lastCountRef.current) {
-      if (nearBottomRef.current || lastCountRef.current === 0) {
-        requestAnimationFrame(() => scrollToLatest(lastCountRef.current === 0 ? "auto" : "smooth"));
+      // Capture before the ref update below; reading it inside the
+      // rAF made the first jump smooth-scroll the whole history.
+      const wasInitial = lastCountRef.current === 0;
+      if (nearBottomRef.current || wasInitial) {
+        requestAnimationFrame(() => scrollToLatest(wasInitial ? "instant" : "smooth"));
       } else {
         setShowNewPill(true);
       }
@@ -258,7 +264,7 @@ export default function RepairChatPanel({
             placeholder={placeholder}
             onFocus={() => {
               window.setTimeout(() => {
-                if (nearBottomRef.current) scrollToLatest("auto");
+                if (nearBottomRef.current) scrollToLatest("instant");
               }, 300);
             }}
             maxLength={2000}

@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { Link, useLocation } from "react-router-dom";
 import {
   Calculator,
@@ -124,7 +124,8 @@ export default function HomePage() {
     };
   }, []);
 
-  function toggleWatch(auction) {
+  // Stable identity so memoized AuctionCards skip re-renders.
+  const toggleWatch = useCallback((auction) => {
     const id = String(auction._id);
     const watching = !loadWatchlist().includes(id);
     setWatchlist((current) => {
@@ -151,7 +152,7 @@ export default function HomePage() {
         }
       })
       .catch(() => {});
-  }
+  }, []);
 
   // Book-repair links use /?book=1 (not /#book) so they also work in
   // the APK, where the route itself lives in the hash.

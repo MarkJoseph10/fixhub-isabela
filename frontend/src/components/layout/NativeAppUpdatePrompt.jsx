@@ -54,7 +54,7 @@ export default function NativeAppUpdatePrompt() {
         totalBytes: 11_200_000,
         percent: 100,
         filePath: "/preview/fixhub.apk",
-        versionName: "1.2.2"
+        versionName: "1.2.3"
       };
     }
     if (previewState === "error") {
@@ -159,7 +159,7 @@ export default function NativeAppUpdatePrompt() {
         done += 1_400_000;
         if (done >= 11_200_000) {
           window.clearInterval(previewTimerRef.current);
-          dispatch({ type: "downloaded", path: "/preview/fixhub.apk", bytes: 11_200_000, versionName: latestVersion || "1.2.2" });
+          dispatch({ type: "downloaded", path: "/preview/fixhub.apk", bytes: 11_200_000, versionName: latestVersion || "1.2.3" });
         } else {
           dispatch({ type: "progress", bytesDownloaded: done, totalBytes: 11_200_000 });
         }
@@ -283,7 +283,7 @@ export default function NativeAppUpdatePrompt() {
 
   return (
     <div
-      className="fixed inset-0 z-[200] flex items-end justify-center bg-slate-950/80 p-4 sm:items-center"
+      className="fx-modal-overlay fixed inset-0 z-[200] flex items-end justify-center bg-slate-950/80 p-4 sm:items-center"
       role="alertdialog"
       aria-modal="true"
       aria-label={title}
@@ -291,7 +291,7 @@ export default function NativeAppUpdatePrompt() {
         if (event.key === "Escape") event.preventDefault();
       }}
     >
-      <div className="w-full max-w-md overflow-hidden rounded-[30px] border border-white/10 fx-card shadow-2xl">
+      <div className="fx-modal-panel w-full max-w-md overflow-x-hidden rounded-[30px] border border-white/10 fx-card shadow-2xl">
         <div className="flex items-center justify-between border-b border-white/10 bg-white/5 px-5 py-4">
           <div className="flex items-center gap-3">
             <div className="rounded-2xl bg-brand-500/20 p-2 text-brand-100">

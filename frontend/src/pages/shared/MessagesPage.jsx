@@ -186,6 +186,7 @@ export default function MessagesPage() {
   const [selectedFiles, setSelectedFiles] = useState([]);
   const [searchValue, setSearchValue] = useState("");
   const [filterKey, setFilterKey] = useState("all");
+  const [showMoreFilters, setShowMoreFilters] = useState(false);
   const [actionMessage, setActionMessage] = useState("");
   const [actionPending, setActionPending] = useState("");
   const [updatingAlertPrefs, setUpdatingAlertPrefs] = useState(false);
@@ -273,11 +274,17 @@ export default function MessagesPage() {
     const node = threadScrollRef.current;
     if (!node) return;
     if (messageCount > lastMessageCountRef.current) {
-      if (nearBottomRef.current || lastMessageCountRef.current === 0) {
+      // Capture before the ref is updated below: reading it inside
+      // the rAF always saw the new count, so the first jump animated
+      // smoothly through the whole history and fought the user's
+      // swipe (hindi nag-i-scroll feel, Jan 1, 2027). "instant", not
+      // "auto": auto follows CSS scroll-behavior.
+      const wasInitial = lastMessageCountRef.current === 0;
+      if (nearBottomRef.current || wasInitial) {
         const reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
         requestAnimationFrame(() => node.scrollTo({
           top: node.scrollHeight,
-          behavior: reduced || lastMessageCountRef.current === 0 ? "auto" : "smooth"
+          behavior: reduced || wasInitial ? "instant" : "smooth"
         }));
         setShowNewPill(false);
       } else {
@@ -461,24 +468,33 @@ export default function MessagesPage() {
                   {option.key === "unread" && unreadTotal ? ` (${unreadTotal})` : ""}
                 </button>
               ))}
-              <details className="relative">
-                <summary className={`fx-chat-filter inline-flex cursor-pointer list-none items-center gap-1 ${MORE_FILTER_OPTIONS.some((o) => o.key === filterKey) ? "is-active" : ""}`}>
-                  More <ChevronRight size={13} />
-                </summary>
-                <div className="fx-card absolute left-0 z-20 mt-2 flex w-52 flex-wrap gap-1.5 rounded-3xl p-2.5">
-                  {MORE_FILTER_OPTIONS.map((option) => (
-                    <button
-                      key={option.key}
-                      type="button"
-                      onClick={() => setFilterKey(option.key)}
-                      className={`fx-chat-filter ${filterKey === option.key ? "is-active" : ""}`}
-                    >
-                      {option.label}
-                    </button>
-                  ))}
-                </div>
-              </details>
+              {/* Not a dropdown: an absolute menu inside the overflow-x
+                  slide row is clipped and unreachable on phone. More
+                  expands a second slide row below instead. */}
+              <button
+                type="button"
+                aria-expanded={showMoreFilters}
+                onClick={() => setShowMoreFilters((current) => !current)}
+                className={`fx-chat-filter inline-flex items-center gap-1 ${MORE_FILTER_OPTIONS.some((o) => o.key === filterKey) ? "is-active" : ""}`}
+              >
+                More <ChevronRight size={13} style={{ transform: showMoreFilters ? "rotate(90deg)" : "none" }} />
+              </button>
             </div>
+            {showMoreFilters ? (
+              <div className="fx-slide-row">
+                {MORE_FILTER_OPTIONS.map((option) => (
+                  <button
+                    key={option.key}
+                    type="button"
+                    aria-pressed={filterKey === option.key}
+                    onClick={() => setFilterKey(option.key)}
+                    className={`fx-chat-filter ${filterKey === option.key ? "is-active" : ""}`}
+                  >
+                    {option.label}
+                  </button>
+                ))}
+              </div>
+            ) : null}
           </div>
 
           <div className="fx-scroll flex-1 space-y-1 overflow-y-auto px-2.5 pb-3">
@@ -497,7 +513,7 @@ export default function MessagesPage() {
                     key={conversation._id}
                     type="button"
                     onClick={() => openThread(conversation._id)}
-                    className={`fx-chat-row ${isActive ? "is-active" : ""} ${conversation.unreadCount ? "is-unread" : ""}`}
+                    className={`fx-chat-row fx-cv-sm ${isActive ? "is-active" : ""} ${conversation.unreadCount ? "is-unread" : ""}`}
                     aria-current={isActive ? "true" : undefined}
                   >
                     <ChatAvatar name={peer.name} avatar={peer.avatar} online={peer.online} />

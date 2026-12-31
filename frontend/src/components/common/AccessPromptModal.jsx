@@ -12,8 +12,8 @@ export default function AccessPromptModal({
   }
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/70 px-4 backdrop-blur-sm">
-      <div className="glass-panel w-full max-w-md rounded-[32px] p-6 shadow-ambient">
+    <div className="fx-modal-overlay fixed inset-0 z-50 flex items-center justify-center bg-slate-950/70 px-4 py-4 backdrop-blur-sm">
+      <div className="fx-modal-panel glass-panel w-full max-w-md rounded-[32px] p-6 shadow-ambient">
         <p className="text-sm uppercase tracking-[0.28em] text-slate-400">Restricted action</p>
         <h2 className="mt-3 text-2xl font-semibold text-white">{title}</h2>
         <p className="mt-3 text-sm text-slate-300">{message}</p>

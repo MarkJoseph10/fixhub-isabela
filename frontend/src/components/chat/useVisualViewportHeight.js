@@ -7,6 +7,13 @@ import { useEffect } from "react";
 // adjustResize also resizes the WebView, and the variable simply
 // tracks whichever height is real. Inactive pages clear it so
 // normal pages keep their regular dvh sizing.
+// Ref-counted: two chat surfaces can overlap during a route change
+// (thread page unmounting while the guest overlay mounts). Saving and
+// restoring the previous inline overflow per-hook could restore
+// "hidden" forever and lock page scroll app-wide, so only the first
+// locker sets it and only the last unlocker clears it.
+let bodyLockCount = 0;
+
 export default function useVisualViewportHeight(active) {
   useEffect(() => {
     if (!active || typeof window === "undefined") return undefined;
@@ -23,17 +30,22 @@ export default function useVisualViewportHeight(active) {
     window.addEventListener("resize", apply);
     window.addEventListener("orientationchange", apply);
 
-    const previousOverflow = document.body.style.overflow;
-    document.body.style.overflow = "hidden";
-    window.scrollTo(0, 0);
+    bodyLockCount += 1;
+    if (bodyLockCount === 1) {
+      document.body.style.overflow = "hidden";
+      window.scrollTo(0, 0);
+    }
 
     return () => {
       viewport?.removeEventListener("resize", apply);
       viewport?.removeEventListener("scroll", apply);
       window.removeEventListener("resize", apply);
       window.removeEventListener("orientationchange", apply);
-      root.style.removeProperty("--fx-vvh");
-      document.body.style.overflow = previousOverflow;
+      bodyLockCount = Math.max(0, bodyLockCount - 1);
+      if (bodyLockCount === 0) {
+        root.style.removeProperty("--fx-vvh");
+        document.body.style.overflow = "";
+      }
     };
   }, [active]);
 }

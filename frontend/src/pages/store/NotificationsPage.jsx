@@ -290,7 +290,7 @@ export default function NotificationsPage() {
             return (
               <article
                 key={notification._id}
-                className={`rounded-[28px] border p-5 transition ${unread ? "border-brand-400/30 bg-brand-500/10" : "border-white/10 bg-white/5"}`}
+                className={`fx-cv-sm rounded-[28px] border p-5 ${unread ? "border-brand-400/30 bg-brand-500/10" : "border-white/10 bg-white/5"}`}
               >
                 <div className="flex flex-wrap items-start justify-between gap-3">
                   <div className="space-y-2">

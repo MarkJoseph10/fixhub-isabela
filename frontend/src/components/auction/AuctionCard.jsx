@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { memo, useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { Clock3, Eye, Gavel, Heart, Images, MapPin, ShieldCheck, Share2 } from "lucide-react";
 import { resolveMediaUrl } from "../../utils/media";
@@ -11,13 +11,46 @@ import {
   shareAuction
 } from "../../utils/auctions";
 
-export function useNowTick(intervalMs = 1000) {
+// One shared 1s ticker for every countdown on the page (Jan 1, 2027
+// scroll-lag fix). Before, each AuctionCard ran its own interval and
+// re-rendered the whole card every second; a 20-listing page measured
+// 26fps with 50-80ms long tasks while scrolling on a throttled phone
+// CPU. Now subscribers share one timer, pause in a hidden tab, and
+// only the small countdown label re-renders (see CountdownLabel).
+const tickSubscribers = new Set();
+let tickTimer = 0;
+function ensureTicker() {
+  if (tickTimer) return;
+  tickTimer = window.setInterval(() => {
+    if (document.hidden) return;
+    const now = Date.now();
+    tickSubscribers.forEach((notify) => notify(now));
+  }, 1000);
+}
+export function useNowTick() {
   const [now, setNow] = useState(() => Date.now());
   useEffect(() => {
-    const timer = window.setInterval(() => setNow(Date.now()), intervalMs);
-    return () => window.clearInterval(timer);
-  }, [intervalMs]);
+    tickSubscribers.add(setNow);
+    ensureTicker();
+    return () => {
+      tickSubscribers.delete(setNow);
+      if (!tickSubscribers.size && tickTimer) {
+        window.clearInterval(tickTimer);
+        tickTimer = 0;
+      }
+    };
+  }, []);
   return now;
+}
+
+// Isolated so the per-second tick re-renders only this label, never
+// the whole card (photo, bid boxes, buttons) around it.
+function CountdownLabel({ auction, offsetMs = 0 }) {
+  const now = useNowTick();
+  const ended = auction.status === "ended" || auction.status === "sold";
+  if (ended) return <>Ended {formatDateTime(auction.endsAt)}</>;
+  if (auction.status === "upcoming") return <>Starts {formatDateTime(auction.startsAt)}</>;
+  return <>{formatCountdown(auction.endsAt, offsetMs, now)}</>;
 }
 
 export function StatusPill({ status }) {
@@ -60,8 +93,7 @@ export function TrustBadges({ badges }) {
 // Watcher-first phone card (Jan 1, 2027): big unit photo, status and
 // countdown on the photo, current bid + next minimum bid side by side,
 // watcher/bid counts, and a labeled Watch button (not icon-only).
-export default function AuctionCard({ auction, offsetMs = 0, watched = false, onToggleWatch, alertKind = "" }) {
-  const now = useNowTick();
+function AuctionCard({ auction, offsetMs = 0, watched = false, onToggleWatch, alertKind = "" }) {
   const [shareNote, setShareNote] = useState("");
   const photo = auction.photos?.[0];
   const photoCount = auction.photos?.length || 0;
@@ -77,14 +109,9 @@ export default function AuctionCard({ auction, offsetMs = 0, watched = false, on
     }
   }
 
-  const timeLabel = ended
-    ? `Ended ${formatDateTime(auction.endsAt)}`
-    : auction.status === "upcoming"
-      ? `Starts ${formatDateTime(auction.startsAt)}`
-      : formatCountdown(auction.endsAt, offsetMs, now);
 
   return (
-    <article className="fx-card flex h-full flex-col overflow-hidden rounded-[20px] transition hover:-translate-y-0.5">
+    <article className="fx-card fx-cv flex h-full flex-col overflow-hidden rounded-[20px]">
       <Link to={`/bidding/${auction._id}`} className="block" aria-label={`View ${auction.title}`}>
         <div className="relative aspect-[4/3] w-full overflow-hidden bg-slate-900/60 sm:aspect-[16/10]">
           {photo?.url ? (
@@ -123,7 +150,7 @@ export default function AuctionCard({ auction, offsetMs = 0, watched = false, on
                 urgent ? "bg-amber-500/90" : "bg-black/60"
               }`}
             >
-              <Clock3 size={13} /> {timeLabel}
+              <Clock3 size={13} /> <CountdownLabel auction={auction} offsetMs={offsetMs} />
             </span>
             {photoCount > 1 ? (
               <span className="inline-flex items-center gap-1 rounded-full bg-black/60 px-2 py-1 text-[11px] font-bold text-white">
@@ -212,3 +239,19 @@ export default function AuctionCard({ auction, offsetMs = 0, watched = false, on
     </article>
   );
 }
+
+function auctionCardPropsEqual(prev, next) {
+  if (prev.watched !== next.watched || prev.alertKind !== next.alertKind
+    || prev.offsetMs !== next.offsetMs || prev.onToggleWatch !== next.onToggleWatch) {
+    return false;
+  }
+  const a = prev.auction; const b = next.auction;
+  if (a === b) return true;
+  return a._id === b._id && a.title === b.title && a.status === b.status
+    && a.currentBid === b.currentBid && a.minimumNextBid === b.minimumNextBid
+    && a.watchCount === b.watchCount && a.bidCount === b.bidCount
+    && a.endsAt === b.endsAt && a.startsAt === b.startsAt
+    && a.photos?.[0]?.url === b.photos?.[0]?.url
+    && a.photos?.length === b.photos?.length;
+}
+export default memo(AuctionCard, auctionCardPropsEqual);

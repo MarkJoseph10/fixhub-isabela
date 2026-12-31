@@ -910,7 +910,7 @@ function QueueCard({ repairRequest, isActive, onClick, isCustomerMode = false, o
   return (
     <div
       className={classNames(
-        "w-full border text-left transition",
+        "fx-cv-sm w-full border text-left",
         isNativeApp ? "rounded-[20px] p-3" : "rounded-[26px] p-4",
         isNewBooking ? "border-emerald-300/35 bg-emerald-400/10" : isActive ? "border-brand-400/40 bg-brand-500/15" : "border-white/10 bg-white/5"
       )}

@@ -550,7 +550,7 @@ export default function AdminBiddingPage({ view = "list" }) {
       {view === "list" || view === "detail" ? (
       <section className="space-y-3" aria-label="All bidding listings">
         {(view === "detail" ? auctions.filter((a) => String(a._id) === String(routeId)) : auctions).length ? (view === "detail" ? auctions.filter((a) => String(a._id) === String(routeId)) : auctions).map((auction) => (
-          <article key={auction._id} className="fx-card rounded-[24px] p-4 sm:p-5">
+          <article key={auction._id} className="fx-card fx-cv rounded-[24px] p-4 sm:p-5">
             <div className="flex flex-col gap-3 sm:flex-row sm:flex-wrap sm:items-start sm:gap-4">
               {auction.photos?.[0]?.url ? (
                 <img src={resolveMediaUrl(auction.photos[0].url)} alt={auction.title} className="aspect-[16/9] w-full shrink-0 rounded-2xl object-cover sm:aspect-auto sm:h-24 sm:w-32" loading="lazy" decoding="async" />

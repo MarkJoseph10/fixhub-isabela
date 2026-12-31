@@ -60,8 +60,8 @@ export default function RefundRequestModal({ open, order, onClose, onSubmitted }
   }
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/70 px-4 backdrop-blur-sm">
-      <div className="glass-panel w-full max-w-2xl rounded-[32px] p-6 shadow-ambient">
+    <div className="fx-modal-overlay fixed inset-0 z-50 flex items-center justify-center bg-slate-950/70 px-4 py-4 backdrop-blur-sm">
+      <div className="fx-modal-panel glass-panel w-full max-w-2xl rounded-[32px] p-6 shadow-ambient">
         <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
           <div>
             <p className="text-xs uppercase tracking-[0.28em] text-slate-400">Request refund</p>

@@ -8,6 +8,21 @@ import RepairChatPanel from "./RepairChatPanel";
 import { ChatAvatar } from "./chatUi";
 import useVisualViewportHeight from "./useVisualViewportHeight";
 
+// Polling guard (Jan 1, 2027): keep the current conversation object
+// when a poll returns identical visible state, so the thread does
+// not re-render every 4 seconds while the user is scrolling it.
+function keepIfUnchanged(current, next) {
+  if (!current || !next || current._id !== next._id) return next;
+  const a = current.messages || [];
+  const b = next.messages || [];
+  const same = a.length === b.length
+    && (a[a.length - 1]?._id || "") === (b[b.length - 1]?._id || "")
+    && (current.unreadCount || 0) === (next.unreadCount || 0)
+    && current.status === next.status;
+  return same ? current : next;
+}
+
+
 // Guest repair chat + notifications on the track page. Identity is
 // the guest session token from request number + contact proof.
 // Updates arrive by realtime stream with a 4-second polling fallback,
@@ -66,7 +81,7 @@ export default function GuestRepairChat({ guestToken, requestNumber }) {
         api.get("/conversations/guest", guestConfig()),
         api.get("/notifications/guest", guestConfig())
       ]);
-      setConversation(chatRes.data.conversation || null);
+      setConversation((current) => keepIfUnchanged(current, chatRes.data.conversation || null));
       setNotifications(notifRes.data.notifications || []);
       setUnreadNotifications(Number(notifRes.data.unreadCount || 0));
       setError("");

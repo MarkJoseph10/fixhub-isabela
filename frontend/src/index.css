@@ -216,9 +216,9 @@ body {
   margin: 0;
   min-height: 100dvh;
   overflow-x: hidden;
+  overflow-x: clip;
   color: var(--fx-text);
   background: var(--fx-bg);
-  background-attachment: fixed;
   transition: background 0.6s ease, color 0.4s ease;
   -webkit-font-smoothing: antialiased;
 }
@@ -246,6 +246,7 @@ html.native-app,
 body.native-app,
 body.native-app #root {
   overflow-x: hidden;
+  overflow-x: clip;
 }
 
 body.native-app #root {
@@ -679,6 +680,9 @@ body.native-app .admin-shell {
 .fx-theme-picker { position: relative; }
 .fx-theme-panel {
   position: absolute;
+  max-height: calc(100dvh - 6rem);
+  overflow-y: auto;
+  overscroll-behavior: contain;
   right: 0;
   top: calc(100% + 10px);
   z-index: 60;
@@ -910,7 +914,7 @@ table td, table th { border-color: var(--fx-line); }
   to { opacity: 1; }
 }
 .fx-drawer { animation: fx-drawer-in 0.28s cubic-bezier(0.22, 1, 0.36, 1); }
-.fx-drawer-backdrop { animation: fx-fade-in 0.2s ease; }
+.fx-drawer-backdrop { animation: fx-fade-in 0.2s ease; touch-action: none; overscroll-behavior: contain; }
 
 /* white label stays white on accent gradients in light themes too */
 .bg-gradient-to-br.text-white,
@@ -982,6 +986,10 @@ table td, table th { border-color: var(--fx-line); }
 .fx-scroll-row {
   display: flex;
   gap: 0.75rem;
+  min-width: 0;
+  max-width: 100%;
+  touch-action: pan-x pan-y;
+  overscroll-behavior-x: contain;
   overflow-x: auto;
   scroll-snap-type: x mandatory;
   padding-bottom: 0.35rem;
@@ -998,6 +1006,10 @@ table td, table th { border-color: var(--fx-line); }
 .fx-chip-row {
   display: flex;
   gap: 0.5rem;
+  min-width: 0;
+  max-width: 100%;
+  touch-action: pan-x pan-y;
+  overscroll-behavior-x: contain;
   overflow-x: auto;
   scrollbar-width: none;
   -webkit-overflow-scrolling: touch;
@@ -1024,10 +1036,10 @@ html {
 }
 body {
   overscroll-behavior-y: none;
-  touch-action: pan-y;
 }
 .fx-scroll,
 .fx-scroll-x {
+  touch-action: pan-x pan-y;
   -webkit-overflow-scrolling: touch;
   scrollbar-width: thin;
   scrollbar-color: var(--fx-acc2) transparent;
@@ -1047,6 +1059,10 @@ body {
 .fx-slide-row {
   display: flex;
   gap: 0.5rem;
+  min-width: 0;
+  max-width: 100%;
+  touch-action: pan-x pan-y;
+  overscroll-behavior-x: contain;
   overflow-x: auto;
   scroll-snap-type: x proximity;
   -webkit-overflow-scrolling: touch;
@@ -1204,6 +1220,8 @@ button, a, select, input, textarea, summary {
 /* Swipe photo gallery: snap slides, dots, thumbnails, full view. */
 .fx-gallery {
   display: flex; overflow-x: auto; scroll-snap-type: x mandatory;
+  min-width: 0; max-width: 100%;
+  touch-action: pan-x pan-y; overscroll-behavior-x: contain;
   scrollbar-width: none; -webkit-overflow-scrolling: touch;
   scroll-behavior: smooth;
 }
@@ -1312,7 +1330,7 @@ button, a, select, input, textarea, summary {
 .fx-chat-iconbtn:hover { background: var(--fx-accsoft); }
 .fx-chat-iconbtn:active { transform: scale(0.95); }
 .fx-chat-iconbtn:disabled { opacity: 0.45; }
-.fx-chat-scroll { scroll-behavior: smooth; }
+.fx-chat-scroll { scroll-behavior: auto; touch-action: pan-y; overscroll-behavior: contain; }
 .fx-chat-date {
   display: flex; justify-content: center; margin: 0.9rem 0 0.4rem;
 }
@@ -1420,7 +1438,9 @@ button, a, select, input, textarea, summary {
    height instead of growing the page. */
 .fx-chat-shell-inbox {
   height: calc(100dvh - 15.5rem);
-  min-height: 26rem;
+  /* Was 26rem: on short phones the shell outgrew the space under the
+     title, stacking page scroll on top of list scroll. */
+  min-height: min(26rem, calc(100dvh - 13rem));
 }
 body.native-app .fx-chat-shell-inbox { height: calc(100dvh - 18rem); }
 @media (min-width: 1280px) {
@@ -1460,4 +1480,71 @@ body.native-app .fx-chat-shell-inbox { height: calc(100dvh - 18rem); }
    (camera button squeezed the composer input). */
 @media (max-width: 639px) {
   .fx-chat-iconbtn.hidden { display: none; }
+}
+
+/* ---------- Jan 1, 2027 scroll fix: traps + phone scroll perf ----------
+   MJ: "Hindi nag-i-scroll" + scroll lag on the phone (v1.2.2).
+   Root causes fixed above and here: overflow-x:hidden scroll
+   containers, body touch-action:pan-y, nowrap slide rows blowing
+   grid parents wider than the screen, chat smooth auto-scroll
+   fighting the swipe, background-attachment:fixed repaint,
+   backdrop blur + big shadows repainting every scroll frame, and
+   animated blurred blobs compositing over the whole viewport. */
+/* A grid child must never force the page wider than the phone. */
+.grid > * { min-width: 0; }
+/* Off-screen list cards skip layout/paint until near the viewport;
+   intrinsic size keeps the scrollbar honest. Cards only: no sticky
+   or fixed descendants inside .fx-cv. */
+.fx-cv {
+  content-visibility: auto;
+  contain-intrinsic-size: auto 300px;
+}
+.fx-cv-sm {
+  content-visibility: auto;
+  contain-intrinsic-size: auto 96px;
+}
+/* Modals: the overlay itself scrolls on short phones and the panel
+   caps at the viewport, so buttons are always reachable. */
+.fx-modal-overlay {
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  touch-action: pan-y;
+}
+.fx-modal-panel {
+  max-height: calc(100dvh - 2rem);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  touch-action: pan-y;
+}
+/* Live background: isolate its paint from the scrolling content and
+   freeze the drift while the user is actually scrolling (JS toggles
+   .fx-paused on scroll, BrandingBackground). */
+.fx-live-bg { contain: layout paint; }
+@media (max-width: 767px) {
+  /* Backdrop blur over scrolling content is the most expensive paint
+     on a mid-range phone; 10px keeps the glass look at a fraction of
+     the cost. Nav colors are already mostly opaque. */
+  .fx-topbar, .fx-bottomnav, .fx-bid-bar,
+  .fx-chat-head, .fx-chat-composer {
+    backdrop-filter: blur(10px);
+    -webkit-backdrop-filter: blur(10px);
+  }
+  /* Smaller, softer card shadow: same depth cue, far less paint. */
+  .glass-panel, .fx-card, .fx-stat, .fx-sidebar, .fx-hero,
+  .fx-chat-shell {
+    box-shadow: 0 10px 24px -16px rgba(0, 0, 0, 0.55),
+      inset 0 1px 0 rgba(255, 255, 255, 0.06);
+  }
+  /* Blobs: less blur radius, no will-change layer held forever. */
+  .fx-live-bg .fx-blob { filter: blur(34px); will-change: auto; }
+  .fx-hero-glow { filter: blur(30px); }
+  /* 60 chat bubbles animating + shadowing at once janks the thread;
+     bubbles appear instantly on phone, typing dots keep moving. */
+  .fx-chat-bubble { animation: none; box-shadow: none; }
+  /* Hover lift transitions never fire on touch; drop their cost. */
+  .fx-btn-primary, .fx-btn-ghost, .fx-theme-option,
+  .fx-chat-row, .fx-nav-pill, .fx-side-link { transition: none; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .fx-live-bg .fx-blob, .fx-live-bg .fx-grid { animation: none !important; }
 }

@@ -2,6 +2,21 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import api from "../../api/client";
 import RepairChatPanel from "./RepairChatPanel";
 
+// Polling guard (Jan 1, 2027): keep the current conversation object
+// when a poll returns identical visible state, so the thread does
+// not re-render every 4 seconds while the user is scrolling it.
+function keepIfUnchanged(current, next) {
+  if (!current || !next || current._id !== next._id) return next;
+  const a = current.messages || [];
+  const b = next.messages || [];
+  const same = a.length === b.length
+    && (a[a.length - 1]?._id || "") === (b[b.length - 1]?._id || "")
+    && (current.unreadCount || 0) === (next.unreadCount || 0)
+    && current.status === next.status;
+  return same ? current : next;
+}
+
+
 // Inline repair chat for the repair Messages tab (admin + signed-in
 // customer). Opens/creates the one thread for this repair, polls every
 // 4 seconds as a fallback, and marks read while open. The full inbox
@@ -29,7 +44,7 @@ export default function RepairInlineChat({ repairId, mineRole = "admin" }) {
       }
       if (next?._id) {
         conversationIdRef.current = next._id;
-        setConversation(next);
+        setConversation((current) => keepIfUnchanged(current, next));
         if (Number(next.unreadCount || 0) > 0) {
           const read = await api.patch(`/conversations/${next._id}/read`).catch(() => null);
           if (read?.data?.conversation) setConversation(read.data.conversation);

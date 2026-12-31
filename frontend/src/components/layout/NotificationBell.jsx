@@ -95,7 +95,7 @@ export default function NotificationBell() {
       </button>
 
       {open ? (
-        <div className="absolute right-0 top-[calc(100%+0.75rem)] z-50 w-[min(24rem,calc(100vw-1.25rem))] overflow-hidden rounded-[28px] border border-white/10 bg-slate-950/95 shadow-2xl backdrop-blur-xl">
+        <div className="absolute right-0 top-[calc(100%+0.75rem)] z-50 flex max-h-[calc(100dvh-6rem)] w-[min(24rem,calc(100vw-1.25rem))] flex-col overflow-hidden rounded-[28px] border border-white/10 bg-slate-950/95 shadow-2xl backdrop-blur-xl">
           <div className="flex items-center justify-between gap-3 border-b border-white/10 px-4 py-3">
             <div>
               <p className="text-sm font-semibold text-white">Notifications</p>
@@ -113,7 +113,7 @@ export default function NotificationBell() {
             </button>
           </div>
 
-          <div className="max-h-[24rem] overflow-y-auto p-2">
+          <div className="fx-scroll min-h-0 flex-1 overflow-y-auto overscroll-contain p-2">
             {browserAlertPermission !== "unsupported" ? (
               <div className="mb-2 rounded-[22px] border border-white/10 bg-white/5 px-4 py-3 text-left text-xs text-slate-300">
                 <div className="flex items-center justify-between gap-3">

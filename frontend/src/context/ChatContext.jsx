@@ -128,6 +128,23 @@ function updateConversationParticipantPresence(conversation, payload) {
   return changed ? nextConversation : conversation;
 }
 
+// Polling guard (Jan 1, 2027 scroll-lag fix): the 3.5s fallback poll
+// replaced the active conversation object even when nothing changed,
+// re-rendering the whole thread (60 bubbles) mid-scroll. Keep the
+// current object when the visible state is identical.
+function sameConversationSnapshot(current, next) {
+  if (!current || !next || current._id !== next._id) return false;
+  const a = current.messages || [];
+  const b = next.messages || [];
+  return a.length === b.length
+    && (a[a.length - 1]?._id || "") === (b[b.length - 1]?._id || "")
+    && (current.unreadCount || 0) === (next.unreadCount || 0)
+    && current.status === next.status
+    && (current.typingParticipants?.length || 0) === (next.typingParticipants?.length || 0)
+    && Boolean(current.isBlocked) === Boolean(next.isBlocked)
+    && Boolean(current.isEscalated) === Boolean(next.isEscalated);
+}
+
 function mergeActiveConversationSnapshot(currentConversation, refreshedConversation) {
   if (!refreshedConversation?._id) {
     return currentConversation;
@@ -161,6 +178,7 @@ export function ChatProvider({ children }) {
   const [realtimeConnected, setRealtimeConnected] = useState(false);
   const [unreadChatCount, setUnreadChatCount] = useState(0);
   const activeConversationRef = useRef(null);
+  const conversationsRef = useRef([]);
   const lastQueryRef = useRef({});
 
   const isInboxRoute = location.pathname.startsWith("/messages")
@@ -170,6 +188,10 @@ export function ChatProvider({ children }) {
   useEffect(() => {
     activeConversationRef.current = activeConversation;
   }, [activeConversation]);
+
+  useEffect(() => {
+    conversationsRef.current = conversations;
+  }, [conversations]);
 
   // Logout (or account switch) must not leave the previous user's
   // threads on screen for the next person using this tab/device.
@@ -310,7 +332,11 @@ export function ChatProvider({ children }) {
       return [];
     }
 
-    setLoadingConversations(true);
+    // Only the first load shows a spinner; background polls stay
+    // silent so scrolling never pays for a loading-state re-render.
+    if (!activeConversationRef.current && !conversationsRef.current.length) {
+      setLoadingConversations(true);
+    }
 
     try {
       const { data } = await api.get("/conversations", {
@@ -366,7 +392,9 @@ export function ChatProvider({ children }) {
     try {
       const { data } = await api.get(`/conversations/${conversationId}`);
       const nextConversation = data.conversation;
-      setActiveConversation(nextConversation);
+      setActiveConversation((current) =>
+        sameConversationSnapshot(current, nextConversation) ? current : nextConversation
+      );
       applyConversationSelection(nextConversation);
       setConversations((current) => mergeConversation(current, nextConversation));
       setError("");

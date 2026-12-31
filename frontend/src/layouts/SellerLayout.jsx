@@ -80,14 +80,14 @@ export default function SellerLayout() {
               animate={{ opacity: 1 }}
               exit={{ opacity: 0 }}
               onClick={() => setSidebarOpen(false)}
-              className="fixed inset-0 z-40 bg-slate-950/70 backdrop-blur-sm lg:hidden"
+              className="fx-drawer-backdrop fixed inset-0 z-40 bg-slate-950/70 backdrop-blur-sm lg:hidden"
             />
             <motion.aside
               initial={{ x: -320, opacity: 0 }}
               animate={{ x: 0, opacity: 1 }}
               exit={{ x: -320, opacity: 0 }}
               transition={{ type: "spring", stiffness: 280, damping: 28 }}
-              className="fixed inset-y-0 left-0 z-50 w-[88vw] max-w-[320px] overflow-y-auto bg-slate-950/95 p-4 lg:hidden"
+              className="fx-scroll fixed inset-y-0 left-0 z-50 w-[88vw] max-w-[320px] overflow-y-auto overscroll-contain bg-slate-950/95 p-4 lg:hidden"
             >
               <div className="mb-4 flex items-center justify-between rounded-2xl border border-white/10 bg-white/5 px-4 py-3">
                 <div>
