@@ -1,6 +1,7 @@
 import express from "express";
 import morgan from "morgan";
 import path from "path";
+import fs from "fs";
 import { fileURLToPath } from "url";
 import { env } from "./config/env.js";
 import { errorHandler, notFound } from "./middleware/errorHandler.js";
@@ -107,6 +108,25 @@ export function createApp() {
   );
   app.use(morgan(":method :redacted-url :status :response-time ms - :res[content-length]"));
   app.use("/uploads", express.static(path.join(__dirname, "../uploads")));
+
+  // Permanent FixHub APK download (Dec 31, 2026): APK stored as base64
+  // text parts in repo (binary push unavailable), decoded and served here.
+  let cachedApk = null;
+  app.get("/downloads/fixhub-release.apk", (_req, res) => {
+    try {
+      if (!cachedApk) {
+        const partsDir = path.join(__dirname, "../public/downloads/apk-parts");
+        const names = fs.readdirSync(partsDir).filter((n) => n.endsWith(".b64")).sort();
+        cachedApk = Buffer.concat(names.map((n) => Buffer.from(fs.readFileSync(path.join(partsDir, n), "utf8").trim(), "base64")));
+      }
+      res.setHeader("Content-Type", "application/vnd.android.package-archive");
+      res.setHeader("Content-Length", cachedApk.length);
+      res.setHeader("Content-Disposition", 'attachment; filename="fixhub-release.apk"');
+      res.send(cachedApk);
+    } catch {
+      res.status(404).json({ message: "APK not available" });
+    }
+  });
   app.use("/downloads", express.static(path.join(__dirname, "../public/downloads")));
 
   app.get("/api/health", (_, res) => {
