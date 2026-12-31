@@ -18,15 +18,12 @@ if (typeof document !== "undefined") {
   document.body.classList.toggle("native-app", isNativeApp);
 
   if (!isNativeApp && typeof navigator !== "undefined" && "serviceWorker" in navigator) {
-    navigator.serviceWorker.getRegistrations()
-      .then((registrations) => Promise.all(registrations.map((registration) => registration.unregister())))
-      .catch(() => {});
-
-    if ("caches" in window) {
-      window.caches.keys()
-        .then((cacheKeys) => Promise.all(cacheKeys.map((key) => window.caches.delete(key))))
-        .catch(() => {});
-    }
+    // Fast-open shell: register after load so first paint is never
+    // blocked; repeat opens serve the cached shell instantly (sw.js
+    // stale-while-revalidate). API responses are never cached there.
+    const registerShell = () => navigator.serviceWorker.register("/sw.js").catch(() => {});
+    if (document.readyState === "complete") registerShell();
+    else window.addEventListener("load", registerShell, { once: true });
   }
 
   if (isNativeApp) {

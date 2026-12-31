@@ -5,6 +5,7 @@ import { fileURLToPath } from "url";
 import { env } from "./config/env.js";
 import { errorHandler, notFound } from "./middleware/errorHandler.js";
 import { isRuntimeReady } from "./services/runtimeState.js";
+import { fastOpen } from "./middleware/fastOpen.js";
 import authRoutes from "./routes/authRoutes.js";
 import conversationRoutes from "./routes/conversationRoutes.js";
 import contactRoutes from "./routes/contactRoutes.js";
@@ -94,6 +95,7 @@ export function createApp() {
 
     next();
   });
+  app.use(fastOpen);
   app.use(express.json({ limit: "1mb" }));
   // Log requests without ever writing credentials that might appear in a
   // query string (realtime tickets, reset tokens) into server logs.

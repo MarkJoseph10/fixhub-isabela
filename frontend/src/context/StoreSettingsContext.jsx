@@ -79,31 +79,27 @@ const fallbackSettings = {
   }
 };
 
+function readSettingsSnapshot() {
+  // Last-known PUBLIC settings only (name/logo/hours/content). Rendered
+  // on first paint, then replaced by the live /settings/public fetch.
+  // Booking/auth/track/payment never read this snapshot.
+  try {
+    const raw = window.localStorage.getItem(STORE_SETTINGS_CACHE_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw);
+    const data = parsed && parsed.data && typeof parsed.data === "object" ? parsed.data : parsed;
+    return data && typeof data === "object" ? data : null;
+  } catch {
+    return null;
+  }
+}
+
 export function StoreSettingsProvider({ children }) {
-  const [settings, setSettings] = useState(fallbackSettings);
-  const [loading, setLoading] = useState(true);
-
-  useEffect(() => {
-    try {
-      const cachedValue = window.localStorage.getItem(STORE_SETTINGS_CACHE_KEY);
-
-      if (!cachedValue) {
-        return;
-      }
-
-      const parsedValue = JSON.parse(cachedValue);
-
-      if (parsedValue && typeof parsedValue === "object") {
-        setSettings((current) => ({
-          ...current,
-          ...parsedValue
-        }));
-        setLoading(false);
-      }
-    } catch {
-      // Ignore bad cache values and continue with live fetch.
-    }
-  }, []);
+  const [snapshot] = useState(readSettingsSnapshot);
+  const [settings, setSettings] = useState(() =>
+    snapshot ? { ...fallbackSettings, ...snapshot } : fallbackSettings
+  );
+  const [loading, setLoading] = useState(!snapshot);
 
   useEffect(() => {
     const rawFaviconUrl = settings.favicon?.url || fallbackSettings.favicon.url;
@@ -136,7 +132,7 @@ export function StoreSettingsProvider({ children }) {
       const { data } = await api.get("/settings/public");
       setSettings(data);
       try {
-        window.localStorage.setItem(STORE_SETTINGS_CACHE_KEY, JSON.stringify(data));
+        window.localStorage.setItem(STORE_SETTINGS_CACHE_KEY, JSON.stringify({ savedAt: Date.now(), data }));
       } catch {
         // Ignore storage failures.
       }
