@@ -78,17 +78,17 @@ test("notification links point at the thread page; polling covers it", async () 
   assert.match(chatContext, /location\.pathname\.startsWith\("\/messages"\)/);
 });
 
-test("v1.2.1 manifests agree", async () => {
+test("v1.2.2 manifests agree", async () => {
   const gradle = await read("../../frontend/android/app/build.gradle");
-  assert.match(gradle, /versionCode 13/);
-  assert.match(gradle, /versionName "1\.2\.1"/);
+  assert.match(gradle, /versionCode 14/);
+  assert.match(gradle, /versionName "1\.2\.2"/);
   const manual = await read("../../frontend/android/manual-apk-build.py");
-  assert.match(manual, /"--version-code", "13", "--version-name", "1\.2\.1"/);
-  assert.match(manual, /versionCode", "13"/);
-  assert.match(manual, /versionName", "1\.2\.1"/);
+  assert.match(manual, /"--version-code", "14", "--version-name", "1\.2\.2"/);
+  assert.match(manual, /versionCode", "14"/);
+  assert.match(manual, /versionName", "1\.2\.2"/);
   const download = await read("../../frontend/src/utils/androidDownload.js");
-  assert.match(download, /ANDROID_APP_VERSION = "1\.2\.1"/);
+  assert.match(download, /ANDROID_APP_VERSION = "1\.2\.2"/);
   const settings = await read("../src/services/storeSettingsService.js");
-  assert.match(settings, /androidLatestVersion: "1\.2\.1"/);
+  assert.match(settings, /androidLatestVersion: "1\.2\.2"/);
   assert.match(settings, /androidMinimumVersion: "1\.2\.0"/);
 });

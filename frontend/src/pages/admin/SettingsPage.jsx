@@ -426,7 +426,10 @@ export default function SettingsPage({ section = "menu" }) {
           </div>
           <p className="mt-3 text-xs leading-5 text-amber-100/90">
             Warning: phones with an app version below the minimum get a blocking
-            “Update required” popup. They can only tap Update or press Back to exit.
+            “Update required” popup. Update downloads inside the app with progress,
+            then Install opens the Android installer. Back exits only before the
+            download starts; older builds with the broken external-browser Update
+            button need one manual download first.
             Set the minimum only after the new APK is ready to download, and never
             higher than the latest version.
           </p>

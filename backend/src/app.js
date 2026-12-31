@@ -2,6 +2,7 @@ import express from "express";
 import morgan from "morgan";
 import path from "path";
 import fs from "fs";
+import crypto from "crypto";
 import { fileURLToPath } from "url";
 import { env } from "./config/env.js";
 import { errorHandler, notFound } from "./middleware/errorHandler.js";
@@ -113,17 +114,68 @@ export function createApp() {
   // Permanent FixHub APK download (Dec 31, 2026): APK stored as base64
   // text parts in repo (binary push unavailable), decoded and served here.
   let cachedApk = null;
-  app.get("/downloads/fixhub-release.apk", (_req, res) => {
+  let cachedApkSha256 = "";
+  const loadApk = () => {
+    if (!cachedApk) {
+      const partsDir = path.join(__dirname, "../public/downloads/apk-parts");
+      const names = fs.readdirSync(partsDir).filter((n) => n.endsWith(".b64")).sort();
+      cachedApk = Buffer.concat(names.map((n) => Buffer.from(fs.readFileSync(path.join(partsDir, n), "utf8").trim(), "base64")));
+      cachedApkSha256 = crypto.createHash("sha256").update(cachedApk).digest("hex");
+    }
+    return cachedApk;
+  };
+  // Metadata the in-app updater pins before downloading: exact size for
+  // the progress bar and SHA-256 so a corrupt/wrong file is never
+  // installed. Computed from the served bytes, so it cannot go stale.
+  app.get("/downloads/fixhub-release.json", (_req, res) => {
     try {
-      if (!cachedApk) {
-        const partsDir = path.join(__dirname, "../public/downloads/apk-parts");
-        const names = fs.readdirSync(partsDir).filter((n) => n.endsWith(".b64")).sort();
-        cachedApk = Buffer.concat(names.map((n) => Buffer.from(fs.readFileSync(path.join(partsDir, n), "utf8").trim(), "base64")));
-      }
+      const apk = loadApk();
+      res.setHeader("Cache-Control", "no-store");
+      res.json({
+        fileName: "fixhub-release.apk",
+        size: apk.length,
+        sha256: cachedApkSha256
+      });
+    } catch {
+      res.status(404).json({ message: "APK not available" });
+    }
+  });
+  app.get("/downloads/fixhub-release.apk", (req, res) => {
+    try {
+      const apk = loadApk();
       res.setHeader("Content-Type", "application/vnd.android.package-archive");
-      res.setHeader("Content-Length", cachedApk.length);
       res.setHeader("Content-Disposition", 'attachment; filename="fixhub-release.apk"');
-      res.send(cachedApk);
+      res.setHeader("Accept-Ranges", "bytes");
+      res.setHeader("ETag", `"${cachedApkSha256}"`);
+      res.setHeader("X-Apk-Sha256", cachedApkSha256);
+      // Range support lets the in-app updater resume a partial download
+      // after a dropped connection instead of restarting from zero.
+      const range = /^bytes=(\d*)-(\d*)$/.exec(String(req.headers.range || "").trim());
+      if (range && (range[1] !== "" || range[2] !== "")) {
+        let start;
+        let end;
+        if (range[1] === "") {
+          const suffix = Number(range[2]);
+          start = Math.max(0, apk.length - suffix);
+          end = apk.length - 1;
+        } else {
+          start = Number(range[1]);
+          end = range[2] === "" ? apk.length - 1 : Math.min(Number(range[2]), apk.length - 1);
+        }
+        if (!Number.isFinite(start) || !Number.isFinite(end) || start > end || start >= apk.length) {
+          res.setHeader("Content-Range", `bytes */${apk.length}`);
+          res.status(416).end();
+          return;
+        }
+        const chunk = apk.subarray(start, end + 1);
+        res.status(206);
+        res.setHeader("Content-Range", `bytes ${start}-${end}/${apk.length}`);
+        res.setHeader("Content-Length", chunk.length);
+        res.end(req.method === "HEAD" ? undefined : chunk);
+        return;
+      }
+      res.setHeader("Content-Length", apk.length);
+      res.end(req.method === "HEAD" ? undefined : apk);
     } catch {
       res.status(404).json({ message: "APK not available" });
     }

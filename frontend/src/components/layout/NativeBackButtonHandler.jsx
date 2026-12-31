@@ -38,9 +38,11 @@ export default function NativeBackButtonHandler() {
     let removeListener = () => {};
 
     CapacitorApp.addListener("backButton", () => {
-      // Force-update gate is up: Back exits, nothing else.
-      if (window.__fixhubForceUpdate) {
-        CapacitorApp.exitApp();
+      // Update popup is up: it is the single Back owner (exit before
+      // the update starts, confirm-cancel while downloading, Install
+      // only once downloaded). Doing anything here too would exit or
+      // navigate underneath the blocking popup.
+      if (window.__fixhubUpdatePopup || window.__fixhubForceUpdate) {
         return;
       }
       const { pathname, isAdmin: currentIsAdmin, isSeller: currentIsSeller } = latestStateRef.current;
