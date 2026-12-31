@@ -46,12 +46,18 @@ set up; shop is ready to accept clients; bidding has no live listing yet.
   (https://localhost, capacitor://localhost) are allowlisted in app.js;
   localhost dev origins only outside production.
 
-## MJ decisions still needed (exact, nothing else blocks local code)
-1. Winner reply deadline default (code: admin-editable per listing).
-2. Minimum bidding duration floor (code default in Phase 2 report).
-3. Warranty days/policy text, shop hours, exact address line, contact
-   number, support email, GCash name/number + show publicly or not.
-4. Public service prices/ranges or "price after check" only.
-5. First real bidding unit (photos/specs/defects/starting bid/end date).
-6. Delete vs archive orphaned marketplace files; repo private or not.
-7. Push/deploy + APK rebuild approval (this pass is local only).
+## MJ decisions (updated Dec 31, 2026: "lahat tanong oo", no bidding upload yet)
+- APPROVED: winner reply deadline 24h; minimum bidding duration 24h;
+  public shop details/prices may be shown once MJ sets the exact values.
+  Fields are ready and blank; nothing is invented in code.
+- Still needed from MJ (exact values only): warranty days/policy text,
+  shop hours, exact address line, contact number, support email, GCash
+  name/number + show publicly or not, public service prices/ranges.
+- First real bidding unit: not yet (MJ: fix everything else first).
+- Legacy marketplace: APIs answer 410, old URLs redirect, orphaned
+  pages/components are not routed or bundled. Files stay on disk until
+  MJ picks delete vs archive; repo private or not still open.
+- Push/deploy + APK rebuild: done Dec 31, 2026 (organized admin, APK v1.1.6).
+- Backup restore: dry-run validation + create-missing-only import
+  (existing records skipped, never overwritten/deleted), admin only.
+- Fast-open: see docs/fast-open-measurement-dec31.md.

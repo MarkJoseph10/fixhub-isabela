@@ -1,7 +1,6 @@
 import { User } from "../models/User.js";
 import { Product } from "../models/Product.js";
 import { Order } from "../models/Order.js";
-import { isCloudinaryConfigured } from "../config/cloudinary.js";
 import { uploadBufferToCloudinary } from "./uploadController.js";
 import { asyncHandler } from "../utils/asyncHandler.js";
 import { ApiError } from "../utils/ApiError.js";
@@ -290,9 +289,6 @@ export const updateMyAccountProfile = asyncHandler(async (req, res) => {
   }
 
   if (req.file) {
-    if (!isCloudinaryConfigured) {
-      throw new ApiError(500, "Cloudinary is not configured on the server");
-    }
 
     const result = await uploadBufferToCloudinary(req.file, "image", {
       folder: "fixhub/profile-images"

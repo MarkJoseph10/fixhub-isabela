@@ -33,6 +33,7 @@ const AdminCostingPage = lazy(() => import("./pages/admin/AdminCostingPage"));
 const AdminBackupPage = lazy(() => import("./pages/admin/AdminBackupPage"));
 const AdminBiddingPage = lazy(() => import("./pages/admin/AdminBiddingPage"));
 const DashboardPage = lazy(() => import("./pages/admin/DashboardPage"));
+const AdminHomePage = lazy(() => import("./pages/admin/AdminHomePage"));
 const AuthPage = lazy(() => import("./pages/store/AuthPage"));
 const FacebookAuthCallbackPage = lazy(() => import("./pages/store/FacebookAuthCallbackPage"));
 const GoogleAuthCallbackPage = lazy(() => import("./pages/store/GoogleAuthCallbackPage"));
@@ -191,20 +192,48 @@ export default function App() {
                 </ProtectedRoute>
               }
             >
-              {/* Admin opens on repairs: list, status, customer contact. */}
-              <Route path="/admin" element={<LazyBoundary label="Loading admin repairs..."><AdminRepairsPage /></LazyBoundary>} />
-              <Route path="/admin/repairs" element={<LazyBoundary label="Loading admin repairs..."><AdminRepairsPage /></LazyBoundary>} />
+              {/* Admin IA (Dec 31, 2026): short home, then one clean page
+                  per job. Every main button is its own route. */}
+              <Route path="/admin" element={<LazyBoundary label="Loading admin home..."><AdminHomePage /></LazyBoundary>} />
+              <Route path="/admin/repairs" element={<LazyBoundary label="Loading repairs..."><AdminRepairsPage view="list" /></LazyBoundary>} />
+              <Route path="/admin/repairs/:id" element={<LazyBoundary label="Loading repair job..."><AdminRepairsPage view="detail" tab="overview" /></LazyBoundary>} />
+              <Route path="/admin/repairs/:id/overview" element={<LazyBoundary label="Loading repair overview..."><AdminRepairsPage view="detail" tab="overview" /></LazyBoundary>} />
+              <Route path="/admin/repairs/:id/customer" element={<LazyBoundary label="Loading customer and unit..."><AdminRepairsPage view="detail" tab="customer" /></LazyBoundary>} />
+              <Route path="/admin/repairs/:id/diagnosis" element={<LazyBoundary label="Loading diagnosis and parts..."><AdminRepairsPage view="detail" tab="diagnosis" /></LazyBoundary>} />
+              <Route path="/admin/repairs/:id/payment" element={<LazyBoundary label="Loading payment and costing..."><AdminRepairsPage view="detail" tab="payment" /></LazyBoundary>} />
+              <Route path="/admin/repairs/:id/warranty" element={<LazyBoundary label="Loading warranty and photos..."><AdminRepairsPage view="detail" tab="warranty" /></LazyBoundary>} />
+              <Route path="/admin/repairs/:id/messages" element={<LazyBoundary label="Loading repair messages..."><AdminRepairsPage view="detail" tab="messages" /></LazyBoundary>} />
+              <Route path="/admin/repairs/:id/history" element={<LazyBoundary label="Loading repair history..."><AdminRepairsPage view="detail" tab="history" /></LazyBoundary>} />
               <Route path="/admin/messages" element={<LazyBoundary label="Loading admin messages..."><MessagesPage /></LazyBoundary>} />
-              <Route path="/admin/customers" element={<LazyBoundary label="Loading customers..."><CustomersPage /></LazyBoundary>} />
+              <Route path="/admin/customers" element={<LazyBoundary label="Loading customers..."><CustomersPage view="list" /></LazyBoundary>} />
+              <Route path="/admin/customers/history" element={<LazyBoundary label="Loading customer history..."><CustomersPage view="history" /></LazyBoundary>} />
               <Route path="/admin/activity-log" element={<LazyBoundary label="Loading activity log..."><ActivityLogPage /></LazyBoundary>} />
-              <Route path="/admin/settings" element={<LazyBoundary label="Loading settings..."><SettingsPage /></LazyBoundary>} />
-              <Route path="/admin/inventory" element={<LazyBoundary label="Loading inventory..."><AdminInventoryPage /></LazyBoundary>} />
-              <Route path="/admin/queue" element={<LazyBoundary label="Loading walk-in queue..."><AdminQueuePage /></LazyBoundary>} />
-              <Route path="/admin/estimate" element={<LazyBoundary label="Loading estimate rates..."><AdminEstimatePage /></LazyBoundary>} />
-              <Route path="/admin/costing" element={<LazyBoundary label="Loading job costing..."><AdminCostingPage /></LazyBoundary>} />
-              <Route path="/admin/backup" element={<LazyBoundary label="Loading CSV backup..."><AdminBackupPage /></LazyBoundary>} />
-              <Route path="/admin/bidding" element={<LazyBoundary label="Loading admin bidding..."><AdminBiddingPage /></LazyBoundary>} />
-              <Route path="/admin/growth" element={<LazyBoundary label="Loading growth workspace..."><DashboardPage /></LazyBoundary>} />
+              <Route path="/admin/settings" element={<LazyBoundary label="Loading settings..."><SettingsPage section="menu" /></LazyBoundary>} />
+              <Route path="/admin/settings/shop" element={<LazyBoundary label="Loading shop settings..."><SettingsPage section="shop" /></LazyBoundary>} />
+              <Route path="/admin/settings/payment" element={<LazyBoundary label="Loading payment settings..."><SettingsPage section="payment" /></LazyBoundary>} />
+              <Route path="/admin/settings/warranty" element={<LazyBoundary label="Loading warranty settings..."><SettingsPage section="warranty" /></LazyBoundary>} />
+              <Route path="/admin/settings/app" element={<LazyBoundary label="Loading app settings..."><SettingsPage section="app" /></LazyBoundary>} />
+              <Route path="/admin/inventory" element={<LazyBoundary label="Loading inventory..."><AdminInventoryPage view="list" /></LazyBoundary>} />
+              <Route path="/admin/inventory/new" element={<LazyBoundary label="Loading add part..."><AdminInventoryPage view="new" /></LazyBoundary>} />
+              <Route path="/admin/inventory/:id/edit" element={<LazyBoundary label="Loading edit part..."><AdminInventoryPage view="edit" /></LazyBoundary>} />
+              <Route path="/admin/queue" element={<LazyBoundary label="Loading walk-in queue..."><AdminQueuePage view="list" /></LazyBoundary>} />
+              <Route path="/admin/queue/new" element={<LazyBoundary label="Loading new walk-in..."><AdminQueuePage view="new" /></LazyBoundary>} />
+              <Route path="/admin/estimate" element={<LazyBoundary label="Loading estimate rates..."><AdminEstimatePage view="list" /></LazyBoundary>} />
+              <Route path="/admin/estimate/new" element={<LazyBoundary label="Loading add rate..."><AdminEstimatePage view="new" /></LazyBoundary>} />
+              <Route path="/admin/estimate/:id/edit" element={<LazyBoundary label="Loading edit rate..."><AdminEstimatePage view="edit" /></LazyBoundary>} />
+              <Route path="/admin/costing" element={<LazyBoundary label="Loading costing summary..."><AdminCostingPage view="summary" /></LazyBoundary>} />
+              <Route path="/admin/costing/repairs" element={<LazyBoundary label="Loading costing per repair..."><AdminCostingPage view="repairs" /></LazyBoundary>} />
+              <Route path="/admin/costing/warranty" element={<LazyBoundary label="Loading warranty list..."><AdminCostingPage view="warranty" /></LazyBoundary>} />
+              <Route path="/admin/backup" element={<LazyBoundary label="Loading backup export..."><AdminBackupPage view="export" /></LazyBoundary>} />
+              <Route path="/admin/backup/restore" element={<LazyBoundary label="Loading backup restore..."><AdminBackupPage view="restore" /></LazyBoundary>} />
+              <Route path="/admin/bidding" element={<LazyBoundary label="Loading bidding listings..."><AdminBiddingPage view="list" /></LazyBoundary>} />
+              <Route path="/admin/bidding/new" element={<LazyBoundary label="Loading new listing..."><AdminBiddingPage view="new" /></LazyBoundary>} />
+              <Route path="/admin/bidding/bans" element={<LazyBoundary label="Loading banned bidders..."><AdminBiddingPage view="bans" /></LazyBoundary>} />
+              <Route path="/admin/bidding/:id" element={<LazyBoundary label="Loading listing detail..."><AdminBiddingPage view="detail" /></LazyBoundary>} />
+              <Route path="/admin/bidding/:id/edit" element={<LazyBoundary label="Loading edit listing..."><AdminBiddingPage view="edit" /></LazyBoundary>} />
+              <Route path="/admin/growth" element={<LazyBoundary label="Loading growth captions..."><DashboardPage view="captions" /></LazyBoundary>} />
+              <Route path="/admin/growth/links" element={<LazyBoundary label="Loading share links..."><DashboardPage view="links" /></LazyBoundary>} />
+              <Route path="/admin/growth/checklist" element={<LazyBoundary label="Loading growth checklist..."><DashboardPage view="checklist" /></LazyBoundary>} />
               <Route path="/admin/reports" element={redirect("/admin/costing")} />
               <Route path="/admin/products" element={redirect("/admin/repairs")} />
               <Route path="/admin/orders" element={redirect("/admin/repairs")} />

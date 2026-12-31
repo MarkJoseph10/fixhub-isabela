@@ -1,4 +1,6 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
+import { Bell, X } from "lucide-react";
+import { useNavigate } from "react-router-dom";
 import api from "../api/client";
 import { useAuth } from "./AuthContext";
 import { startRealtimeClient, stopRealtimeClient, subscribeRealtime } from "../services/realtimeClient";
@@ -7,7 +9,9 @@ const NotificationContext = createContext(null);
 const BROWSER_ALERTS_KEY = "fixhub-browser-alerts";
 
 export function NotificationProvider({ children }) {
+  const navigate = useNavigate();
   const { user } = useAuth();
+  const [toasts, setToasts] = useState([]);
   const userIdentifier = user?.id || user?._id || "";
   const [notifications, setNotifications] = useState([]);
   const [unreadCount, setUnreadCount] = useState(0);
@@ -29,6 +33,22 @@ export function NotificationProvider({ children }) {
   const knownNotificationIdsRef = useRef(new Set());
   const initializedRef = useRef(false);
 
+  // In-app alert: a new chat/update pops up on screen (phone + desktop)
+  // even without OS push, and tapping it opens the exact thread.
+  const pushToasts = useCallback((items = []) => {
+    const fresh = items.filter((item) => item && !item.readAt).slice(0, 2);
+    if (!fresh.length || document.visibilityState !== "visible") return;
+    setToasts((current) => {
+      const merged = [...fresh, ...current.filter((t) => !fresh.some((f) => f._id === t._id))];
+      return merged.slice(0, 2);
+    });
+    fresh.forEach((item) => {
+      window.setTimeout(() => {
+        setToasts((current) => current.filter((t) => t._id !== item._id));
+      }, 8000);
+    });
+  }, []);
+
   const showBrowserAlerts = useCallback((items = []) => {
     if (
       typeof window === "undefined"
@@ -44,12 +64,18 @@ export function NotificationProvider({ children }) {
         return;
       }
 
-      const browserNotification = new window.Notification(notification.title || "FixHub notification", {
+      const options = {
         body: notification.message || "",
-        tag: notification._id,
-        silent: false
-      });
-
+        tag: String(notification._id),
+        data: { link: notification.link || "/notifications" }
+      };
+      if ("serviceWorker" in navigator) {
+        navigator.serviceWorker.ready
+          .then((registration) => registration.showNotification(notification.title || "FixHub notification", options))
+          .catch(() => {});
+        return;
+      }
+      const browserNotification = new window.Notification(notification.title || "FixHub notification", options);
       browserNotification.onclick = () => {
         window.focus();
         if (notification.link) {
@@ -78,13 +104,14 @@ export function NotificationProvider({ children }) {
       setUnreadCount(Number(data.unreadCount || 0));
       if (initializedRef.current && newItems.length) {
         showBrowserAlerts(newItems);
+        pushToasts(newItems);
       }
       knownNotificationIdsRef.current = new Set(nextNotifications.map((notification) => notification._id));
       initializedRef.current = true;
     } finally {
       setLoading(false);
     }
-  }, [showBrowserAlerts, userIdentifier]);
+  }, [pushToasts, showBrowserAlerts, userIdentifier]);
 
   const markNotificationRead = useCallback(async (notificationId) => {
     if (!notificationId) {
@@ -195,13 +222,14 @@ export function NotificationProvider({ children }) {
 
       if (isUnread) {
         showBrowserAlerts([nextNotification]);
+        pushToasts([nextNotification]);
       }
     });
 
     return () => {
       unsubscribe();
     };
-  }, [showBrowserAlerts, userIdentifier]);
+  }, [pushToasts, showBrowserAlerts, userIdentifier]);
 
   useEffect(() => {
     if (!user) {
@@ -210,9 +238,18 @@ export function NotificationProvider({ children }) {
 
     const interval = window.setInterval(() => {
       if (!document.hidden) refreshNotifications().catch(() => {});
-    }, 45000);
+    }, 20000);
+    const onVisible = () => {
+      if (!document.hidden) refreshNotifications().catch(() => {});
+    };
+    document.addEventListener("visibilitychange", onVisible);
+    window.addEventListener("focus", onVisible);
 
-    return () => window.clearInterval(interval);
+    return () => {
+      window.clearInterval(interval);
+      document.removeEventListener("visibilitychange", onVisible);
+      window.removeEventListener("focus", onVisible);
+    };
   }, [userIdentifier, refreshNotifications]);
 
   const value = useMemo(
@@ -242,7 +279,47 @@ export function NotificationProvider({ children }) {
     ]
   );
 
-  return <NotificationContext.Provider value={value}>{children}</NotificationContext.Provider>;
+  return (
+    <NotificationContext.Provider value={value}>
+      {children}
+      {toasts.length ? (
+        <div className="pointer-events-none fixed inset-x-3 bottom-24 z-[80] flex flex-col gap-2 sm:inset-x-auto sm:bottom-6 sm:right-6 sm:w-[360px]" aria-live="polite">
+          {toasts.map((toast) => (
+            <div
+              key={toast._id}
+              className="fx-toast pointer-events-auto flex items-start gap-3 rounded-[20px] border border-brand-400/30 bg-slate-950/95 p-3.5 shadow-2xl backdrop-blur"
+              role="alert"
+            >
+              <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl bg-brand-500/20 text-white">
+                <Bell size={17} />
+              </span>
+              <button
+                type="button"
+                className="min-w-0 flex-1 text-left"
+                onClick={() => {
+                  setToasts((current) => current.filter((t) => t._id !== toast._id));
+                  markNotificationRead(toast._id).catch(() => {});
+                  if (toast.link) navigate(toast.link);
+                }}
+              >
+                <span className="block truncate text-sm font-bold text-white">{toast.title}</span>
+                <span className="mt-0.5 line-clamp-2 block text-xs leading-5 text-slate-300">{toast.message}</span>
+                <span className="mt-1 block text-[11px] font-semibold text-brand-200">Tap to open</span>
+              </button>
+              <button
+                type="button"
+                aria-label="Dismiss notification"
+                onClick={() => setToasts((current) => current.filter((t) => t._id !== toast._id))}
+                className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-full border border-white/10 bg-white/5 text-slate-300"
+              >
+                <X size={15} />
+              </button>
+            </div>
+          ))}
+        </div>
+      ) : null}
+    </NotificationContext.Provider>
+  );
 }
 
 export function useNotifications() {

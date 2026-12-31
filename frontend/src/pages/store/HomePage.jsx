@@ -19,6 +19,8 @@ import api from "../../api/client";
 import { useAuth } from "../../context/AuthContext";
 import { useStoreSettings } from "../../context/StoreSettingsContext";
 import { apiErrorMessage } from "../../utils/apiError";
+import { compressImageFiles } from "../../utils/imageCompress";
+import ChatPendingAttachments from "../../components/common/ChatPendingAttachments";
 import AuctionCard from "../../components/auction/AuctionCard";
 import { loadWatchlist, saveWatchlist, serverOffsetMs } from "../../utils/auctions";
 import {
@@ -83,6 +85,7 @@ export default function HomePage() {
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState("");
   const [result, setResult] = useState(null);
+  const [bookingPhotos, setBookingPhotos] = useState([]);
 
   useEffect(() => {
     let cancelled = false;
@@ -148,10 +151,17 @@ export default function HomePage() {
 
   const facebookUrl = settings.socialLinks?.facebook || "";
   const location = shop?.location || "Aurora, Isabela";
+  // Public price/warranty come only from admin settings. Blank fields
+  // (MJ has not set exact values yet) show the confirmed-after-check
+  // copy; no price or warranty days are invented in code.
   const pricingNote =
-    shop?.pricingNote ||
+    shop?.priceNote ||
     "Price depends on the device model and the part needed. You get a price range after the unit is checked, and the final price is confirmed with you before any repair starts.";
-  const warrantyNote = shop?.warrantyNote || "Warranty details are confirmed before repair.";
+  const warrantyNote =
+    shop?.warrantyPolicyText ||
+    (shop?.warrantyDays
+      ? `${shop.warrantyDays}-day service warranty. Full details are confirmed before repair.`
+      : "Warranty details are confirmed before repair.");
   const scopeNote = shop?.scopeNote || REPAIR_SCOPE_NOTE;
 
   const serviceGroups = useMemo(() => groupRepairServices(services), [services]);
@@ -200,16 +210,29 @@ export default function HomePage() {
     setError("");
     setResult(null);
     try {
+      const photos = await compressImageFiles(bookingPhotos);
+      const payload = photos.length ? new FormData() : form;
+      if (payload instanceof FormData) {
+        Object.entries(form).forEach(([key, value]) => payload.set(key, value));
+        photos.forEach((file) => payload.append("attachments", file));
+      }
       if (user && !isAdmin) {
-        const { data } = await api.post("/repairs", form);
+        const { data } = await api.post("/repairs", payload);
         setResult({
           requestNumber: data.repairRequest?.requestNumber || "",
           message: "Repair booking submitted. You can also follow it under My repairs."
         });
       } else {
-        const { data } = await api.post("/repairs/public", form);
+        const { data } = await api.post("/repairs/public", payload);
+        if (data.guestToken && data.requestNumber) {
+          window.localStorage.setItem(
+            "fixhub-guest-repair",
+            JSON.stringify({ token: data.guestToken, requestNumber: data.requestNumber })
+          );
+        }
         setResult({ requestNumber: data.requestNumber || "", message: data.message });
       }
+      setBookingPhotos([]);
       setForm((current) => ({ ...current, brand: "", model: "", issueDescription: "", preferredDateTime: "" }));
     } catch (requestError) {
       setError(
@@ -328,10 +351,10 @@ apiErrorMessage(requestError, "Your request was not sent. Please check your conn
               ) : null}
               <p className="mt-2 text-emerald-100/80">
                 Save it with your contact number, then use{" "}
-                <Link to="/track-repair" className="font-semibold underline">
-                  Track my repair
+                <Link to="/track-repair?chat=1" className="font-semibold underline">
+                  Track and chat with FixHub
                 </Link>{" "}
-                for updates.
+                for updates and replies.
               </p>
             </div>
           ) : null}
@@ -401,6 +424,26 @@ apiErrorMessage(requestError, "Your request was not sent. Please check your conn
                 className={`${inputClass} resize-y`}
                 placeholder="Example: cracked LCD, a computer part to replace, an OS to install, or the parts for a custom PC build."
               />
+            </div>
+            <div>
+              <label htmlFor="repair-photos" className={labelClass}>Picture of the problem (optional, up to 4)</label>
+              <ChatPendingAttachments
+                files={bookingPhotos}
+                onRemove={(index) => setBookingPhotos((current) => current.filter((_, i) => i !== index))}
+              />
+              <input
+                id="repair-photos"
+                type="file"
+                accept="image/*,video/*"
+                multiple
+                onChange={(event) => {
+                  const picked = Array.from(event.target.files || []);
+                  setBookingPhotos((current) => [...current, ...picked].slice(0, 4));
+                  event.target.value = "";
+                }}
+                className="block w-full rounded-xl border border-dashed border-white/15 bg-slate-950/30 px-3 py-3 text-sm text-slate-300 file:mr-3 file:min-h-[40px] file:rounded-full file:border-0 file:bg-brand-500 file:px-4 file:py-2 file:text-sm file:font-semibold file:text-white"
+              />
+              <p className="mt-1 text-[11px] text-slate-500">A clear picture helps FixHub check the problem faster.</p>
             </div>
             <div>
               <label htmlFor="repair-method" className={labelClass}>How will the unit get to the shop?</label>

@@ -5,6 +5,7 @@ import LoadingScreen from "../../components/common/LoadingScreen";
 import { peso } from "../../utils/commerce";
 import { formatRepairDateTime, getRepairStatusLabel } from "../../utils/repairs";
 import { OpsNotice, OpsPageHead, opsCardClass, opsError } from "../../components/repair/opsUi";
+import AdminPageNav from "../../components/admin/AdminPageNav";
 
 function SummaryCard({ title, bucket }) {
   return (
@@ -21,7 +22,7 @@ function SummaryCard({ title, bucket }) {
   );
 }
 
-export default function AdminCostingPage() {
+export default function AdminCostingPage({ view = "summary" }) {
   const [summary, setSummary] = useState(null);
   const [repairs, setRepairs] = useState([]);
   const [activeWarranties, setActiveWarranties] = useState([]);
@@ -48,16 +49,24 @@ export default function AdminCostingPage() {
   return (
     <div className="space-y-6">
       <OpsPageHead
-        title="Job costing / profit"
-        description="Profit = total paid - parts cost - other cost. Set costing on each repair (Repairs, Job costing section). Admin only."
+        title={view === "warranty" ? "Warranty list" : view === "repairs" ? "Costing per repair" : "Job costing / profit"}
+        description={view === "warranty" ? "Active warranties and claims across repairs. Warranty is set on each repair, Warranty / Photos page." : "Profit = total paid - parts cost - other cost. Set costing on each repair, Payment / Costing page. Admin only."}
       />
+      <AdminPageNav ariaLabel="Costing pages" items={[
+        { to: "/admin/costing", label: "Summary", end: true },
+        { to: "/admin/costing/repairs", label: "Per repair" },
+        { to: "/admin/costing/warranty", label: "Warranty" }
+      ]} />
       <OpsNotice error={error} onRetry={() => { setError(""); load().catch((e) => setError(opsError(e, "Still could not load costing."))); }} />
+      {view === "summary" ? (
       <div className="grid gap-4 sm:grid-cols-3">
         <SummaryCard title={`Today (${summary?.dateKey || ""})`} bucket={summary?.today} />
         <SummaryCard title={`This month (${summary?.monthKey || ""})`} bucket={summary?.month} />
         <SummaryCard title="All paid repairs" bucket={summary?.all} />
       </div>
+      ) : null}
 
+      {view === "warranty" ? (
       <section className={opsCardClass}>
         <div className="flex flex-wrap items-center justify-between gap-3">
           <h2 className="text-lg font-semibold text-white">Warranty</h2>
@@ -91,14 +100,15 @@ export default function AdminCostingPage() {
           );
         })()}
       </section>
+      ) : null}
 
-      {repairs.length ? (
+      {view === "repairs" && repairs.length ? (
         <div className="grid gap-3">
           {repairs.map((repair) => (
             <article key={repair._id} className="rounded-[24px] border border-white/10 bg-white/5 p-4">
               <div className="flex flex-wrap items-start justify-between gap-3">
                 <div>
-                  <Link to={`/admin/repairs?repair=${repair._id}`} className="font-semibold text-white underline-offset-4 hover:underline">
+                  <Link to={`/admin/repairs/${repair._id}/payment`} className="font-semibold text-white underline-offset-4 hover:underline">
                     {repair.requestNumber}
                   </Link>
                   <p className="mt-1 text-sm text-slate-400">
@@ -120,11 +130,11 @@ export default function AdminCostingPage() {
             </article>
           ))}
         </div>
-      ) : (
+      ) : view === "repairs" ? (
         <div className="rounded-[24px] border border-dashed border-white/10 px-6 py-14 text-center text-sm text-slate-400">
           No repair records yet. Once a repair is paid, its costing and profit will appear here.
         </div>
-      )}
+      ) : null}
     </div>
   );
 }

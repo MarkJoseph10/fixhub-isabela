@@ -3,9 +3,9 @@ import { Order } from "../models/Order.js";
 import { Product } from "../models/Product.js";
 import { RepairRequest } from "../models/RepairRequest.js";
 import { User } from "../models/User.js";
-import { isCloudinaryConfigured } from "../config/cloudinary.js";
 import { uploadBufferToCloudinary } from "./uploadController.js";
 import { createNotifications } from "../services/notificationService.js";
+import { Notification } from "../models/Notification.js";
 import { sendEmailAlert } from "../services/emailAlertService.js";
 import { publishRealtimeToMany } from "../services/realtimeService.js";
 import { ApiError } from "../utils/ApiError.js";
@@ -35,7 +35,7 @@ const conversationPopulate = [
   },
   {
     path: "repairRequest",
-    select: "requestNumber status branchLabel pickupMethod scheduledAt preferredScheduleAt issueDescription device quote reportedIssueAttachments seller customer",
+    select: "requestNumber status branchLabel pickupMethod scheduledAt preferredScheduleAt issueDescription device quote reportedIssueAttachments seller customer customerName contactNumber",
     populate: [
       { path: "customer", select: "name email" },
       { path: "seller", select: CHAT_USER_SELECT }
@@ -148,7 +148,7 @@ function serializeOrder(order) {
   };
 }
 
-function serializeRepairRequest(repairRequest) {
+function serializeRepairRequest(repairRequest, viewer = null) {
   if (!repairRequest) {
     return null;
   }
@@ -180,7 +180,11 @@ function serializeRepairRequest(repairRequest) {
     },
     title,
     sellerName: repairRequest.seller?.sellerProfile?.storeName || repairRequest.seller?.name || "",
-    customerName: repairRequest.customer?.name || repairRequest.customer?.email || "",
+    customerName: repairRequest.customer?.name || repairRequest.customer?.email || repairRequest.customerName || "",
+    isGuest: !repairRequest.customer,
+    // Contact number is admin-only; it never reaches the customer or
+    // guest serialization of their own thread.
+    contactNumber: viewer?.role === "admin" ? repairRequest.contactNumber || "" : "",
     total: Number(quoteTotal || 0),
     image: repairRequest.reportedIssueAttachments?.[0]?.url || "",
     category: "Repair"
@@ -334,7 +338,17 @@ function hasOtherPartySeenMessage(message, conversation) {
 }
 
 function serializeMessage(message, conversation, user) {
-  const sender = serializeParticipant(message.sender);
+  const sender = serializeParticipant(message.sender) || {
+    _id: null,
+    name: message.senderName || conversation.guestName || "Customer",
+    email: "",
+    role: message.senderRole || "customer",
+    avatar: "",
+    storeName: "",
+    displayName: "",
+    guest: message.senderRole === "customer",
+    presence: { isOnline: false, lastActiveAt: null, label: "Guest" }
+  };
   const mine = message.senderRole === user.role;
 
   return {
@@ -383,8 +397,19 @@ function serializeConversation(conversation, user, { includeMessages = false } =
     status: conversation.status || "open",
     product: serializeProduct(conversation.product),
     order: serializeOrder(conversation.order),
-    repairRequest: serializeRepairRequest(conversation.repairRequest),
-    customer: serializeParticipant(conversation.customer),
+    repairRequest: serializeRepairRequest(conversation.repairRequest, user),
+    customer: serializeParticipant(conversation.customer) || (conversation.repairRequest ? {
+      _id: null,
+      name: conversation.guestName || conversation.repairRequest.customerName || "Guest customer",
+      email: "",
+      role: "customer",
+      avatar: "",
+      storeName: "",
+      displayName: "",
+      guest: true,
+      presence: { isOnline: false, lastActiveAt: null, label: "Guest" }
+    } : null),
+    isGuest: !conversation.customer && Boolean(conversation.repairRequest),
     seller: serializeParticipant(conversation.seller),
     lastMessageAt: conversation.lastMessageAt,
     lastMessagePreview: conversation.lastMessagePreview || "",
@@ -424,6 +449,11 @@ function buildRealtimeRecipients(conversation) {
   if (conversation.customer) {
     recipients.push({
       userId: conversation.customer._id || conversation.customer,
+      role: "customer"
+    });
+  } else if (conversation.repairRequest) {
+    recipients.push({
+      userId: `guest:${conversation.repairRequest._id || conversation.repairRequest}`,
       role: "customer"
     });
   }
@@ -835,6 +865,16 @@ async function sendConversationNotifications({ conversation, sender }) {
       link: buildConversationLink("customer", conversation._id),
       data: baseData
     });
+  } else if (senderRole !== "customer" && conversation.repairRequest) {
+    // Guest customer: notification addressed to the repair, read on
+    // the track page with the guest session token.
+    recipients.push({
+      repairId: conversation.repairRequest._id || conversation.repairRequest,
+      title: `New reply about ${contextSummary}`,
+      message: `${senderName} sent a new message in your repair chat.`,
+      link: "/track-repair?chat=1",
+      data: baseData
+    });
   }
 
   if (senderRole !== "seller" && conversation.seller) {
@@ -851,7 +891,7 @@ async function sendConversationNotifications({ conversation, sender }) {
     recipients.push({
       role: "admin",
       title: `Inbox update for ${contextSummary}`,
-      message: `${senderName} sent a new marketplace chat message.`,
+      message: `${senderName} sent a new repair chat message.`,
       link: buildConversationLink("admin", conversation._id),
       data: baseData
     });
@@ -864,7 +904,7 @@ async function sendConversationNotifications({ conversation, sender }) {
     message: `${senderName} sent a new message.`,
     link: buildConversationLink("customer", conversation._id),
     data: baseData,
-    createdBy: sender._id
+    createdBy: sender._id || null
   });
 
   await sendConversationEmailAlerts({ conversation, sender });
@@ -874,7 +914,8 @@ async function appendMessage(conversation, sender, text, attachments = []) {
   const createdAt = new Date();
 
   conversation.messages.push({
-    sender: sender._id,
+    sender: sender._id || null,
+    senderName: sender.name || "",
     senderRole: sender.role,
     text,
     attachments,
@@ -886,7 +927,7 @@ async function appendMessage(conversation, sender, text, attachments = []) {
   conversation.hasAttachments = conversation.hasAttachments || attachments.length > 0;
   applyUnreadUpdate(conversation, sender.role, createdAt);
   updateConversationStatusAfterMessage(conversation, sender.role);
-  setTypingState(conversation, sender, false);
+  setTypingState(conversation, { ...sender, _id: sender._id || null }, false);
   await conversation.save();
   await conversation.populate(conversationPopulate);
   emitConversationRealtimeUpdate(conversation);
@@ -1029,8 +1070,11 @@ export const createOrOpenConversation = asyncHandler(async (req, res) => {
   }
 
   if (!conversation && createIfMissing) {
-    if (req.user.role !== "customer") {
-      throw new ApiError(403, "Only customers can start a new chat thread");
+    // Admin may start the thread too (e.g. message a new booking
+    // first); before this only the customer could, so admin chat to a
+    // customer who had not messaged yet silently went nowhere.
+    if (!["customer", "admin"].includes(req.user.role)) {
+      throw new ApiError(403, "You cannot start a chat thread");
     }
 
     const resolvedProductId = product?._id || order?.items?.find((item) => item.product)?.product || null;
@@ -1045,7 +1089,8 @@ export const createOrOpenConversation = asyncHandler(async (req, res) => {
       product: resolvedProductId,
       order: order?._id || null,
       repairRequest: repairRequest?._id || null,
-      customer: req.user._id,
+      customer: repairRequest?.customer?._id || repairRequest?.customer || (req.user.role === "customer" ? req.user._id : null),
+      guestName: repairRequest && !repairRequest.customer ? repairRequest.customerName || "" : "",
       seller: sellerId || null,
       subject: repairRequest
         ? `Repair ${repairRequest.requestNumber || repairRequest._id.toString()}`
@@ -1097,9 +1142,6 @@ export const sendConversationMessage = asyncHandler(async (req, res) => {
     throw new ApiError(400, "You can send up to 4 attachments at a time");
   }
 
-  if (uploadedFiles.length && !isCloudinaryConfigured) {
-    throw new ApiError(500, "Cloudinary is not configured on the server");
-  }
 
   const conversation = await loadConversationById(req.params.id);
 
@@ -1151,6 +1193,17 @@ export const markConversationRead = asyncHandler(async (req, res) => {
   await conversation.save();
   await conversation.populate(conversationPopulate);
   emitConversationRealtimeUpdate(conversation);
+  // Reading the thread clears its chat notifications too, otherwise
+  // the bell badge stays up after the message was already seen.
+  const notificationFilter = req.user.role === "admin"
+    ? { recipientRole: "admin", readAt: null }
+    : { recipientUser: req.user._id, readAt: null };
+  const chatNotifications = await Notification.find(notificationFilter).catch(() => []);
+  await Promise.all(
+    chatNotifications
+      .filter((item) => String(item.data?.conversationId || "") === String(conversation._id))
+      .map((item) => { item.readAt = at; return item.save().catch(() => {}); })
+  );
 
   res.json({
     message: "Conversation marked as read",
@@ -1459,4 +1512,120 @@ export const resolveConversation = asyncHandler(async (req, res) => {
     message: reopen ? "Conversation reopened" : "Conversation resolved",
     conversation: serializeConversation(conversation, req.user, { includeMessages: true })
   });
+});
+
+// ---------------------------------------------------------------------------
+// Guest repair chat (public booking, no account). Identity comes from
+// the guest session token issued by request number + contact proof;
+// it opens exactly one repair thread and nothing else.
+// ---------------------------------------------------------------------------
+
+async function loadGuestRepair(req) {
+  const repairRequest = await RepairRequest.findById(req.guestRepair.repairId);
+  if (!repairRequest) {
+    throw new ApiError(404, "Repair request not found");
+  }
+  return repairRequest;
+}
+
+function guestViewer(repairRequest) {
+  return { _id: null, role: "customer", name: repairRequest.customerName || "Guest customer" };
+}
+
+async function findRepairConversation(repairRequest) {
+  return Conversation.findOne({ repairRequest: repairRequest._id })
+    .sort({ lastMessageAt: -1 })
+    .populate(conversationPopulate);
+}
+
+export const getGuestConversation = asyncHandler(async (req, res) => {
+  const repairRequest = await loadGuestRepair(req);
+  const conversation = await findRepairConversation(repairRequest);
+  res.json({
+    conversation: conversation
+      ? serializeConversation(conversation, guestViewer(repairRequest), { includeMessages: true })
+      : null,
+    unreadCount: conversation ? Number(conversation.unread?.customer || 0) : 0
+  });
+});
+
+export const sendGuestConversationMessage = asyncHandler(async (req, res) => {
+  const repairRequest = await loadGuestRepair(req);
+  const text = String(req.body.message || "").trim().slice(0, 2000);
+  const uploadedFiles = Array.isArray(req.files) ? req.files : [];
+  if (!text && !uploadedFiles.length) {
+    throw new ApiError(400, "Message or picture is required");
+  }
+  if (uploadedFiles.length > 4) {
+    throw new ApiError(400, "You can send up to 4 attachments at a time");
+  }
+
+  let conversation = await findRepairConversation(repairRequest);
+  if (!conversation) {
+    conversation = await Conversation.create({
+      contextType: "repair",
+      repairRequest: repairRequest._id,
+      customer: repairRequest.customer?._id || repairRequest.customer || null,
+      guestName: repairRequest.customer ? "" : repairRequest.customerName || "",
+      seller: null,
+      subject: `Repair ${repairRequest.requestNumber || repairRequest._id.toString()}`,
+      status: "open",
+      lastMessageAt: new Date()
+    });
+    conversation = await loadConversationById(conversation._id);
+  }
+
+  validateSendAccess(conversation, guestViewer(repairRequest));
+  const attachments = uploadedFiles.length ? await uploadConversationAttachments(uploadedFiles) : [];
+  const updated = await appendMessage(conversation, guestViewer(repairRequest), text, attachments);
+  res.status(201).json({
+    message: "Message sent",
+    conversation: serializeConversation(updated, guestViewer(repairRequest), { includeMessages: true })
+  });
+});
+
+export const markGuestConversationRead = asyncHandler(async (req, res) => {
+  const repairRequest = await loadGuestRepair(req);
+  const conversation = await findRepairConversation(repairRequest);
+  if (!conversation) {
+    return res.json({ message: "No conversation yet", conversation: null, unreadCount: 0 });
+  }
+  const at = new Date();
+  conversation.unread.customer = 0;
+  conversation.lastReadAt.customer = at;
+  await conversation.save();
+  await conversation.populate(conversationPopulate);
+  emitConversationRealtimeUpdate(conversation);
+  const guestNotifications = await Notification.find({
+    recipientRepair: repairRequest._id,
+    readAt: null
+  }).catch(() => []);
+  await Promise.all(
+    guestNotifications
+      .filter((item) => String(item.data?.conversationId || "") === String(conversation._id))
+      .map((item) => { item.readAt = at; return item.save().catch(() => {}); })
+  );
+  return res.json({
+    message: "Conversation marked as read",
+    conversation: serializeConversation(conversation, guestViewer(repairRequest), { includeMessages: true }),
+    unreadCount: 0
+  });
+});
+
+// Total unread chat messages for nav badges (admin + signed-in customer).
+export const getConversationUnreadCount = asyncHandler(async (req, res) => {
+  if (req.user.role === "seller") {
+    return res.json({ unreadCount: 0, conversationsWithUnread: 0 });
+  }
+  const filter = req.user.role === "admin" ? {} : { customer: req.user._id };
+  const conversations = await Conversation.find(filter).select("unread").lean();
+  const key = req.user.role === "admin" ? "admin" : "customer";
+  let unreadCount = 0;
+  let conversationsWithUnread = 0;
+  conversations.forEach((conversation) => {
+    const count = Number(conversation.unread?.[key] || 0);
+    unreadCount += count;
+    if (count > 0) conversationsWithUnread += 1;
+  });
+  return res.json({ unreadCount, conversationsWithUnread });
 });

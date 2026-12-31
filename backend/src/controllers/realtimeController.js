@@ -33,3 +33,13 @@ export const openRealtimeStream = asyncHandler(async (req, res) => {
   req.on("close", cleanup);
   req.on("end", cleanup);
 });
+
+// Guest repair realtime: same one-time ticket flow, identity scoped
+// to the single repair from the guest session token.
+export const createGuestRealtimeTicket = asyncHandler(async (req, res) => {
+  const { ticket, expiresInSeconds } = issueRealtimeTicket({
+    userId: `guest:${req.guestRepair.repairId}`,
+    role: "customer"
+  });
+  res.json({ ticket, expiresInSeconds });
+});

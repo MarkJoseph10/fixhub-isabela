@@ -4,6 +4,7 @@ import api from "../api/client";
 import { useAuth } from "./AuthContext";
 import { useNotifications } from "./NotificationContext";
 import { subscribeRealtime } from "../services/realtimeClient";
+import { compressImageFiles } from "../utils/imageCompress";
 
 const ChatContext = createContext(null);
 
@@ -158,6 +159,7 @@ export function ChatProvider({ children }) {
   const [sending, setSending] = useState(false);
   const [error, setError] = useState("");
   const [realtimeConnected, setRealtimeConnected] = useState(false);
+  const [unreadChatCount, setUnreadChatCount] = useState(0);
   const activeConversationRef = useRef(null);
   const lastQueryRef = useRef({});
 
@@ -174,6 +176,7 @@ export function ChatProvider({ children }) {
   useEffect(() => {
     if (!isAuthenticated) {
       setConversations([]);
+      setUnreadChatCount(0);
       setActiveConversation(null);
       setSelectedRepairRequest(null);
       setSelectedOrder(null);
@@ -182,6 +185,39 @@ export function ChatProvider({ children }) {
       setError("");
     }
   }, [isAuthenticated]);
+
+  const refreshUnreadChatCount = useCallback(async () => {
+    if (!isAuthenticated) {
+      setUnreadChatCount(0);
+      return 0;
+    }
+    try {
+      const { data } = await api.get("/conversations/unread-count");
+      const count = Number(data.unreadCount || 0);
+      setUnreadChatCount(count);
+      return count;
+    } catch {
+      return null;
+    }
+  }, [isAuthenticated]);
+
+  useEffect(() => {
+    if (!isAuthenticated) return undefined;
+    refreshUnreadChatCount().catch(() => {});
+    const interval = window.setInterval(() => {
+      if (!document.hidden) refreshUnreadChatCount().catch(() => {});
+    }, 20000);
+    const onVisible = () => {
+      if (!document.hidden) refreshUnreadChatCount().catch(() => {});
+    };
+    document.addEventListener("visibilitychange", onVisible);
+    window.addEventListener("focus", onVisible);
+    return () => {
+      window.clearInterval(interval);
+      document.removeEventListener("visibilitychange", onVisible);
+      window.removeEventListener("focus", onVisible);
+    };
+  }, [isAuthenticated, refreshUnreadChatCount]);
 
   useEffect(() => {
     if (!isAuthenticated) {
@@ -202,6 +238,7 @@ export function ChatProvider({ children }) {
 
       if (type === "conversation.updated" && payload?.conversation?._id) {
         const nextConversation = payload.conversation;
+        refreshUnreadChatCount().catch(() => {});
         setConversations((current) => mergeConversation(current, nextConversation));
         setActiveConversation((current) => mergeActiveConversationSnapshot(current, nextConversation));
 
@@ -221,7 +258,7 @@ export function ChatProvider({ children }) {
     return () => {
       unsubscribe();
     };
-  }, [isAuthenticated]);
+  }, [isAuthenticated, refreshUnreadChatCount]);
 
   function applyConversationSelection(conversation) {
     setSelectedProduct(conversation?.product || null);
@@ -314,11 +351,12 @@ export function ChatProvider({ children }) {
       setConversations((current) => mergeConversation(current, nextConversation));
       setActiveConversation((current) => (current?._id === nextConversation?._id ? nextConversation : current));
       refreshNotifications().catch(() => {});
+      refreshUnreadChatCount().catch(() => {});
       return nextConversation;
     } catch {
       return null;
     }
-  }, [isAuthenticated, refreshNotifications]);
+  }, [isAuthenticated, refreshNotifications, refreshUnreadChatCount]);
 
   const loadConversation = useCallback(async (conversationId, options = {}) => {
     if (!conversationId || !isAuthenticated) {
@@ -487,7 +525,7 @@ export function ChatProvider({ children }) {
 
   const sendMessage = useCallback(async (text, options = {}) => {
     const trimmed = String(text || "").trim();
-    const attachmentFiles = normalizeAttachmentFiles(options.attachments);
+    const attachmentFiles = await compressImageFiles(normalizeAttachmentFiles(options.attachments));
 
     if (!trimmed && !attachmentFiles.length) {
       return { error: "Message or attachment is required." };
@@ -669,6 +707,10 @@ export function ChatProvider({ children }) {
       readyingConversation,
       sending,
       realtimeConnected,
+      unreadChatCount,
+      refreshUnreadChatCount,
+      unreadChatCount,
+      refreshUnreadChatCount,
       error,
       isInboxRoute,
       openChat,

@@ -1,8 +1,8 @@
 import crypto from "crypto";
-import { isCloudinaryConfigured } from "../config/cloudinary.js";
 import { Conversation } from "../models/Conversation.js";
 import { uploadBufferToCloudinary } from "./uploadController.js";
 import { createNotifications } from "../services/notificationService.js";
+import { issueGuestRepairToken } from "../services/guestRepairToken.js";
 import { recordActivity } from "../services/activityLogService.js";
 import { RepairRequest } from "../models/RepairRequest.js";
 import { PartInventory } from "../models/PartInventory.js";
@@ -226,7 +226,7 @@ async function registerSellerServicePoint(sellerId, branchLabel) {
 
 function buildRepairLink(role, repairId) {
   if (role === "admin") {
-    return `/admin/repairs?repair=${repairId}`;
+    return `/admin/repairs/${repairId}/overview`;
   }
 
   if (role === "seller") {
@@ -463,6 +463,18 @@ async function notifyRepairParticipants({
   data = {}
 }) {
   const recipients = [];
+
+  if (includeCustomer && !repairRequest.customer) {
+    // Guest customer (public booking): notification addressed to the
+    // repair, read on the track page with the guest session token.
+    recipients.push({
+      repairId: repairRequest._id,
+      title,
+      message,
+      link: "/track-repair",
+      data: { repairId: repairRequest._id, requestNumber: repairRequest.requestNumber, ...data }
+    });
+  }
 
   if (includeCustomer && repairRequest.customer) {
     recipients.push({
@@ -931,9 +943,6 @@ async function createSoloRepairRequest({ body, files, customerUser, guestName })
   }
 
   const reportedFiles = Array.isArray(files) ? files : [];
-  if (reportedFiles.length && !isCloudinaryConfigured) {
-    throw new ApiError(500, "Photo upload is not configured on the server");
-  }
   const reportedIssueAttachments = reportedFiles.length
     ? await uploadRepairFiles(reportedFiles, "reported-issue")
     : [];
@@ -1041,7 +1050,8 @@ export const createPublicRepairRequest = asyncHandler(async (req, res) => {
   res.status(201).json({
     message: "Repair request received. Save your request number to track your repair.",
     requestNumber: repairRequest.requestNumber,
-    status: repairRequest.status
+    status: repairRequest.status,
+    guestToken: issueGuestRepairToken(repairRequest)
   });
 });
 
@@ -1117,7 +1127,20 @@ export const trackPublicRepairRequest = asyncHandler(async (req, res) => {
   if (!repairRequest || normalizePhone(repairRequest.contactNumber) !== contactNumber) {
     throw new ApiError(404, "No repair found for that request number and contact number");
   }
-  res.json({ repairRequest: serializePublicRepairStatus(repairRequest) });
+  const conversation = await Conversation.findOne({ repairRequest: repairRequest._id })
+    .sort({ lastMessageAt: -1 })
+    .select("unread lastMessagePreview lastMessageAt")
+    .lean()
+    .catch(() => null);
+  res.json({
+    repairRequest: serializePublicRepairStatus(repairRequest),
+    guestToken: issueGuestRepairToken(repairRequest),
+    chat: {
+      unreadCount: conversation ? Number(conversation.unread?.customer || 0) : 0,
+      lastMessagePreview: conversation?.lastMessagePreview || "",
+      lastMessageAt: conversation?.lastMessageAt || null
+    }
+  });
 });
 
 export function buildRepairAccessFilter(user, query = {}) {
@@ -1852,10 +1875,6 @@ export const uploadRepairAttachments = asyncHandler(async (req, res) => {
   const files = Array.isArray(req.files) ? req.files : [];
   if (!files.length) {
     throw new ApiError(400, "At least one file is required");
-  }
-
-  if (!isCloudinaryConfigured) {
-    throw new ApiError(500, "Cloudinary is not configured on the server");
   }
 
   const uploads = await uploadRepairFiles(files, category);

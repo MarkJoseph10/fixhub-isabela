@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
-import { Link } from "react-router-dom";
+import { Link, useLocation, useNavigate, useParams } from "react-router-dom";
+import AdminPageNav from "../../components/admin/AdminPageNav";
 import { ExternalLink, LoaderCircle, Pencil, Plus, Trash2 } from "lucide-react";
 import api from "../../api/client";
 import LoadingScreen from "../../components/common/LoadingScreen";
@@ -22,12 +23,15 @@ import {
 
 const emptyForm = { serviceKey: FALLBACK_REPAIR_SERVICES[0].key, deviceType: "", issueKeyword: "", minPrice: "", maxPrice: "", note: "", active: true };
 
-export default function AdminEstimatePage() {
+export default function AdminEstimatePage({ view = "list" }) {
+  const navigate = useNavigate();
+  const location = useLocation();
+  const { id: editId } = useParams();
   const [rates, setRates] = useState([]);
   const [services, setServices] = useState(FALLBACK_REPAIR_SERVICES);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
-  const [message, setMessage] = useState("");
+  const [message, setMessage] = useState(location.state?.message || "");
   const [form, setForm] = useState(emptyForm);
   const [editingId, setEditingId] = useState("");
   const [busy, setBusy] = useState(false);
@@ -37,6 +41,15 @@ export default function AdminEstimatePage() {
     setRates(data.rates || []);
     setServices(data.services || []);
   }
+
+  useEffect(() => {
+    if (view === "edit" && editId && rates.length && editingId !== editId) {
+      const rate = rates.find((item) => String(item._id) === String(editId));
+      if (rate) edit(rate);
+      else setError("That rate was not found. It may have been deleted.");
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [view, editId, rates]);
 
   useEffect(() => {
     load()
@@ -59,10 +72,7 @@ export default function AdminEstimatePage() {
       const { data } = editingId
         ? await api.patch(`/repairs/admin/estimate-rates/${editingId}`, body)
         : await api.post("/repairs/admin/estimate-rates", body);
-      setMessage(data.message);
-      setForm(emptyForm);
-      setEditingId("");
-      await load().catch(() => setError("Saved, but the list could not refresh. Tap Retry - do not save again."));
+      navigate("/admin/estimate", { state: { message: data.message } });
     } catch (e) {
       setError(opsError(e, "The rate was not saved. Please try again."));
     } finally {
@@ -81,7 +91,6 @@ export default function AdminEstimatePage() {
       note: rate.note || "",
       active: rate.active
     });
-    window.scrollTo({ top: 0, behavior: "smooth" });
   }
 
   async function remove(rate) {
@@ -107,15 +116,22 @@ export default function AdminEstimatePage() {
     <div className="space-y-6">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <OpsPageHead
-          title="Estimate rates"
-          description="Price ranges you set yourself. If no rate matches the service/device/issue, the public calculator shows no price; the system never invents one."
+          title={view === "list" ? "Estimate rates" : editingId ? "Edit rate" : "Add rate"}
+          description={view === "list" ? "Price ranges you set yourself. If no rate matches, the public calculator shows no price; the system never invents one." : "Service and price range are required. Device, issue keyword, and note are optional."}
         />
-        <Link to="/estimate" className={opsGhostBtn}>
-          <ExternalLink size={15} /> Public estimate calculator
-        </Link>
+        <div className="flex flex-wrap gap-2">
+          <Link to="/estimate" className={opsGhostBtn}>
+            <ExternalLink size={15} /> Public calculator
+          </Link>
+          {view === "list" ? (
+            <Link to="/admin/estimate/new" className={opsPrimaryBtn}><Plus size={15} /> Add rate</Link>
+          ) : null}
+        </div>
       </div>
       <OpsNotice error={error} message={message} onRetry={() => { setError(""); load().catch((e) => setError(opsError(e, "Still could not load. Please try again."))); }} />
 
+      {view !== "list" ? <AdminPageNav backTo="/admin/estimate" backLabel="Estimate rates" /> : null}
+      {view !== "list" ? (
       <form onSubmit={submit} className={opsCardClass}>
         <h2 className="text-lg font-semibold text-white">{editingId ? "Edit rate" : "Add rate"}</h2>
         <div className="mt-4 grid gap-4 sm:grid-cols-2">
@@ -131,6 +147,9 @@ export default function AdminEstimatePage() {
               ))}
             </select>
           </div>
+          <details className="rounded-2xl border border-white/10 bg-white/5 p-4 sm:col-span-2">
+            <summary className="cursor-pointer text-sm font-semibold text-white">More options (device, issue keyword, note)</summary>
+            <div className="mt-4 grid gap-4 sm:grid-cols-2">
           <div>
             <label className={opsLabelClass} htmlFor="rate-device">Device type (blank = all)</label>
             <input id="rate-device" value={form.deviceType} onChange={(e) => setForm((c) => ({ ...c, deviceType: e.target.value }))} className={opsInputClass} placeholder="phone / laptop / computer" />
@@ -143,12 +162,14 @@ export default function AdminEstimatePage() {
             <label className={opsLabelClass} htmlFor="rate-note">Note</label>
             <input id="rate-note" value={form.note} onChange={(e) => setForm((c) => ({ ...c, note: e.target.value }))} className={opsInputClass} placeholder="e.g. Depends on the model" />
           </div>
+            </div>
+          </details>
           <div>
-            <label className={opsLabelClass} htmlFor="rate-min">Min price</label>
+            <label className={opsLabelClass} htmlFor="rate-min">Min price (₱)</label>
             <input id="rate-min" required type="number" min="0" value={form.minPrice} onChange={(e) => setForm((c) => ({ ...c, minPrice: e.target.value }))} className={opsInputClass} />
           </div>
           <div>
-            <label className={opsLabelClass} htmlFor="rate-max">Max price</label>
+            <label className={opsLabelClass} htmlFor="rate-max">Max price (₱)</label>
             <input id="rate-max" required type="number" min="0" value={form.maxPrice} onChange={(e) => setForm((c) => ({ ...c, maxPrice: e.target.value }))} className={opsInputClass} />
           </div>
         </div>
@@ -161,13 +182,12 @@ export default function AdminEstimatePage() {
             {busy ? <LoaderCircle size={15} className="animate-spin" /> : <Plus size={15} />}
             {editingId ? "Save changes" : "Add rate"}
           </button>
-          {editingId ? (
-            <button type="button" onClick={() => { setEditingId(""); setForm(emptyForm); }} className={opsGhostBtn}>Cancel edit</button>
-          ) : null}
+          <Link to="/admin/estimate" className={opsGhostBtn}>Cancel</Link>
         </div>
       </form>
+      ) : null}
 
-      {rates.length ? (
+      {view === "list" && rates.length ? (
         <div className="grid gap-3">
           {rates.map((rate) => (
             <article key={rate._id} className="rounded-[24px] border border-white/10 bg-white/5 p-4">
@@ -184,18 +204,19 @@ export default function AdminEstimatePage() {
                   </p>
                 </div>
                 <div className="flex gap-2">
-                  <button type="button" onClick={() => edit(rate)} className={opsGhostBtn}><Pencil size={14} /> Edit</button>
+                  <Link to={`/admin/estimate/${rate._id}/edit`} className={opsGhostBtn}><Pencil size={14} /> Edit</Link>
                   <button type="button" onClick={() => remove(rate)} className={opsGhostBtn}><Trash2 size={14} /> Delete</button>
                 </div>
               </div>
             </article>
           ))}
         </div>
-      ) : (
+      ) : view === "list" ? (
         <div className="rounded-[24px] border border-dashed border-white/10 px-6 py-14 text-center text-sm text-slate-400">
-          No estimate rates yet. Until you add one, the public calculator asks customers to have the unit checked first, with no price shown.
+          <p>No estimate rates yet. Until you add one, the public calculator shows no price.</p>
+          <Link to="/admin/estimate/new" className={`${opsPrimaryBtn} mt-4 inline-flex`}><Plus size={15} /> Add the first rate</Link>
         </div>
-      )}
+      ) : null}
     </div>
   );
 }

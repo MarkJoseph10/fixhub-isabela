@@ -19,7 +19,9 @@ import {
   inventoryToCsvRows,
   manilaDateKey,
   messengerUrlFromContact,
+  estimateRateKey,
   normalizePhone,
+  planBackupImport,
   partCompatibilityWarning,
   phoneMatches,
   planStockLink,
@@ -562,12 +564,10 @@ export const exportCsv = asyncHandler(async (req, res) => {
   res.send(csv);
 });
 
-// --- 11. Backup import dry-run (validate only, never writes) ---
-// Coordinator: wire POST /admin/backup/dry-run (adminOnly) in
-// repairRoutes.js - that file is outside this agent's ownership.
-// A real import is intentionally NOT implemented: restoring repairs
-// must never overwrite/delete live records, so admin reviews this
-// dry-run report first and a create-missing-only import can follow.
+// --- 11. Backup import: dry-run first, then create-missing only ---
+// Restoring must never overwrite/delete live records: existing repairs,
+// parts, and estimate rates are skipped. Admin reviews the dry-run
+// report, then confirms the import of the same file.
 export const dryRunBackupImport = asyncHandler(async (req, res) => {
   const payload = req.body?.backup ?? req.body;
   const [repairs, inventory] = await Promise.all([
@@ -583,6 +583,47 @@ export const dryRunBackupImport = asyncHandler(async (req, res) => {
       ? "Backup file is valid. Dry-run only: nothing was imported, overwritten, or deleted."
       : "Backup file did not pass validation. Nothing was imported.",
     report
+  });
+});
+
+export const importBackupCreateMissing = asyncHandler(async (req, res) => {
+  const payload = req.body?.backup ?? req.body;
+  const [repairs, inventory, estimateRates] = await Promise.all([
+    RepairRequest.find({}),
+    PartInventory.find({}),
+    RepairEstimateRate.find({})
+  ]);
+  const { report, create } = planBackupImport(payload, {
+    requestNumbers: repairs.map((repair) => repair.requestNumber).filter(Boolean),
+    partKeys: inventory.map((part) => `${part.name || ""}|${part.variant || ""}`),
+    rateKeys: estimateRates.map((rate) => estimateRateKey(rate))
+  });
+  if (!report.valid) {
+    res.status(400).json({ message: "Backup file did not pass validation. Nothing was imported.", report });
+    return;
+  }
+  const created = { repairs: 0, inventory: 0, estimateRates: 0 };
+  const failed = [];
+  const jobs = [
+    ["repairs", RepairRequest, create.repairs, (r) => r.requestNumber],
+    ["inventory", PartInventory, create.inventory, (r) => r.name],
+    ["estimateRates", RepairEstimateRate, create.estimateRates, (r) => r.serviceKey]
+  ];
+  for (const [kind, Model, records, label] of jobs) {
+    for (const record of records) {
+      try {
+        await Model.create(record);
+        created[kind] += 1;
+      } catch (error) {
+        failed.push(`${kind} ${label(record) || ""}: ${error.message}`.trim());
+      }
+    }
+  }
+  res.json({
+    message: `Import done. Created ${created.repairs} repair(s), ${created.inventory} part(s), ${created.estimateRates} estimate rate(s). Existing records were skipped, nothing was overwritten or deleted.`,
+    report,
+    created,
+    failed
   });
 });
 

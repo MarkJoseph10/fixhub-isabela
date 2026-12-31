@@ -3,6 +3,7 @@ import { User } from "../models/User.js";
 import { env } from "../config/env.js";
 import { ApiError } from "../utils/ApiError.js";
 import { normalizeSellerSuspensionState } from "../utils/sellerDiscipline.js";
+import { verifyGuestRepairToken } from "../services/guestRepairToken.js";
 
 function resolveToken(req) {
   const authHeader = req.headers.authorization || "";
@@ -102,4 +103,17 @@ export function authorize(...roles) {
 
     next();
   };
+}
+
+// Guest repair chat/notifications: Bearer guest token scoped to one
+// repair (issued by request number + contact proof). Account tokens
+// and guest tokens are never interchangeable.
+export function protectGuestRepair(req, _, next) {
+  const identity = verifyGuestRepairToken(resolveToken(req));
+  if (!identity) {
+    next(new ApiError(401, "Please check your repair status again to open chat"));
+    return;
+  }
+  req.guestRepair = identity;
+  next();
 }

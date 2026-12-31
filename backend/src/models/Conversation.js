@@ -113,10 +113,17 @@ const conversationReportSchema = new Schema(
 
 const conversationMessageSchema = new Schema(
   {
+    // Null for a guest customer (public booking, no account): the
+    // message is tied to the repair and signed with senderName.
     sender: {
       type: ObjectId,
       ref: "User",
-      required: true
+      default: null
+    },
+    senderName: {
+      type: String,
+      default: "",
+      trim: true
     },
     senderRole: {
       type: String,
@@ -162,10 +169,18 @@ const conversationSchema = new Schema(
       ref: "RepairRequest",
       default: null
     },
+    // Null for a guest repair (public booking without an account).
+    // The thread is then owned by the repairRequest and reached with
+    // the guest session token issued by request number + contact.
     customer: {
       type: ObjectId,
       ref: "User",
-      required: true
+      default: null
+    },
+    guestName: {
+      type: String,
+      default: "",
+      trim: true
     },
     seller: {
       type: ObjectId,

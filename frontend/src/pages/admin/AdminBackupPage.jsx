@@ -8,6 +8,7 @@ import {
   opsError,
   opsPrimaryBtn
 } from "../../components/repair/opsUi";
+import AdminPageNav from "../../components/admin/AdminPageNav";
 
 const EXPORTS = [
   {
@@ -32,8 +33,9 @@ const EXPORTS = [
   }
 ];
 
-export default function AdminBackupPage() {
+export default function AdminBackupPage({ view = "export" }) {
   const [dryRun, setDryRun] = useState(null);
+  const [pendingBackup, setPendingBackup] = useState(null);
   const [busy, setBusy] = useState("");
   const [error, setError] = useState("");
   const [message, setMessage] = useState("");
@@ -70,10 +72,12 @@ export default function AdminBackupPage() {
     setError("");
     setMessage("");
     setDryRun(null);
+    setPendingBackup(null);
     try {
       const backup = JSON.parse(await file.text());
       const { data } = await api.post("/repairs/admin/backup/dry-run", { backup });
       setDryRun(data.report);
+      setPendingBackup(data.report?.valid ? backup : null);
       setMessage(data.message);
     } catch (e) {
       const report = e.response?.data?.report;
@@ -84,13 +88,36 @@ export default function AdminBackupPage() {
     }
   }
 
+  async function importPendingBackup() {
+    if (!pendingBackup) return;
+    setBusy("import");
+    setError("");
+    setMessage("");
+    try {
+      const { data } = await api.post("/repairs/admin/backup/import", { backup: pendingBackup });
+      setMessage(data.message);
+      setDryRun(data.report);
+      setPendingBackup(null);
+      if (data.failed?.length) setError(`Some records could not be created: ${data.failed.join("; ")}`);
+    } catch (e) {
+      setError(opsError(e, "Backup import failed. Existing records were not changed."));
+    } finally {
+      setBusy("");
+    }
+  }
+
   return (
     <div className="space-y-6">
       <OpsPageHead
-        title="Backup / export"
-        description="Download records as CSV or a full JSON backup to keep your own copy on your phone or PC. Admin only; it contains contact numbers and costing, so never share it publicly."
+        title={view === "restore" ? "Restore backup" : "Backup / export"}
+        description={view === "restore" ? "Validate a JSON backup first, then import missing records only. Existing records are never overwritten or deleted." : "Download records as CSV or a full JSON backup to keep your own copy on your phone or PC. Admin only; it contains contact numbers and costing, so never share it publicly."}
       />
+      <AdminPageNav ariaLabel="Backup pages" items={[
+        { to: "/admin/backup", label: "Export", end: true },
+        { to: "/admin/backup/restore", label: "Restore" }
+      ]} />
       <OpsNotice error={error} message={message} />
+      {view === "export" ? (
       <div className="grid gap-4 sm:grid-cols-2">
         {EXPORTS.map((item) => (
           <article key={item.kind} className={opsCardClass}>
@@ -108,11 +135,13 @@ export default function AdminBackupPage() {
           </article>
         ))}
       </div>
+      ) : (
       <section className={opsCardClass}>
-        <h2 className="text-lg font-semibold text-white">Validate a backup file (dry-run)</h2>
+        <h2 className="text-lg font-semibold text-white">Restore a backup file (create missing only)</h2>
         <p className="mt-2 text-sm leading-6 text-slate-400">
-          Pick a JSON backup to check it and see what an import would create or skip.
-          This never imports, overwrites, or deletes anything.
+          Pick a JSON backup to validate it first (dry-run). If it is valid, you can
+          import it: only missing records are created. Existing records are skipped,
+          never overwritten or deleted.
         </p>
         <label className={`${opsPrimaryBtn} mt-4 inline-flex cursor-pointer`}>
           {busy === "dry-run" ? <LoaderCircle size={15} className="animate-spin" /> : <Download size={15} />}
@@ -124,9 +153,16 @@ export default function AdminBackupPage() {
             <p>{dryRun.valid ? "Valid backup." : "Not valid."} Repairs: {dryRun.counts?.repairs || 0} (create {dryRun.wouldCreate?.repairs || 0}, skip existing {dryRun.wouldSkipExisting?.repairs || 0}) - Inventory: {dryRun.counts?.inventory || 0} (create {dryRun.wouldCreate?.inventory || 0}, skip existing {dryRun.wouldSkipExisting?.inventory || 0}) - Estimate rates: {dryRun.counts?.estimateRates || 0}</p>
             {(dryRun.errors || []).map((item) => <p key={item} className="text-rose-200">{item}</p>)}
             {(dryRun.warnings || []).map((item) => <p key={item} className="text-amber-200">{item}</p>)}
+            {pendingBackup ? (
+              <button type="button" disabled={busy === "import"} onClick={importPendingBackup} className={`${opsPrimaryBtn} mt-2`}>
+                {busy === "import" ? <LoaderCircle size={15} className="animate-spin" /> : <Download size={15} />}
+                Import missing records only
+              </button>
+            ) : null}
           </div>
         ) : null}
       </section>
+      )}
     </div>
   );
 }

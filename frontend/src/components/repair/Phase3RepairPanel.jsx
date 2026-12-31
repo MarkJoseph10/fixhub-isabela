@@ -26,7 +26,8 @@ const TEMPLATE_LABELS = {
 // Phase 3 per-repair admin tools: public tracking ETA/note, English
 // Messenger templates (copy/open only, never auto-send), inventory part
 // linking, job costing, warranty, before/after photo links + consent.
-export default function Phase3RepairPanel({ repair, onUpdated }) {
+export default function Phase3RepairPanel({ repair, onUpdated, sections }) {
+  const show = (key) => !sections || sections.includes(key);
   const [error, setError] = useState("");
   const [message, setMessage] = useState("");
   const [busy, setBusy] = useState("");
@@ -118,10 +119,12 @@ export default function Phase3RepairPanel({ repair, onUpdated }) {
     <div className="space-y-6">
       <OpsNotice error={error} message={message} />
 
+      {show("tracking") ? (
       <section className={opsCardClass}>
         <h2 className="text-xl font-semibold text-white">Public tracking (ETA and note)</h2>
         <p className="mt-1 text-sm leading-6 text-slate-400">
-          This is what the customer sees on Track repair, even without an account. No personal data here.
+          This note is what the customer sees on Track repair, even without an account. It is a public
+          status note, not chat. For a conversation, use the chat above; the customer can reply there.
         </p>
         <div className="mt-4 grid gap-4 sm:grid-cols-2">
           <div className="sm:col-span-2">
@@ -179,15 +182,23 @@ export default function Phase3RepairPanel({ repair, onUpdated }) {
           Save tracking update
         </button>
       </section>
+      ) : null}
 
-      <section className={opsCardClass}>
-        <div className="flex flex-wrap items-start justify-between gap-3">
-          <div>
-            <h2 className="text-xl font-semibold text-white">Messenger templates (English)</h2>
-            <p className="mt-1 text-sm leading-6 text-slate-400">
-              One-tap copy, then paste into Messenger. Nothing is auto-sent.
-            </p>
-          </div>
+      {show("templates") ? (
+      <details className={`fx-more ${opsCardClass}`}>
+        <summary className="text-white">
+          <span>
+            <span className="block text-base font-semibold">Messenger templates (optional)</span>
+            <span className="mt-0.5 block text-xs font-normal text-slate-400">
+              Minimized. Chat above is the main way to message the customer.
+            </span>
+          </span>
+          <span className="fx-more-chevron" aria-hidden>▾</span>
+        </summary>
+        <div className="mt-3 flex flex-wrap items-start justify-between gap-3">
+          <p className="text-sm leading-6 text-slate-400">
+            One-tap copy, then paste into Messenger. Nothing is auto-sent.
+          </p>
           {messengerUrl ? (
             <a href={messengerUrl} target="_blank" rel="noreferrer" className={opsGhostBtn}>
               <ExternalLink size={15} /> Open Messenger
@@ -215,8 +226,10 @@ export default function Phase3RepairPanel({ repair, onUpdated }) {
             <p className="text-sm text-slate-400">Loading templates...</p>
           )}
         </div>
-      </section>
+      </details>
+      ) : null}
 
+      {show("parts") ? (
       <section className={opsCardClass}>
         <h2 className="text-xl font-semibold text-white">Parts from inventory</h2>
         <p className="mt-1 text-sm leading-6 text-slate-400">
@@ -264,7 +277,7 @@ export default function Phase3RepairPanel({ repair, onUpdated }) {
             </select>
           </div>
           <div>
-            <label className={opsLabelClass} htmlFor="p3-part-qty">Qty</label>
+            <label className={opsLabelClass} htmlFor="p3-part-qty">Qty (pcs)</label>
             <input
               id="p3-part-qty"
               type="number"
@@ -298,7 +311,9 @@ export default function Phase3RepairPanel({ repair, onUpdated }) {
           </p>
         ) : null}
       </section>
+      ) : null}
 
+      {show("costing") ? (
       <section className={opsCardClass}>
         <h2 className="text-xl font-semibold text-white">Job costing / profit</h2>
         <div className="mt-3 grid grid-cols-2 gap-3 text-sm sm:grid-cols-4">
@@ -316,9 +331,9 @@ export default function Phase3RepairPanel({ repair, onUpdated }) {
         </div>
         <div className="mt-4 grid gap-4 sm:grid-cols-2">
           {[
-            ["laborCharge", "Labor charge"],
-            ["otherCost", "Other cost (transport, etc.)"],
-            ["totalPaid", "Total paid by customer"]
+            ["laborCharge", "Labor charge (₱)"],
+            ["otherCost", "Other cost (₱, transport etc.)"],
+            ["totalPaid", "Total paid by customer (₱)"]
           ].map(([field, label]) => (
             <div key={field}>
               <label className={opsLabelClass} htmlFor={`p3-cost-${field}`}>{label}</label>
@@ -361,7 +376,9 @@ export default function Phase3RepairPanel({ repair, onUpdated }) {
           <Save size={15} /> Save costing
         </button>
       </section>
+      ) : null}
 
+      {show("warranty") ? (
       <section className={opsCardClass}>
         <div className="flex flex-wrap items-center justify-between gap-2">
           <h2 className="text-xl font-semibold text-white">Warranty</h2>
@@ -383,7 +400,7 @@ export default function Phase3RepairPanel({ repair, onUpdated }) {
             <input id="p3-w-end" type="date" value={warrantyForm.expiresAt} onChange={(e) => setWarrantyForm((c) => ({ ...c, expiresAt: e.target.value }))} className={opsInputClass} />
           </div>
           <div>
-            <label className={opsLabelClass} htmlFor="p3-w-days">Or number of days from start (you set it)</label>
+            <label className={opsLabelClass} htmlFor="p3-w-days">Or warranty length (days, you set it)</label>
             <input id="p3-w-days" type="number" min="0" value={warrantyForm.durationDays} onChange={(e) => setWarrantyForm((c) => ({ ...c, durationDays: e.target.value }))} className={opsInputClass} placeholder="No default" />
           </div>
           <div>
@@ -425,12 +442,16 @@ export default function Phase3RepairPanel({ repair, onUpdated }) {
           <Save size={15} /> Save warranty
         </button>
       </section>
+      ) : null}
 
+      {show("photos") ? (
       <section className={opsCardClass}>
         <h2 className="text-xl font-semibold text-white">Before / after photos + consent</h2>
         <p className="mt-1 text-sm leading-6 text-slate-400">
           Link a photo here, or upload one in the Media record section below. It appears on public tracking only when customer consent is on.
         </p>
+        <details className="mt-4 rounded-2xl border border-white/10 bg-white/5 p-4">
+          <summary className="cursor-pointer text-sm font-semibold text-white">More options: add a photo link</summary>
         <div className="mt-4 grid gap-3 sm:grid-cols-[140px_1fr]">
           <div>
             <label className={opsLabelClass} htmlFor="p3-photo-kind">Kind</label>
@@ -462,6 +483,7 @@ export default function Phase3RepairPanel({ repair, onUpdated }) {
         >
           Add photo link
         </button>
+        </details>
         <div className="mt-5 rounded-2xl border border-white/10 bg-slate-950/30 p-4">
           <label className="flex cursor-pointer items-start gap-3 text-sm text-slate-200">
             <input
@@ -490,6 +512,7 @@ export default function Phase3RepairPanel({ repair, onUpdated }) {
           </button>
         </div>
       </section>
+      ) : null}
     </div>
   );
 }

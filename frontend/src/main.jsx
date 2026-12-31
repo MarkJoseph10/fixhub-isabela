@@ -18,7 +18,7 @@ if (typeof document !== "undefined") {
   document.body.classList.toggle("native-app", isNativeApp);
 
   if (!isNativeApp && typeof navigator !== "undefined" && "serviceWorker" in navigator) {
-    // Fast-open shell: register after load so first paint is never
+    // Fast-open shell: register after load/idle so first paint is never
     // blocked; repeat opens serve the cached shell instantly (sw.js
     // stale-while-revalidate). API responses are never cached there.
     const registerShell = () => navigator.serviceWorker.register("/sw.js").catch(() => {});

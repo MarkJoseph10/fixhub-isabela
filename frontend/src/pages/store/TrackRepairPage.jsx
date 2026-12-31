@@ -1,7 +1,9 @@
-import { useState } from "react";
-import { Link } from "react-router-dom";
+import { useEffect, useState } from "react";
+import { Link, useSearchParams } from "react-router-dom";
 import { LoaderCircle, SearchCheck, Wrench } from "lucide-react";
 import api from "../../api/client";
+import GuestRepairChat from "../../components/chat/GuestRepairChat";
+import { resolveMediaUrl } from "../../utils/media";
 import { formatRepairDateTime, getRepairStatusLabel, getRepairStatusTone } from "../../utils/repairs";
 
 // Public repair tracking (Phase 2): request number + contact number used
@@ -10,8 +12,23 @@ const inputClass =
   "w-full rounded-2xl border border-white/10 bg-slate-950/40 px-4 py-3 text-white outline-none transition focus:border-brand-500/60";
 const labelClass = "mb-1.5 block text-sm font-medium text-slate-200";
 
+const GUEST_SESSION_KEY = "fixhub-guest-repair";
+
+function loadGuestSession() {
+  try {
+    return JSON.parse(window.localStorage.getItem(GUEST_SESSION_KEY) || "null");
+  } catch {
+    return null;
+  }
+}
+
 export default function TrackRepairPage() {
-  const [form, setForm] = useState({ requestNumber: "", contactNumber: "" });
+  const [searchParams] = useSearchParams();
+  const [guestSession, setGuestSession] = useState(() => loadGuestSession());
+  const [form, setForm] = useState({
+    requestNumber: guestSession?.requestNumber || "",
+    contactNumber: ""
+  });
   const [repair, setRepair] = useState(null);
   const [error, setError] = useState("");
   const [submitting, setSubmitting] = useState(false);
@@ -27,6 +44,14 @@ export default function TrackRepairPage() {
         contactNumber: form.contactNumber.trim()
       });
       setRepair(data.repairRequest);
+      if (data.guestToken) {
+        const session = {
+          token: data.guestToken,
+          requestNumber: data.repairRequest.requestNumber
+        };
+        window.localStorage.setItem(GUEST_SESSION_KEY, JSON.stringify(session));
+        setGuestSession(session);
+      }
     } catch (requestError) {
       setError(
         requestError.response?.data?.message ||
@@ -37,13 +62,23 @@ export default function TrackRepairPage() {
     }
   }
 
+  useEffect(() => {
+    if (searchParams.get("chat") === "1" && guestSession?.token) {
+      const timer = window.setTimeout(() => {
+        document.getElementById("repair-chat")?.scrollIntoView({ behavior: "smooth", block: "start" });
+      }, 350);
+      return () => window.clearTimeout(timer);
+    }
+    return undefined;
+  }, [searchParams, guestSession?.token]);
+
   return (
     <main className="page-shell py-4 sm:py-8">
       <div className="mx-auto max-w-2xl">
         <h1 className="text-2xl font-semibold text-white sm:text-3xl">Check your repair status</h1>
         <p className="mt-1 text-xs leading-5 text-slate-400 sm:text-sm sm:leading-6">
           Enter the request number you got when you booked, plus the contact number you used.
-          No account needed.
+          No account needed. You can also chat with FixHub and send pictures here.
         </p>
 
         <form onSubmit={handleSubmit} className="mt-4 space-y-3 rounded-[20px] border border-white/10 bg-white/5 p-4 sm:p-5">
@@ -174,8 +209,8 @@ export default function TrackRepairPage() {
                       <p className="text-sm font-semibold text-white">{label}</p>
                       <div className="mt-2 grid grid-cols-2 gap-2">
                         {repair.photos[kind].map((photo) => (
-                          <a key={photo._id || photo.url} href={photo.url} target="_blank" rel="noreferrer" className="overflow-hidden rounded-2xl border border-white/10">
-                            <img src={photo.url} alt={photo.originalName || `${label} repair photo`} className="h-28 w-full object-cover" loading="lazy" />
+                          <a key={photo._id || photo.url} href={resolveMediaUrl(photo.url)} target="_blank" rel="noreferrer" className="overflow-hidden rounded-2xl border border-white/10">
+                            <img src={resolveMediaUrl(photo.url)} alt={photo.originalName || `${label} repair photo`} className="h-28 w-full object-cover" loading="lazy" />
                           </a>
                         ))}
                       </div>
@@ -199,6 +234,24 @@ export default function TrackRepairPage() {
               </ol>
             ) : null}
           </section>
+        ) : null}
+
+        {guestSession?.token ? (
+          <>
+            <GuestRepairChat guestToken={guestSession.token} requestNumber={guestSession.requestNumber} />
+            <button
+              type="button"
+              onClick={() => {
+                window.localStorage.removeItem(GUEST_SESSION_KEY);
+                setGuestSession(null);
+                setRepair(null);
+                setForm({ requestNumber: "", contactNumber: "" });
+              }}
+              className="mt-3 min-h-[44px] text-sm font-medium text-slate-400 underline underline-offset-4"
+            >
+              Track a different repair
+            </button>
+          </>
         ) : null}
 
         <div className="mt-4 flex flex-wrap gap-2.5">

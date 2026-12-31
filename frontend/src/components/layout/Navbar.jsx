@@ -7,6 +7,7 @@ import ThemePicker from "./ThemePicker";
 import FixHubLogo from "../common/FixHubLogo";
 import { useAuth } from "../../context/AuthContext";
 import { useStoreSettings } from "../../context/StoreSettingsContext";
+import { useChat } from "../../context/ChatContext";
 import { resolveMediaUrl } from "../../utils/media";
 
 // Phase 2 repair-only navigation.
@@ -17,6 +18,7 @@ function navPillClass({ isActive }) {
 export default function Navbar() {
   const { user, isAdmin, logout } = useAuth();
   const { settings } = useStoreSettings();
+  const { unreadChatCount } = useChat();
   const navigate = useNavigate();
   const [menuOpen, setMenuOpen] = useState(false);
   const isNativeApp = Capacitor.isNativePlatform();
@@ -62,6 +64,9 @@ export default function Navbar() {
             {links.map((link) => (
               <NavLink key={link.to + link.label} to={link.to} end={link.end} className={navPillClass}>
                 {link.label}
+                {link.label === "Messages" && unreadChatCount ? (
+                  <span className="fx-nav-badge ml-1.5">{unreadChatCount > 9 ? "9+" : unreadChatCount}</span>
+                ) : null}
               </NavLink>
             ))}
           </nav>

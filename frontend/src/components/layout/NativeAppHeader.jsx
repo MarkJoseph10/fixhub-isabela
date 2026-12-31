@@ -2,6 +2,8 @@ import { ArrowLeft, Bell, MessageSquare } from "lucide-react";
 import { Link, useLocation, useNavigate } from "react-router-dom";
 import { useAuth } from "../../context/AuthContext";
 import { useStoreSettings } from "../../context/StoreSettingsContext";
+import { useChat } from "../../context/ChatContext";
+import { useNotifications } from "../../context/NotificationContext";
 import { FixHubMark } from "../common/FixHubLogo";
 import ThemePicker from "./ThemePicker";
 
@@ -22,17 +24,23 @@ function getRouteMeta(pathname, storeName) {
   if (pathname === "/download") return { title: "Download app", subtitle: "FixHub Android app" };
   if (pathname === "/privacy-policy") return { title: "Privacy policy", subtitle: "How your data is handled" };
   if (pathname === "/terms") return { title: "Terms", subtitle: "Shop terms" };
-  if (pathname.startsWith("/admin/repairs") || pathname === "/admin") return { title: "Admin repairs", subtitle: "Repair queue and status" };
+  if (pathname === "/admin") return { title: "Admin home", subtitle: "What needs doing" };
+  if (pathname.startsWith("/admin/repairs/")) return { title: "Repair job", subtitle: "One page per job task" };
+  if (pathname.startsWith("/admin/repairs")) return { title: "Repairs", subtitle: "Tap a job to open it" };
+  if (pathname.startsWith("/admin/bidding")) return { title: "Bidding admin", subtitle: "Listings, bids, winner" };
+  if (pathname.startsWith("/admin/settings")) return { title: "Settings", subtitle: "Shop, payment, warranty, app" };
   if (pathname.startsWith("/admin")) return { title: "Admin", subtitle: "Repair shop" };
   if (pathname.startsWith("/auth")) return { title: "Account", subtitle: "Log in or create an account" };
   return { title: storeName || "FixHub Isabela", subtitle: "Repair shop" };
 }
 
-const TAB_ROOTS = new Set(["/", "/track-repair", "/repairs", "/bidding", "/admin/repairs", "/admin/bidding", "/admin", "/profile", "/auth"]);
+const TAB_ROOTS = new Set(["/", "/track-repair", "/repairs", "/bidding", "/admin/repairs", "/admin/bidding", "/admin/messages", "/admin", "/profile", "/auth", "/notifications"]);
 
 export default function NativeAppHeader() {
   const { user, isAdmin } = useAuth();
   const { settings } = useStoreSettings();
+  const { unreadChatCount } = useChat();
+  const { unreadCount } = useNotifications();
   const location = useLocation();
   const navigate = useNavigate();
   const meta = getRouteMeta(location.pathname, settings.storeName);
@@ -62,17 +70,19 @@ export default function NativeAppHeader() {
           <>
             <Link
               to={messagesRoute}
-              aria-label="Messages"
-              className="fx-icon-btn shrink-0"
+              aria-label={unreadChatCount ? `Messages, ${unreadChatCount} unread` : "Messages"}
+              className="fx-icon-btn relative shrink-0"
             >
               <MessageSquare size={18} />
+              {unreadChatCount ? <span className="fx-icon-badge">{unreadChatCount > 9 ? "9+" : unreadChatCount}</span> : null}
             </Link>
             <Link
               to="/notifications"
-              aria-label="Notifications"
-              className="fx-icon-btn shrink-0"
+              aria-label={unreadCount ? `Notifications, ${unreadCount} unread` : "Notifications"}
+              className="fx-icon-btn relative shrink-0"
             >
               <Bell size={18} />
+              {unreadCount ? <span className="fx-icon-badge">{unreadCount > 9 ? "9+" : unreadCount}</span> : null}
             </Link>
           </>
         ) : null}

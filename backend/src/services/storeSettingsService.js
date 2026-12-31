@@ -141,7 +141,7 @@ const defaultSettings = {
     appealResolved: true
   },
   mobileApp: {
-    androidLatestVersion: "",
+    androidLatestVersion: "1.1.7",
     androidMinimumVersion: "",
     androidUpdateUrl: "",
     androidUpdateMessage: ""
@@ -550,8 +550,19 @@ export function serializeStoreSettings(settings) {
       appealResolved: settings.notifications?.appealResolved ?? defaultSettings.notifications.appealResolved
     },
     mobileApp: {
-      androidLatestVersion:
-        settings.mobileApp?.androidLatestVersion || defaultSettings.mobileApp.androidLatestVersion,
+      // Never report an older APK than this build ships: a saved
+      // 1.1.6 in the DB must not hide the 1.1.7 release.
+      androidLatestVersion: [settings.mobileApp?.androidLatestVersion, defaultSettings.mobileApp.androidLatestVersion]
+        .filter(Boolean)
+        .sort((a, b) => {
+          const pa = String(a).split(".").map(Number);
+          const pb = String(b).split(".").map(Number);
+          for (let i = 0; i < 3; i += 1) {
+            if ((pa[i] || 0) !== (pb[i] || 0)) return (pa[i] || 0) - (pb[i] || 0);
+          }
+          return 0;
+        })
+        .at(-1),
       androidMinimumVersion:
         settings.mobileApp?.androidMinimumVersion || defaultSettings.mobileApp.androidMinimumVersion,
       androidUpdateUrl: settings.mobileApp?.androidUpdateUrl || defaultSettings.mobileApp.androidUpdateUrl,

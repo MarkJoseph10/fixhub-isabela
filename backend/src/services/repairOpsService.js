@@ -616,6 +616,53 @@ export function validateBackupPayload(payload, existing = {}) {
   return result;
 }
 
+// Create-missing-only import plan (Dec 31, 2026, MJ approved): records
+// that already exist (repair requestNumber, part name+variant, estimate
+// serviceKey+deviceType+issueKeyword) are skipped, never overwritten or
+// deleted. Ids, account links, and secrets are stripped so a backup from
+// another database cannot hijack local rows or resurrect pickup codes.
+const IMPORT_STRIP_KEYS = new Set(["_id", "id", "__v", "customer", "user", "createdAt", "updatedAt"]);
+
+export function estimateRateKey(rate = {}) {
+  return [rate.serviceKey, rate.deviceType, rate.issueKeyword]
+    .map((part) => trimText(part).toLowerCase())
+    .join("|");
+}
+
+function importRecord(record) {
+  const clean = sanitizeForBackup(JSON.parse(JSON.stringify(record || {})));
+  for (const key of IMPORT_STRIP_KEYS) delete clean[key];
+  return clean;
+}
+
+export function planBackupImport(payload, existing = {}) {
+  const report = validateBackupPayload(payload, existing);
+  const plan = { report, create: { repairs: [], inventory: [], estimateRates: [] } };
+  if (!report.valid) return plan;
+
+  const existingRequests = new Set(existing.requestNumbers || []);
+  const existingParts = new Set((existing.partKeys || []).map((k) => String(k).toLowerCase()));
+  const existingRates = new Set((existing.rateKeys || []).map((k) => String(k).toLowerCase()));
+  let skippedRates = 0;
+
+  for (const repair of payload.repairs || []) {
+    if (!existingRequests.has(trimText(repair.requestNumber))) {
+      plan.create.repairs.push(importRecord(repair));
+    }
+  }
+  for (const part of payload.inventory || []) {
+    const key = `${trimText(part.name)}|${trimText(part.variant)}`.toLowerCase();
+    if (!existingParts.has(key)) plan.create.inventory.push(importRecord(part));
+  }
+  for (const rate of payload.estimateRates || []) {
+    if (existingRates.has(estimateRateKey(rate))) skippedRates += 1;
+    else plan.create.estimateRates.push(importRecord(rate));
+  }
+  report.wouldSkipExisting.estimateRates = skippedRates;
+  report.wouldCreate.estimateRates = plan.create.estimateRates.length;
+  return plan;
+}
+
 // Public testimonial: ONLY a completed repair the customer rated.
 // No contact number, no request number, first name only.
 export function serializeRepairTestimonial(repair) {

@@ -18,7 +18,10 @@ let isHandlingUnauthorized = false;
 api.interceptors.request.use((config) => {
   const token = getStoredAuthTokenSync();
 
-  if (token) {
+  // Guest repair chat calls carry their own scoped guest token; the
+  // account token must never overwrite it (or a signed-in customer
+  // tracking a guest booking would lose the thread).
+  if (token && !config.__fixhubSkipAuth) {
     config.headers.Authorization = `Bearer ${token}`;
   }
   // Remember which session this request belongs to, so a late 401 from
@@ -38,7 +41,7 @@ api.interceptors.response.use(
     const isAuthAttempt = /\/auth\/(login|register|google|facebook|forgot-password|reset-password|me)(\?|$)/.test(requestUrl);
     const sentToken = error?.config?.__fixhubAuthToken || "";
     const isCurrentSession = shouldHandleUnauthorized(sentToken, getStoredAuthTokenSync());
-    if (error?.response?.status === 401 && !isAuthAttempt && isCurrentSession && !isHandlingUnauthorized) {
+    if (error?.response?.status === 401 && !isAuthAttempt && !error?.config?.__fixhubSkipAuth && isCurrentSession && !isHandlingUnauthorized) {
       isHandlingUnauthorized = true;
       void clearStoredAuthToken(sentToken);
 

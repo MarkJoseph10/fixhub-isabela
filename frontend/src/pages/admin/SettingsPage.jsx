@@ -1,5 +1,9 @@
 import { useEffect, useState } from "react";
-import { LoaderCircle, Save } from "lucide-react";
+import { Bell, CreditCard, LoaderCircle, Palette, Save, ShieldCheck, Store } from "lucide-react";
+import { Capacitor } from "@capacitor/core";
+import { useNotifications } from "../../context/NotificationContext";
+import { Link } from "react-router-dom";
+import AdminPageNav from "../../components/admin/AdminPageNav";
 import api from "../../api/client";
 import LoadingScreen from "../../components/common/LoadingScreen";
 import { useStoreSettings } from "../../context/StoreSettingsContext";
@@ -14,9 +18,12 @@ const inputClass =
   "w-full rounded-2xl border border-white/10 bg-slate-950/40 px-4 py-3 text-white outline-none transition focus:border-brand-500/60";
 const labelClass = "mb-1.5 block text-sm font-medium text-slate-200";
 
-export default function SettingsPage() {
+export default function SettingsPage({ section = "menu" }) {
   const { setSettings, refreshSettings } = useStoreSettings();
   const { theme, isDark, toggleMode } = useTheme();
+  const { browserAlertsEnabled, browserAlertPermission, enableBrowserAlerts, disableBrowserAlerts } = useNotifications();
+  const isNativeApp = Capacitor.isNativePlatform();
+  const firebasePushConfigured = import.meta.env.VITE_FIREBASE_PUSH_CONFIGURED === "true";
   const [loading, setLoading] = useState(true);
   const [loadFailed, setLoadFailed] = useState(false);
   const [saving, setSaving] = useState(false);
@@ -141,11 +148,13 @@ export default function SettingsPage() {
     <div className="space-y-6">
       <div>
         <p className="text-xs uppercase tracking-[0.28em] text-slate-400">Admin settings</p>
-        <h1 className="mt-2 text-3xl font-semibold text-white">Repair shop settings</h1>
+        <h1 className="mt-2 text-3xl font-semibold text-white">
+          {section === "shop" ? "Shop settings" : section === "payment" ? "Payment settings" : section === "warranty" ? "Warranty settings" : section === "app" ? "App settings" : "Settings"}
+        </h1>
         <p className="mt-2 max-w-2xl text-sm leading-6 text-slate-400">
-          Public page copy, shop contact details, and GCash details for repair payment.
-          Blank shop fields stay hidden on public pages. GCash is only shown publicly
-          when you turn that option on below.
+          {section === "menu"
+            ? "Pick one group. Each opens its own page, so you only see the fields for that job."
+            : "Blank fields stay hidden on public pages. Nothing is invented for you."}
         </p>
       </div>
 
@@ -161,6 +170,30 @@ export default function SettingsPage() {
         <div className="rounded-2xl border border-emerald-300/20 bg-emerald-400/10 p-4 text-sm text-emerald-50">{message}</div>
       ) : null}
 
+      {section === "menu" ? (
+        <div className="grid gap-3 sm:grid-cols-2">
+          {[
+            { to: "/admin/settings/shop", label: "Shop", caption: "Name, Facebook, address, hours, contact", icon: Store },
+            { to: "/admin/settings/payment", label: "Payment", caption: "GCash details and price note", icon: CreditCard },
+            { to: "/admin/settings/warranty", label: "Warranty", caption: "Warranty days and policy text", icon: ShieldCheck },
+            { to: "/admin/settings/app", label: "App", caption: "Theme, public page copy, SEO", icon: Palette }
+          ].map(({ to, label, caption, icon: Icon }) => (
+            <Link key={to} to={to} className="fx-card flex min-h-[76px] items-center gap-4 rounded-[24px] p-4 transition hover:bg-white/10">
+              <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl border border-white/10 bg-brand-500/15 text-white"><Icon size={20} /></span>
+              <span><span className="block font-bold text-white">{label}</span><span className="mt-0.5 block text-sm text-slate-400">{caption}</span></span>
+            </Link>
+          ))}
+        </div>
+      ) : (
+        <AdminPageNav backTo="/admin/settings" backLabel="Settings" ariaLabel="Settings pages" items={[
+          { to: "/admin/settings/shop", label: "Shop" },
+          { to: "/admin/settings/payment", label: "Payment" },
+          { to: "/admin/settings/warranty", label: "Warranty" },
+          { to: "/admin/settings/app", label: "App" }
+        ]} />
+      )}
+
+      {section === "app" ? (
       <section className="fx-card rounded-[28px] p-5 sm:p-6" aria-label="Appearance">
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div>
@@ -176,8 +209,43 @@ export default function SettingsPage() {
           <ThemeGrid />
         </div>
       </section>
+      ) : null}
 
+      {section === "app" ? (
+      <section className="fx-card rounded-[28px] p-5 sm:p-6" aria-label="Notifications status">
+        <p className="fx-eyebrow">Notifications</p>
+        <h2 className="mt-1 inline-flex items-center gap-2 text-xl font-bold"><Bell size={19} /> Chat and booking alerts</h2>
+        <ul className="mt-3 space-y-2 text-sm leading-6 text-slate-300">
+          <li><strong className="text-white">In-app alerts: on.</strong> New bookings, customer chats, and pictures pop up in the app with unread badges on Messages and Alerts.</li>
+          <li>
+            <strong className="text-white">Browser alerts: {browserAlertPermission === "unsupported" ? "not supported on this browser" : browserAlertsEnabled ? "on" : "off"}.</strong>{" "}
+            {isNativeApp
+              ? "In the Android app, alerts show while the app is open."
+              : "On the website, allow browser alerts so new chats notify you even when the tab is in the background."}
+          </li>
+          <li>
+            <strong className="text-white">Phone push when the app is closed: {firebasePushConfigured ? "configured in this build" : "not set up yet"}.</strong>{" "}
+            {firebasePushConfigured
+              ? "Allow notifications on the phone when asked."
+              : "This needs Firebase: create a Firebase project, add the Android app, download google-services.json into the app build, and add the Firebase service account to the server. Until then, keep the app or website open for instant alerts; unread badges catch up on open."}
+          </li>
+        </ul>
+        {!isNativeApp && browserAlertPermission !== "unsupported" ? (
+          <button
+            type="button"
+            onClick={() => (browserAlertsEnabled ? disableBrowserAlerts() : enableBrowserAlerts().catch(() => {}))}
+            className="mt-4 inline-flex min-h-[48px] items-center gap-2 rounded-full bg-brand-500 px-5 py-2.5 text-sm font-semibold text-white"
+          >
+            <Bell size={15} /> {browserAlertsEnabled ? "Turn off browser alerts" : "Enable browser alerts"}
+          </button>
+        ) : null}
+      </section>
+      ) : null}
+
+      {section !== "menu" ? (
       <form onSubmit={handleSubmit} className="fx-card space-y-6 rounded-[28px] p-5 sm:p-6">
+        {section === "shop" ? (
+        <>
         <div className="grid gap-4 md:grid-cols-2">
           <div>
             <label htmlFor="settings-store-name" className={labelClass}>Shop name</label>
@@ -213,19 +281,25 @@ export default function SettingsPage() {
             <label htmlFor="settings-support-email" className={labelClass}>Support email (optional, shown only if set)</label>
             <input id="settings-support-email" value={form.supportEmail} onChange={(e) => update("supportEmail", e.target.value)} className={inputClass} type="email" autoComplete="off" />
           </div>
+        </div>
+        </>
+        ) : null}
+        {section === "warranty" ? (
+          <div className="grid gap-4 md:grid-cols-2">
           <div>
-            <label htmlFor="settings-warranty-days" className={labelClass}>Warranty days (blank = confirmed before repair)</label>
+            <label htmlFor="settings-warranty-days" className={labelClass}>Warranty length (days, blank = confirmed before repair)</label>
             <input id="settings-warranty-days" value={form.warrantyDays} onChange={(e) => update("warrantyDays", e.target.value)} className={inputClass} type="number" min="1" step="1" inputMode="numeric" />
           </div>
-          <div>
-            <label htmlFor="settings-price-note" className={labelClass}>Price note (optional)</label>
-            <input id="settings-price-note" value={form.priceNote} onChange={(e) => update("priceNote", e.target.value)} className={inputClass} />
           </div>
-        </div>
+        ) : null}
+        {section === "warranty" ? (
         <div>
           <label htmlFor="settings-warranty-policy" className={labelClass}>Warranty policy text (optional)</label>
           <textarea id="settings-warranty-policy" rows={3} value={form.warrantyPolicyText} onChange={(e) => update("warrantyPolicyText", e.target.value)} className={`${inputClass} resize-y`} />
         </div>
+        ) : null}
+        {section === "app" ? (
+        <>
         <div>
           <label htmlFor="settings-announcement" className={labelClass}>Announcement</label>
           <input id="settings-announcement" value={form.announcement} onChange={(e) => update("announcement", e.target.value)} className={inputClass} />
@@ -238,7 +312,15 @@ export default function SettingsPage() {
           <label htmlFor="settings-hero-description" className={labelClass}>Public page description</label>
           <textarea id="settings-hero-description" rows={3} value={form.heroDescription} onChange={(e) => update("heroDescription", e.target.value)} className={`${inputClass} resize-y`} />
         </div>
+        </>
+        ) : null}
+        {section === "payment" ? (
+        <>
         <div className="grid gap-4 md:grid-cols-2">
+          <div>
+            <label htmlFor="settings-price-note" className={labelClass}>Price note (optional)</label>
+            <input id="settings-price-note" value={form.priceNote} onChange={(e) => update("priceNote", e.target.value)} className={inputClass} />
+          </div>
           <div>
             <label htmlFor="settings-gcash-name" className={labelClass}>GCash account name</label>
             <input id="settings-gcash-name" value={form.gcashAccountName} onChange={(e) => update("gcashAccountName", e.target.value)} className={inputClass} autoComplete="off" />
@@ -260,6 +342,9 @@ export default function SettingsPage() {
             <span className="block text-slate-400">Off by default. Customers only see it when this is on and the GCash details above are set.</span>
           </span>
         </label>
+        </>
+        ) : null}
+        {section === "app" ? (
         <div className="grid gap-4 md:grid-cols-2">
           <div>
             <label htmlFor="settings-seo-title" className={labelClass}>Page title (SEO)</label>
@@ -270,6 +355,7 @@ export default function SettingsPage() {
             <input id="settings-seo-description" value={form.seoDescription} onChange={(e) => update("seoDescription", e.target.value)} className={inputClass} />
           </div>
         </div>
+        ) : null}
         <div className="flex justify-end">
           <button
             type="submit"
@@ -281,6 +367,7 @@ export default function SettingsPage() {
           </button>
         </div>
       </form>
+      ) : null}
     </div>
   );
 }

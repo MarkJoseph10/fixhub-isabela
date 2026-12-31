@@ -58,7 +58,7 @@ export default function ChatConversationProductCard({
       <div className={`flex ${compact ? "items-center gap-3" : "items-start gap-4"}`}>
         <div className={`overflow-hidden rounded-[20px] border border-white/10 bg-slate-950/40 ${compact ? "h-14 w-14" : "h-20 w-20"}`}>
           {imageUrl ? (
-            <img src={imageUrl} alt={cardTitle} className="h-full w-full object-cover" />
+            <img loading="lazy" decoding="async" src={imageUrl} alt={cardTitle} className="h-full w-full object-cover" />
           ) : (
             <div className="flex h-full w-full items-center justify-center text-xs text-slate-400">
               {isRepairContext ? <MessageSquare size={18} /> : isOrderContext ? <ShoppingBag size={18} /> : <PackageSearch size={18} />}

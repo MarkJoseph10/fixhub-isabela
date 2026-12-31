@@ -67,7 +67,7 @@ const fallbackSettings = {
     linkedin: ""
   },
   mobileApp: {
-    androidLatestVersion: "",
+    androidLatestVersion: "1.1.6",
     androidMinimumVersion: "",
     androidUpdateUrl: "",
     androidUpdateMessage: ""

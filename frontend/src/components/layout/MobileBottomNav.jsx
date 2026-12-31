@@ -3,20 +3,22 @@ import { Capacitor } from "@capacitor/core";
 import { Bell, CircleHelp, Gavel, Home, SearchCheck, UserRound, Wrench } from "lucide-react";
 import { useAuth } from "../../context/AuthContext";
 import { useNotifications } from "../../context/NotificationContext";
+import { useChat } from "../../context/ChatContext";
 
 // Phase 2 repair-only bottom nav. Every tab opens a real page.
 export default function MobileBottomNav() {
   const { user, isAdmin } = useAuth();
   const { unreadCount } = useNotifications();
+  const { unreadChatCount } = useChat();
   const location = useLocation();
 
   const tabs = isAdmin
     ? [
+        { label: "Home", to: "/admin", icon: Home },
         { label: "Repairs", to: "/admin/repairs", icon: Wrench },
         { label: "Bidding", to: "/admin/bidding", icon: Gavel },
-        { label: "Messages", to: "/admin/messages", icon: CircleHelp },
-        { label: "Alerts", to: "/notifications", icon: Bell, badge: unreadCount },
-        { label: "Profile", to: "/profile", icon: UserRound }
+        { label: "Messages", to: "/admin/messages", icon: CircleHelp, badge: unreadChatCount },
+        { label: "Alerts", to: "/notifications", icon: Bell, badge: unreadCount }
       ]
     : [
         { label: "Home", to: "/", icon: Home },
@@ -33,7 +35,9 @@ export default function MobileBottomNav() {
       <div className="fx-bottom-inner" style={{ gridTemplateColumns: `repeat(${tabs.length}, minmax(0, 1fr))` }}>
         {tabs.map(({ label, to, icon: Icon, badge }) => {
           const active =
-            to === "/" ? location.pathname === "/" : location.pathname === to || location.pathname.startsWith(`${to}/`);
+            to === "/" || to === "/admin"
+              ? location.pathname === to
+              : location.pathname === to || location.pathname.startsWith(`${to}/`);
           return (
             <Link
               key={label}

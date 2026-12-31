@@ -1,33 +1,53 @@
 import { Capacitor } from "@capacitor/core";
 import { Menu, X } from "lucide-react";
 import { Outlet, useLocation } from "react-router-dom";
-import { lazy, Suspense, useMemo, useState } from "react";
+import { lazy, Suspense, useEffect, useMemo, useState } from "react";
 import MobileBottomNav from "../components/layout/MobileBottomNav";
 import Navbar from "../components/layout/Navbar";
 const NativeAppHeader = lazy(() => import("../components/layout/NativeAppHeader"));
 import AdminSidebar from "../components/layout/AdminSidebar";
 
-const pageLabels = {
-  "/admin": "Repairs",
-  "/admin/repairs": "Repairs",
-  "/admin/queue": "Walk-in queue",
-  "/admin/inventory": "Inventory",
-  "/admin/estimate": "Estimate rates",
-  "/admin/costing": "Costing / profit",
-  "/admin/customers": "Customers",
-  "/admin/backup": "CSV backup",
-  "/admin/bidding": "Bidding",
-  "/admin/growth": "Growth / FB posts",
-  "/admin/messages": "Messages",
-  "/admin/activity-log": "Activity Log",
-  "/admin/settings": "Settings"
-};
+const pageLabels = [
+  ["/admin/repairs/", "Repair job"],
+  ["/admin/repairs", "Repairs"],
+  ["/admin/queue/new", "New walk-in"],
+  ["/admin/queue", "Walk-in queue"],
+  ["/admin/bidding/new", "New listing"],
+  ["/admin/bidding/bans", "Banned bidders"],
+  ["/admin/bidding/", "Listing detail"],
+  ["/admin/bidding", "Bidding"],
+  ["/admin/inventory/new", "Add part"],
+  ["/admin/inventory/", "Edit part"],
+  ["/admin/inventory", "Inventory"],
+  ["/admin/estimate/new", "Add rate"],
+  ["/admin/estimate/", "Edit rate"],
+  ["/admin/estimate", "Estimate rates"],
+  ["/admin/costing/warranty", "Warranty list"],
+  ["/admin/costing/repairs", "Costing per repair"],
+  ["/admin/costing", "Costing / profit"],
+  ["/admin/customers/history", "Customer history"],
+  ["/admin/customers", "Customers"],
+  ["/admin/backup/restore", "Restore backup"],
+  ["/admin/backup", "Backup / export"],
+  ["/admin/growth/links", "Share links"],
+  ["/admin/growth/checklist", "Growth checklist"],
+  ["/admin/growth", "Growth / FB posts"],
+  ["/admin/messages", "Messages"],
+  ["/admin/activity-log", "Activity log"],
+  ["/admin/settings/shop", "Shop settings"],
+  ["/admin/settings/payment", "Payment settings"],
+  ["/admin/settings/warranty", "Warranty settings"],
+  ["/admin/settings/app", "App settings"],
+  ["/admin/settings", "Settings"],
+  ["/admin", "Admin home"]
+];
 
 export default function AdminLayout() {
   const location = useLocation();
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const isNativeApp = Capacitor.isNativePlatform();
-  const currentLabel = useMemo(() => pageLabels[location.pathname] || "Repairs", [location.pathname]);
+  useEffect(() => { setSidebarOpen(false); }, [location.pathname]);
+  const currentLabel = useMemo(() => pageLabels.find(([prefix]) => location.pathname === prefix || location.pathname.startsWith(prefix))?.[1] || "Admin home", [location.pathname]);
 
   if (isNativeApp) {
     return (
@@ -49,7 +69,7 @@ export default function AdminLayout() {
               <Menu size={18} />
             </button>
           </div>
-          <main className="min-w-0">
+          <main key={location.pathname} className="fx-page-in min-w-0">
             <Outlet />
           </main>
         </div>
@@ -62,7 +82,7 @@ export default function AdminLayout() {
               className="fx-drawer-backdrop fixed inset-0 z-40 backdrop-blur-sm" style={{ background: "rgba(2,6,23,0.55)" }}
             />
             <aside
-              className="fx-drawer fixed inset-y-0 left-0 z-50 w-[88vw] max-w-[340px] overflow-y-auto p-4" style={{ background: "var(--fx-win)" }}
+              className="fx-drawer fx-scroll fixed inset-y-0 left-0 z-50 w-[88vw] max-w-[340px] overflow-y-auto p-4" style={{ background: "var(--fx-win)" }}
             >
               <div className="fx-card mb-4 flex items-center justify-between rounded-2xl px-4 py-3">
                 <div>
@@ -106,11 +126,11 @@ export default function AdminLayout() {
 
         <div className="grid gap-6 lg:grid-cols-[280px_minmax(0,1fr)] 2xl:grid-cols-[320px_minmax(0,1fr)]">
           <div className="hidden lg:block">
-            <div className="sticky top-24 max-h-[calc(100vh-7rem)] overflow-y-auto no-scrollbar">
+            <div className="sticky top-24 max-h-[calc(100vh-7rem)] fx-scroll overflow-y-auto pr-1">
               <AdminSidebar />
             </div>
           </div>
-          <main className="min-w-0">
+          <main key={location.pathname} className="fx-page-in min-w-0">
             <Outlet />
           </main>
         </div>
@@ -125,7 +145,7 @@ export default function AdminLayout() {
             className="fx-drawer-backdrop fixed inset-0 z-40 backdrop-blur-sm lg:hidden" style={{ background: "rgba(2,6,23,0.55)" }}
           />
           <aside
-            className="fx-drawer fixed inset-y-0 left-0 z-50 w-[88vw] max-w-[340px] overflow-y-auto p-4 lg:hidden" style={{ background: "var(--fx-win)" }}
+            className="fx-drawer fx-scroll fixed inset-y-0 left-0 z-50 w-[88vw] max-w-[340px] overflow-y-auto p-4 lg:hidden" style={{ background: "var(--fx-win)" }}
           >
             <div className="fx-card mb-4 flex items-center justify-between rounded-2xl px-4 py-3">
               <div>

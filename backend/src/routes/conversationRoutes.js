@@ -6,7 +6,11 @@ import {
   escalateConversation,
   getConversationById,
   getMyConversations,
+  getConversationUnreadCount,
+  getGuestConversation,
   heartbeatConversationPresence,
+  markGuestConversationRead,
+  sendGuestConversationMessage,
   markConversationRead,
   reportConversation,
   resolveConversation,
@@ -14,7 +18,7 @@ import {
   unblockConversation,
   updateConversationTyping
 } from "../controllers/conversationController.js";
-import { protect } from "../middleware/auth.js";
+import { protect, protectGuestRepair } from "../middleware/auth.js";
 import { createRateLimiter } from "../middleware/rateLimit.js";
 
 const router = Router();
@@ -30,6 +34,11 @@ const chatMessageLimit = createRateLimiter({
 });
 
 router.post("/presence/heartbeat", protect, heartbeatConversationPresence);
+router.get("/unread-count", protect, getConversationUnreadCount);
+// Guest repair chat: guest session token scoped to one repair.
+router.get("/guest", protectGuestRepair, getGuestConversation);
+router.post("/guest/messages", protectGuestRepair, chatMessageLimit, uploadChatMedia.array("attachments", 4), sendGuestConversationMessage);
+router.patch("/guest/read", protectGuestRepair, markGuestConversationRead);
 router.get("/", protect, getMyConversations);
 router.post("/", protect, chatCreateLimit, createOrOpenConversation);
 router.get("/:id", protect, getConversationById);

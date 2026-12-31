@@ -1013,3 +1013,147 @@ table td, table th { border-color: var(--fx-line); }
 @media (max-width: 480px) {
   .fx-logo-sub { display: none; }
 }
+
+/* ---------- Jan 1, 2027 enhancement pass: scroll/slide, badges, toast ----------
+   MJ: "enhance mo lahat kasi pati yung scroll wala manlang slide".
+   Momentum scrolling everywhere, visible slim scrollbars on scroll
+   areas, horizontal slide rows with snap for tabs/filters/cards, a
+   light page slide-in, and no scroll trapping. */
+html {
+  -webkit-overflow-scrolling: touch;
+}
+body {
+  overscroll-behavior-y: none;
+  touch-action: pan-y;
+}
+.fx-scroll,
+.fx-scroll-x {
+  -webkit-overflow-scrolling: touch;
+  scrollbar-width: thin;
+  scrollbar-color: var(--fx-acc2) transparent;
+  overscroll-behavior: contain;
+}
+.fx-scroll::-webkit-scrollbar { width: 6px; }
+.fx-scroll-x::-webkit-scrollbar { height: 5px; }
+.fx-scroll::-webkit-scrollbar-thumb,
+.fx-scroll-x::-webkit-scrollbar-thumb {
+  background: linear-gradient(180deg, var(--fx-acc1), var(--fx-acc2));
+  border-radius: 999px;
+}
+.fx-scroll::-webkit-scrollbar-track,
+.fx-scroll-x::-webkit-scrollbar-track { background: transparent; }
+/* Horizontal slide rows: tabs, filters, quick replies, action chips.
+   Swipe/slide with snap; the edge fade hints there is more to slide. */
+.fx-slide-row {
+  display: flex;
+  gap: 0.5rem;
+  overflow-x: auto;
+  scroll-snap-type: x proximity;
+  -webkit-overflow-scrolling: touch;
+  scrollbar-width: none;
+  padding-bottom: 2px;
+  mask-image: linear-gradient(90deg, #000 92%, transparent);
+  -webkit-mask-image: linear-gradient(90deg, #000 92%, transparent);
+}
+.fx-slide-row::-webkit-scrollbar { display: none; }
+.fx-slide-row > * {
+  scroll-snap-align: start;
+  flex-shrink: 0;
+}
+/* Desktop: thin visible page scrollbar so scroll position is obvious. */
+@media (hover: hover) and (pointer: fine) {
+  ::-webkit-scrollbar { width: 10px; height: 10px; }
+  ::-webkit-scrollbar-thumb {
+    background: linear-gradient(180deg, var(--fx-acc1), var(--fx-acc2));
+    border-radius: 999px;
+    border: 2px solid transparent;
+    background-clip: padding-box;
+  }
+  ::-webkit-scrollbar-track { background: transparent; }
+}
+/* Light page/tab slide-in; transform+opacity only, no layout cost. */
+@keyframes fx-page-in {
+  from { opacity: 0; transform: translateY(10px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+.fx-page-in {
+  animation: fx-page-in 0.28s ease both;
+}
+@keyframes fx-toast-in {
+  from { opacity: 0; transform: translateY(14px) scale(0.98); }
+  to { opacity: 1; transform: translateY(0) scale(1); }
+}
+.fx-toast {
+  animation: fx-toast-in 0.25s ease both;
+}
+/* Unread badges (Messages nav, header icons, sidebar). */
+.fx-nav-badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 1.15rem;
+  height: 1.15rem;
+  padding: 0 0.3rem;
+  border-radius: 999px;
+  font-size: 10px;
+  font-weight: 800;
+  line-height: 1;
+  color: #fff;
+  background: linear-gradient(120deg, var(--fx-acc1), var(--fx-acc2));
+  box-shadow: 0 6px 14px -6px var(--fx-acc2);
+}
+.fx-icon-badge {
+  position: absolute;
+  right: -4px;
+  top: -4px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 1.05rem;
+  height: 1.05rem;
+  padding: 0 0.25rem;
+  border-radius: 999px;
+  font-size: 9.5px;
+  font-weight: 800;
+  color: #fff;
+  background: linear-gradient(120deg, var(--fx-acc1), var(--fx-acc2));
+}
+/* Sticky action bar that clears the floating bottom nav. */
+.fx-sticky-actions {
+  position: sticky;
+  bottom: calc(5.25rem + env(safe-area-inset-bottom, 0px));
+  z-index: 25;
+}
+@media (min-width: 768px) {
+  .fx-sticky-actions { bottom: 1rem; }
+}
+/* Collapsible secondary sections (More / Advanced). */
+.fx-more > summary {
+  list-style: none;
+  cursor: pointer;
+  min-height: 44px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  font-weight: 700;
+}
+.fx-more > summary::-webkit-details-marker { display: none; }
+.fx-more > summary .fx-more-chevron {
+  transition: transform 0.25s ease;
+}
+.fx-more[open] > summary .fx-more-chevron {
+  transform: rotate(180deg);
+}
+/* Tappable defaults: no tiny targets, no iOS zoom on focus. */
+button, a, select, input, textarea, summary {
+  -webkit-tap-highlight-color: transparent;
+}
+@media (max-width: 767px) {
+  input, select, textarea { font-size: 16px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .fx-page-in, .fx-toast { animation: none; }
+  .fx-slide-row { scroll-snap-type: none; }
+  html { scroll-behavior: auto; }
+}

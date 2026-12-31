@@ -299,12 +299,16 @@ test("frontend wiring: every Phase 3 feature has a page, route, and nav entry", 
   const app = read("frontend/src/App.jsx");
   for (const route of [
     'path="/estimate"', 'path="/queue"', 'path="/admin/inventory"', 'path="/admin/queue"',
-    'path="/admin/estimate"', 'path="/admin/costing"', 'path="/admin/backup"'
+    'path="/admin/estimate"', 'path="/admin/costing"', 'path="/admin/backup"',
+    'path="/admin/repairs"', 'path="/admin/repairs/:id/overview"', 'path="/admin/repairs/:id/payment"',
+    'path="/admin/queue/new"', 'path="/admin/inventory/new"', 'path="/admin/bidding/new"',
+    'path="/admin/bidding/:id"', 'path="/admin/settings/shop"', 'path="/admin/settings/payment"',
+    'path="/admin/backup/restore"', 'path="/admin/customers/history"'
   ]) {
     assert.ok(app.includes(route), route);
   }
   const sidebar = read("frontend/src/components/layout/AdminSidebar.jsx");
-  for (const label of ["Walk-in queue", "Inventory", "Estimate rates", "Costing / profit", "CSV backup", "Customers"]) {
+  for (const label of ["Walk-in queue", "Inventory", "Estimate rates", "Costing / profit", "Backup", "Customers", "Admin home"]) {
     assert.ok(sidebar.includes(label), label);
   }
   const panel = read("frontend/src/components/repair/Phase3RepairPanel.jsx");

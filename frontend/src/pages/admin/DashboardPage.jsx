@@ -10,6 +10,7 @@ import OrderStatusBadge from "../../components/common/OrderStatusBadge";
 import { useStoreSettings } from "../../context/StoreSettingsContext";
 import { peso } from "../../utils/commerce";
 import { resolveMediaUrl } from "../../utils/media";
+import AdminPageNav from "../../components/admin/AdminPageNav";
 
 function getPeriodKey(mode) {
   const current = new Date();
@@ -178,7 +179,7 @@ function StatusMixCard({ ordersByStatus = [], totalOrders = 0 }) {
 
 // Phase 6 growth: copy-only FB captions (MJ pattern), first-listing
 // checklist, share links, and real repair stats. Nothing auto-posts.
-function GrowthSection() {
+function GrowthSection({ view = "captions" }) {
   const [service, setService] = useState("lcd replacement");
   const [device, setDevice] = useState("");
   const [copied, setCopied] = useState("");
@@ -225,28 +226,33 @@ function GrowthSection() {
   }
 
   return (
-    <SectionCard eyebrow="Growth" title="Facebook post templates, share links, and repair stats" description="Copy-only templates in your caption pattern. Nothing is auto-posted; paste into Facebook yourself.">
+    <SectionCard eyebrow="Growth" title={view === "links" ? "Share links" : view === "checklist" ? "First listing checklist and stats" : "Facebook post templates"} description="Copy-only templates in your caption pattern. Nothing is auto-posted; paste into Facebook yourself.">
+      {view === "captions" ? (
+      <>
       <div className="grid gap-3 sm:grid-cols-2">
-        <label className="text-sm text-slate-300">Service done
+        <label className="min-w-0 text-sm text-slate-300">Service done
           <input value={service} onChange={(e) => setService(e.target.value)} className="mt-1 w-full rounded-2xl border border-white/10 bg-white/5 px-4 py-3 text-white outline-none" placeholder="lcd replacement" />
         </label>
-        <label className="text-sm text-slate-300">Device (optional)
+        <label className="min-w-0 text-sm text-slate-300">Device (optional)
           <input value={device} onChange={(e) => setDevice(e.target.value)} className="mt-1 w-full rounded-2xl border border-white/10 bg-white/5 px-4 py-3 text-white outline-none" placeholder="Infinix Smart 8" />
         </label>
       </div>
       <div className="mt-4 grid gap-3 sm:grid-cols-2">
         {templates.map((item) => (
-          <article key={item.key} className="rounded-[24px] border border-white/10 bg-white/5 p-4">
+          <article key={item.key} className="min-w-0 rounded-[24px] border border-white/10 bg-white/5 p-4">
             <p className="text-sm font-semibold text-white">{item.label}</p>
-            <pre className="mt-2 whitespace-pre-wrap text-sm text-slate-300">{item.text}</pre>
+            <pre className="mt-2 whitespace-pre-wrap break-all text-sm text-slate-300">{item.text}</pre>
             <button type="button" onClick={() => copyText(item.key, item.text)} className="mt-3 rounded-full border border-white/10 bg-white/5 px-4 py-2 text-xs font-semibold text-white">
               {copied === item.key ? "Copied" : "Copy caption"}
             </button>
           </article>
         ))}
       </div>
+      </>
+      ) : null}
       <div className="mt-6 grid gap-4 lg:grid-cols-3">
-        <article className="rounded-[24px] border border-white/10 bg-white/5 p-4">
+        {view === "links" ? (
+        <article className="min-w-0 rounded-[24px] border border-white/10 bg-white/5 p-4">
           <p className="font-semibold text-white">Share links</p>
           <div className="mt-3 grid gap-2">
             {shareLinks.map((link) => (
@@ -256,6 +262,9 @@ function GrowthSection() {
             ))}
           </div>
         </article>
+        ) : null}
+        {view === "checklist" ? (
+        <>
         <article className="rounded-[24px] border border-white/10 bg-white/5 p-4">
           <p className="font-semibold text-white">First bidding listing checklist</p>
           <div className="mt-3 grid gap-2">
@@ -281,6 +290,8 @@ function GrowthSection() {
             </dl>
           ) : <p className="mt-3 text-sm text-slate-400">Loading repair stats...</p>}
         </article>
+        </>
+        ) : null}
       </div>
     </SectionCard>
   );
@@ -290,7 +301,7 @@ function GrowthSection() {
 // products, /stats) is gone. This page is now the Growth workspace:
 // copy-only Facebook templates, share links, first-listing checklist,
 // and real repair stats. No fake numbers, nothing auto-posts.
-export default function DashboardPage() {
+export default function DashboardPage({ view = "captions" }) {
   const isNativeApp = Capacitor.isNativePlatform();
   const { settings } = useStoreSettings();
   return (
@@ -304,7 +315,12 @@ export default function DashboardPage() {
           Copy a caption, paste it on the Facebook Page yourself, and share the booking or bidding link. Nothing here posts automatically.
         </p>
       </div>
-      <GrowthSection />
+      <AdminPageNav ariaLabel="Growth pages" items={[
+        { to: "/admin/growth", label: "FB captions", end: true },
+        { to: "/admin/growth/links", label: "Share links" },
+        { to: "/admin/growth/checklist", label: "Checklist / Stats" }
+      ]} />
+      <GrowthSection view={view} />
     </div>
   );
 }

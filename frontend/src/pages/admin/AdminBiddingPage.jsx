@@ -1,5 +1,6 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
-import { Link } from "react-router-dom";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { Link, useLocation, useNavigate, useParams } from "react-router-dom";
+import AdminPageNav from "../../components/admin/AdminPageNav";
 import {
   Ban,
   Copy,
@@ -88,19 +89,23 @@ function textToPairs(text, valueKey) {
 // history, starting bid, end date MJ sets, hidden reserve), dashboard
 // stats, winner contact, void bid, ban bidder, cancel/relist/mark sold,
 // and copy-only message templates. Nothing is auto-sent.
-export default function AdminBiddingPage() {
+export default function AdminBiddingPage({ view = "list" }) {
+  const navigate = useNavigate();
+  const location = useLocation();
+  const { id: routeId } = useParams();
+  const initRef = useRef("");
   const [auctions, setAuctions] = useState([]);
   const [stats, setStats] = useState(null);
   const [bans, setBans] = useState([]);
   const [form, setForm] = useState(EMPTY_FORM);
   const [editingId, setEditingId] = useState(null);
-  const [showForm, setShowForm] = useState(false);
+  const showForm = view === "new" || view === "edit";
   const [detail, setDetail] = useState(null); // { auction, bids, templates }
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [uploading, setUploading] = useState(false);
   const [error, setError] = useState("");
-  const [notice, setNotice] = useState("");
+  const [notice, setNotice] = useState(location.state?.message || "");
 
   const load = useCallback(async () => {
     try {
@@ -123,6 +128,24 @@ export default function AdminBiddingPage() {
     load();
   }, [load]);
 
+  useEffect(() => {
+    const key = `${view}:${routeId || ""}`;
+    if (initRef.current === key) return;
+    if (view === "new") {
+      initRef.current = key;
+      startCreate();
+    } else if (view === "edit" && routeId && auctions.length) {
+      const auction = auctions.find((item) => String(item._id) === String(routeId));
+      initRef.current = key;
+      if (auction) startEdit(auction);
+      else setError("That listing was not found. It may have been removed.");
+    } else if (view === "detail" && routeId) {
+      initRef.current = key;
+      openDetail(routeId);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [view, routeId, auctions]);
+
   const endingSoonCount = stats?.byStatus?.ending_soon || 0;
   const liveCount = (stats?.byStatus?.live || 0) + endingSoonCount;
   const unsoldEnded = useMemo(
@@ -138,7 +161,6 @@ export default function AdminBiddingPage() {
     const ends = new Date(Date.now() + 7 * 86400000);
     setForm({ ...EMPTY_FORM, startsAt: toLocalInput(new Date()), endsAt: toLocalInput(ends) });
     setEditingId(null);
-    setShowForm(true);
     setNotice("");
     setError("");
   }
@@ -168,10 +190,8 @@ export default function AdminBiddingPage() {
       status: auction.storedStatus === "draft" ? "draft" : "live"
     });
     setEditingId(auction._id);
-    setShowForm(true);
     setNotice("");
     setError("");
-    window.scrollTo({ top: 0, behavior: "smooth" });
   }
 
   async function handlePhotoUpload(event) {
@@ -235,10 +255,9 @@ export default function AdminBiddingPage() {
       const { data } = editingId
         ? await api.patch(`/auctions/admin/${editingId}`, payload)
         : await api.post("/auctions/admin", payload);
-      setNotice(data.message || "Saved.");
-      setShowForm(false);
-      setEditingId(null);
-      await load();
+      navigate(editingId ? `/admin/bidding/${editingId}` : "/admin/bidding", {
+        state: { message: data.message || "Saved." }
+      });
     } catch (err) {
       setError(apiErrorMessage(err, "Could not save the listing."));
     } finally {
@@ -252,16 +271,14 @@ export default function AdminBiddingPage() {
     try {
       const { data } = await api.post(`/auctions/admin/${auction._id}/action`, { action, ...extra });
       setNotice(data.message || "Done.");
-      if (detail?.auction?._id === auction._id) {
-        // Winner-flow actions return fresh templates (e.g. offer to next
-        // bidder) so admin can copy the message without reopening.
-        if (data.templates) {
+      await load();
+      if (view === "detail") {
+        if (data.templates && data.auction) {
           setDetail((current) => ({ ...current, auction: data.auction, templates: data.templates }));
         } else {
-          setDetail(null);
+          await openDetail(auction._id);
         }
       }
-      await load();
     } catch (err) {
       setError(apiErrorMessage(err, "Action failed."));
     }
@@ -282,10 +299,11 @@ export default function AdminBiddingPage() {
     runAction(auction, "relist", { endsAt: new Date(Date.now() + count * 86400000).toISOString() });
   }
 
-  async function openDetail(auction) {
+  async function openDetail(auctionOrId) {
+    const auctionId = typeof auctionOrId === "string" ? auctionOrId : auctionOrId._id;
     setError("");
     try {
-      const { data } = await api.get(`/auctions/admin/${auction._id}`);
+      const { data } = await api.get(`/auctions/admin/${auctionId}`);
       setDetail(data);
     } catch (err) {
       setError(apiErrorMessage(err, "Could not load bids for this listing."));
@@ -300,7 +318,7 @@ export default function AdminBiddingPage() {
       });
       setNotice(data.message);
       await load();
-      await openDetail(detail.auction);
+      await openDetail(detail.auction._id);
     } catch (err) {
       setError(apiErrorMessage(err, "Could not void the bid."));
     }
@@ -350,19 +368,28 @@ export default function AdminBiddingPage() {
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <p className="fx-eyebrow">Admin</p>
-          <h1 className="mt-1 text-2xl font-bold text-white sm:text-3xl">Bidding</h1>
+          <h1 className="mt-1 text-2xl font-bold text-white sm:text-3xl">
+            {view === "new" ? "New bidding listing" : view === "edit" ? "Edit listing" : view === "detail" ? (detail?.auction?.title || "Listing detail") : view === "bans" ? "Banned bidders" : "Bidding"}
+          </h1>
           <p className="mt-1 max-w-2xl text-sm leading-6 text-slate-400">
-            Long-term bidding for phones, laptops, computers, PC parts, and repaired units. You set
-            the end date per listing. No buy now. Starting minimum ₱1,000, next bid at least +₱100.
+            {view === "list"
+              ? "Long-term bidding, no buy now. Starting minimum ₱1,000, next bid at least +₱100. Tap a listing for bids and winner actions."
+              : view === "detail"
+                ? "Bids, winner contact, and copy-only message templates for this listing."
+                : view === "bans"
+                  ? "Bidders blocked from placing bids. Remove a ban to let them bid again."
+                  : "Title, photos, starting bid, and end date are the main fields. Unit details and advanced options are collapsed below."}
           </p>
         </div>
         <div className="flex gap-2">
           <Link to="/bidding" className="fx-btn-ghost !px-4 !py-2.5 text-sm">
             <Eye size={15} /> Public page
           </Link>
-          <button type="button" onClick={startCreate} className="fx-btn-primary !px-4 !py-2.5 text-sm">
-            <Plus size={15} /> New listing
-          </button>
+          {view === "list" ? (
+            <Link to="/admin/bidding/new" className="fx-btn-primary !px-4 !py-2.5 text-sm">
+              <Plus size={15} /> New listing
+            </Link>
+          ) : null}
         </div>
       </div>
 
@@ -373,7 +400,21 @@ export default function AdminBiddingPage() {
         <p role="status" className="rounded-2xl border border-emerald-400/30 bg-emerald-400/10 px-4 py-3 text-sm text-emerald-100">{notice}</p>
       ) : null}
 
-      {stats ? (
+      {view !== "list" ? (
+        <AdminPageNav backTo="/admin/bidding" backLabel="All listings" ariaLabel="Bidding pages" items={[
+          { to: "/admin/bidding", label: "Listings", end: true },
+          { to: "/admin/bidding/new", label: "New listing" },
+          { to: "/admin/bidding/bans", label: `Banned bidders${bans.length ? ` (${bans.length})` : ""}` }
+        ]} />
+      ) : (
+        <AdminPageNav ariaLabel="Bidding pages" items={[
+          { to: "/admin/bidding", label: "Listings", end: true },
+          { to: "/admin/bidding/new", label: "New listing" },
+          { to: "/admin/bidding/bans", label: `Banned bidders${bans.length ? ` (${bans.length})` : ""}` }
+        ]} />
+      )}
+
+      {view === "list" && stats ? (
         <section className="grid grid-cols-2 gap-3 lg:grid-cols-4" aria-label="Bidding dashboard">
           <div className="fx-stat"><p>Live listings</p><span className="v">{liveCount}</span><p className="!normal-case !tracking-normal">{endingSoonCount} ending soon</p></div>
           <div className="fx-stat"><p>Total bids</p><span className="v">{stats.totalBids}</span><p className="!normal-case !tracking-normal">{stats.totalViews} views · {stats.totalWatchers} watchers</p></div>
@@ -403,12 +444,19 @@ export default function AdminBiddingPage() {
               </select>
             </div>
             <div>
-              <label htmlFor="auction-status" className={labelClass}>Status</label>
-              <select id="auction-status" value={form.status} onChange={(e) => update("status", e.target.value)} className={inputClass}>
-                <option value="live">Live</option>
-                <option value="draft">Draft (hidden)</option>
-              </select>
+              <p className={labelClass}>Status (tap one)</p>
+              <div className="flex gap-2">
+                {[["live", "Live"], ["draft", "Draft (hidden)"]].map(([value, label]) => (
+                  <button key={value} type="button" aria-pressed={form.status === value} onClick={() => update("status", value)}
+                    className={form.status === value ? "min-h-[44px] rounded-full bg-brand-500 px-4 py-2 text-sm font-semibold text-white" : "min-h-[44px] rounded-full border border-white/10 bg-white/5 px-4 py-2 text-sm text-white"}>
+                    {label}
+                  </button>
+                ))}
+              </div>
             </div>
+            <details className="rounded-2xl border border-white/10 bg-white/5 p-4 sm:col-span-2">
+              <summary className="cursor-pointer text-sm font-semibold text-white">Unit details (optional, but honest details help bidding)</summary>
+              <div className="mt-4 grid gap-4 sm:grid-cols-2">
             <div>
               <label htmlFor="auction-brand" className={labelClass}>Brand</label>
               <input id="auction-brand" value={form.brand} onChange={(e) => update("brand", e.target.value)} className={inputClass} />
@@ -431,7 +479,7 @@ export default function AdminBiddingPage() {
             </div>
             <div>
               <label htmlFor="auction-warranty" className={labelClass}>Warranty (if offered)</label>
-              <input id="auction-warranty" value={form.warrantyNote} onChange={(e) => update("warrantyNote", e.target.value)} placeholder="7-day service warranty" className={inputClass} />
+              <input id="auction-warranty" value={form.warrantyNote} onChange={(e) => update("warrantyNote", e.target.value)} placeholder="Blank until you set the warranty for this unit" className={inputClass} />
             </div>
             <div className="sm:col-span-2">
               <label htmlFor="auction-history" className={labelClass}>Repair history: what was replaced, parts used</label>
@@ -469,10 +517,19 @@ export default function AdminBiddingPage() {
               <label htmlFor="auction-video" className={labelClass}>Video link of actual unit (optional)</label>
               <input id="auction-video" value={form.videoUrl} onChange={(e) => update("videoUrl", e.target.value)} placeholder="https://..." className={inputClass} />
             </div>
+              </div>
+            </details>
             <div>
               <label htmlFor="auction-starting" className={labelClass}>Starting bid (₱, minimum 1,000)</label>
               <input id="auction-starting" required type="number" min={1000} step={100} value={form.startingBid} onChange={(e) => update("startingBid", e.target.value)} className={inputClass} />
             </div>
+            <div>
+              <label htmlFor="auction-ends" className={labelClass}>Bidding ends (you set the duration)</label>
+              <input id="auction-ends" required type="datetime-local" value={form.endsAt} onChange={(e) => update("endsAt", e.target.value)} className={inputClass} />
+            </div>
+            <details className="rounded-2xl border border-white/10 bg-white/5 p-4 sm:col-span-2">
+              <summary className="cursor-pointer text-sm font-semibold text-white">Advanced options (reserve, start time, winner reply, account rule)</summary>
+              <div className="mt-4 grid gap-4 sm:grid-cols-2">
             <div>
               <label htmlFor="auction-reserve" className={labelClass}>Reserve price (₱, hidden, optional)</label>
               <input id="auction-reserve" type="number" min={0} step={100} value={form.reservePrice} onChange={(e) => update("reservePrice", e.target.value)} className={inputClass} />
@@ -480,10 +537,6 @@ export default function AdminBiddingPage() {
             <div>
               <label htmlFor="auction-starts" className={labelClass}>Bidding starts</label>
               <input id="auction-starts" type="datetime-local" value={form.startsAt} onChange={(e) => update("startsAt", e.target.value)} className={inputClass} />
-            </div>
-            <div>
-              <label htmlFor="auction-ends" className={labelClass}>Bidding ends (you set the duration)</label>
-              <input id="auction-ends" required type="datetime-local" value={form.endsAt} onChange={(e) => update("endsAt", e.target.value)} className={inputClass} />
             </div>
             <div>
               <label htmlFor="auction-reply" className={labelClass}>Winner reply deadline (hours, you set this per listing)</label>
@@ -508,6 +561,8 @@ export default function AdminBiddingPage() {
                 </span>
               </label>
             </div>
+              </div>
+            </details>
             <p className="text-xs leading-5 text-slate-500 sm:col-span-2">
               Live listings must run at least 24 hours from start (long-term bidding). Shorter
               listings can be saved as draft only.
@@ -518,15 +573,16 @@ export default function AdminBiddingPage() {
               {saving ? <LoaderCircle size={15} className="animate-spin" /> : <Gavel size={15} />}
               {editingId ? "Save changes" : "Create listing"}
             </button>
-            <button type="button" onClick={() => { setShowForm(false); setEditingId(null); }} className="fx-btn-ghost !px-5 !py-2.5 text-sm">
+            <Link to={editingId ? `/admin/bidding/${editingId}` : "/admin/bidding"} className="fx-btn-ghost !px-5 !py-2.5 text-sm">
               Cancel
-            </button>
+            </Link>
           </div>
         </form>
       ) : null}
 
+      {view === "list" || view === "detail" ? (
       <section className="space-y-3" aria-label="All bidding listings">
-        {auctions.length ? auctions.map((auction) => (
+        {(view === "detail" ? auctions.filter((a) => String(a._id) === String(routeId)) : auctions).length ? (view === "detail" ? auctions.filter((a) => String(a._id) === String(routeId)) : auctions).map((auction) => (
           <article key={auction._id} className="fx-card rounded-[24px] p-4 sm:p-5">
             <div className="flex flex-wrap items-start gap-4">
               {auction.photos?.[0]?.url ? (
@@ -575,11 +631,15 @@ export default function AdminBiddingPage() {
               </div>
             </div>
             <div className="mt-4 flex flex-wrap gap-2">
-              <button type="button" onClick={() => openDetail(auction)} className="fx-chip-btn"><Gavel size={13} /> Bids &amp; templates</button>
+              {view === "list" ? (
+                <Link to={`/admin/bidding/${auction._id}`} className="fx-chip-btn"><Gavel size={13} /> Bids &amp; winner</Link>
+              ) : null}
               {auction.storedStatus !== "sold" && auction.storedStatus !== "cancelled" ? (
-                <button type="button" onClick={() => startEdit(auction)} className="fx-chip-btn"><Pencil size={13} /> Edit</button>
+                <Link to={`/admin/bidding/${auction._id}/edit`} className="fx-chip-btn"><Pencil size={13} /> Edit</Link>
               ) : null}
               <button type="button" onClick={() => copyText(auctionShareUrl(auction._id), "Share link")} className="fx-chip-btn"><Share2 size={13} /> Copy share link</button>
+              {view === "detail" ? (
+              <>
               {auction.status === "live" || auction.status === "ending_soon" ? (
                 <button type="button" onClick={() => confirmAction(auction, "end_early", `End bidding early for "${auction.title}"?`)} className="fx-chip-btn">End early</button>
               ) : null}
@@ -606,9 +666,11 @@ export default function AdminBiddingPage() {
               {auction.storedStatus !== "cancelled" && auction.storedStatus !== "sold" ? (
                 <button type="button" onClick={() => confirmAction(auction, "cancel", `Cancel "${auction.title}"? It will be hidden from the public page.`)} className="fx-chip-btn"><Trash2 size={13} /> Cancel listing</button>
               ) : null}
+              </>
+              ) : null}
             </div>
 
-            {detail?.auction?._id === auction._id ? (
+            {view === "detail" && detail?.auction?._id === auction._id ? (
               <div className="mt-4 border-t border-white/10 pt-4">
                 <h3 className="font-bold text-white">Bids (admin only, contacts visible here)</h3>
                 {detail.bids.length ? (
@@ -650,26 +712,29 @@ export default function AdminBiddingPage() {
                     </div>
                   ))}
                 </div>
-                <button type="button" onClick={() => setDetail(null)} className="fx-btn-ghost mt-4 !px-4 !py-2 text-sm">Close</button>
+                <Link to="/admin/bidding" className="fx-btn-ghost mt-4 !px-4 !py-2 text-sm">Back to listings</Link>
               </div>
             ) : null}
           </article>
         )) : (
           <div className="fx-card rounded-[24px] p-8 text-center">
             <Gavel size={32} className="mx-auto text-slate-500" />
-            <p className="mt-3 font-semibold text-white">No bidding listings yet</p>
+            <p className="mt-3 font-semibold text-white">{view === "detail" ? "Listing not found" : "No bidding listings yet"}</p>
             <p className="mx-auto mt-1 max-w-md text-sm leading-6 text-slate-400">
-              Create the first listing with real photos of the actual unit, honest condition, and
-              the end date you want.
+              {view === "detail"
+                ? "This listing may have been removed, or the link is wrong."
+                : "Create the first listing with real photos of the actual unit, honest condition, and the end date you want."}
             </p>
-            <button type="button" onClick={startCreate} className="fx-btn-primary mt-4 !px-5 !py-2.5 text-sm">
-              <Plus size={15} /> New listing
-            </button>
+            <Link to={view === "detail" ? "/admin/bidding" : "/admin/bidding/new"} className="fx-btn-primary mt-4 !px-5 !py-2.5 text-sm">
+              <Plus size={15} /> {view === "detail" ? "Back to listings" : "New listing"}
+            </Link>
           </div>
         )}
       </section>
+      ) : null}
 
-      {bans.length ? (
+      {view === "bans" ? (
+        bans.length ? (
         <section className="fx-card rounded-[24px] p-5" aria-label="Banned bidders">
           <h2 className="inline-flex items-center gap-2 font-bold text-white"><Ban size={16} /> Banned bidders</h2>
           <ul className="mt-3 divide-y divide-white/5 text-sm">
@@ -684,13 +749,20 @@ export default function AdminBiddingPage() {
             ))}
           </ul>
         </section>
+        ) : (
+          <div className="fx-card rounded-[24px] p-8 text-center text-sm text-slate-400">
+            No banned bidders. Ban a bogus bidder from a listing detail page.
+          </div>
+        )
       ) : null}
 
+      {view === "list" ? (
       <p className="inline-flex items-center gap-1.5 text-xs text-slate-500">
         <Heart size={12} /> Watchlists are saved on each buyer's device. Guest bidding by default
         (account required only per listing), no auto-bid, no alerts, no deposit, no GCash, no
         delivery in this version.
       </p>
+      ) : null}
     </main>
   );
 }

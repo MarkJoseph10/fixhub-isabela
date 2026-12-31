@@ -33,7 +33,9 @@ export function resolveMediaUrl(url = "") {
     return `${mediaBaseUrl}${localhostUploadMatch[1]}`;
   }
 
-  if (value.startsWith("/uploads/")) {
+  if (value.startsWith("/uploads/") || value.startsWith("/api/media/")) {
+    // Relative API media must be absolute in the APK, whose origin is
+    // the Capacitor shell, not the API host.
     return `${mediaBaseUrl}${value}`;
   }
 

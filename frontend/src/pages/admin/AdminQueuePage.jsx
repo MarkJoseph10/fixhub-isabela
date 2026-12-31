@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
-import { Link } from "react-router-dom";
+import { Link, useLocation, useNavigate } from "react-router-dom";
+import AdminPageNav from "../../components/admin/AdminPageNav";
 import { ExternalLink, LoaderCircle, TicketPlus } from "lucide-react";
 import api from "../../api/client";
 import LoadingScreen from "../../components/common/LoadingScreen";
@@ -16,12 +17,14 @@ import {
 
 const STATUS_LABELS = { waiting: "Waiting", serving: "Serving", done: "Done", cancelled: "Cancelled" };
 
-export default function AdminQueuePage() {
+export default function AdminQueuePage({ view = "list" }) {
+  const navigate = useNavigate();
+  const location = useLocation();
   const [entries, setEntries] = useState([]);
   const [dateKey, setDateKey] = useState("");
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
-  const [message, setMessage] = useState("");
+  const [message, setMessage] = useState(location.state?.message || "");
   const [busy, setBusy] = useState("");
   const [form, setForm] = useState({ customerName: "", contactNumber: "", serviceLabel: "", deviceType: "", note: "" });
 
@@ -48,9 +51,7 @@ export default function AdminQueuePage() {
     setError("");
     try {
       const { data } = await api.post("/repairs/admin/queue", form);
-      setMessage(data.message);
-      setForm({ customerName: "", contactNumber: "", serviceLabel: "", deviceType: "", note: "" });
-      await load().catch(() => setError("Saved, but the list could not refresh. Tap Retry - do not save again."));
+      navigate("/admin/queue", { state: { message: data.message } });
     } catch (e) {
       setError(opsError(e, "The queue number was not issued. Please try again."));
     } finally {
@@ -80,12 +81,21 @@ export default function AdminQueuePage() {
           title="Walk-in queue"
           description={`Today's queue (${dateKey}). The public display shows number and status only, never customer names or contact numbers.`}
         />
-        <Link to="/queue" className={opsGhostBtn}>
-          <ExternalLink size={15} /> Public queue display
-        </Link>
+        <div className="flex flex-wrap gap-2">
+          <Link to="/queue" className={opsGhostBtn}>
+            <ExternalLink size={15} /> Public queue display
+          </Link>
+          {view === "list" ? (
+            <Link to="/admin/queue/new" className={opsPrimaryBtn}>
+              <TicketPlus size={15} /> New walk-in
+            </Link>
+          ) : null}
+        </div>
       </div>
       <OpsNotice error={error} message={message} onRetry={() => { setError(""); load().catch((e) => setError(opsError(e, "Still could not load. Please try again."))); }} />
-
+      {view === "new" ? (
+        <>
+        <AdminPageNav backTo="/admin/queue" backLabel="Walk-in queue" />
       <form onSubmit={create} className={opsCardClass}>
         <h2 className="text-lg font-semibold text-white">New walk-in</h2>
         <div className="mt-4 grid gap-4 sm:grid-cols-2">
@@ -101,22 +111,36 @@ export default function AdminQueuePage() {
             <label className={opsLabelClass} htmlFor="q-service">Service (shown on the public display)</label>
             <input id="q-service" value={form.serviceLabel} onChange={(e) => setForm((c) => ({ ...c, serviceLabel: e.target.value }))} className={opsInputClass} placeholder="e.g. Phone LCD replacement, Windows installation, custom PC build" />
           </div>
-          <div>
-            <label className={opsLabelClass} htmlFor="q-device">Device type</label>
-            <input id="q-device" value={form.deviceType} onChange={(e) => setForm((c) => ({ ...c, deviceType: e.target.value }))} className={opsInputClass} placeholder="phone / laptop / computer" />
-          </div>
           <div className="sm:col-span-2">
-            <label className={opsLabelClass} htmlFor="q-note">Note (admin only)</label>
-            <input id="q-note" value={form.note} onChange={(e) => setForm((c) => ({ ...c, note: e.target.value }))} className={opsInputClass} />
+            <p className="mb-2 text-sm font-medium text-slate-200">Device type (tap one, optional)</p>
+            <div className="flex flex-wrap gap-2">
+              {["phone", "laptop", "computer", "other"].map((value) => (
+                <button key={value} type="button" aria-pressed={form.deviceType === value}
+                  onClick={() => setForm((c) => ({ ...c, deviceType: c.deviceType === value ? "" : value }))}
+                  className={form.deviceType === value ? "min-h-[44px] rounded-full bg-brand-500 px-4 py-2 text-sm font-semibold capitalize text-white" : "min-h-[44px] rounded-full border border-white/10 bg-white/5 px-4 py-2 text-sm capitalize text-white"}>
+                  {value}
+                </button>
+              ))}
+            </div>
           </div>
+          <details className="rounded-2xl border border-white/10 bg-white/5 p-4 sm:col-span-2">
+            <summary className="cursor-pointer text-sm font-semibold text-white">More options (optional note)</summary>
+            <div className="mt-3">
+              <label className={opsLabelClass} htmlFor="q-note">Note (admin only)</label>
+              <input id="q-note" value={form.note} onChange={(e) => setForm((c) => ({ ...c, note: e.target.value }))} className={opsInputClass} />
+            </div>
+          </details>
         </div>
+        <p className="mt-3 text-xs text-slate-500">Fill any one field: name, contact, service, or device. Nothing else is required.</p>
         <button type="submit" disabled={busy === "create"} className={`${opsPrimaryBtn} mt-4`}>
           {busy === "create" ? <LoaderCircle size={15} className="animate-spin" /> : <TicketPlus size={15} />}
           Issue queue number
         </button>
       </form>
+        </>
+      ) : null}
 
-      {entries.length ? (
+      {view === "list" && entries.length ? (
         <div className="grid gap-3">
           {entries.map((entry) => (
             <article key={entry._id} className="rounded-[24px] border border-white/10 bg-white/5 p-4">
@@ -161,11 +185,12 @@ export default function AdminQueuePage() {
             </article>
           ))}
         </div>
-      ) : (
+      ) : view === "list" ? (
         <div className="rounded-[24px] border border-dashed border-white/10 px-6 py-14 text-center text-sm text-slate-400">
-          No walk-in queue yet today. Issue the first number above.
+          <p>No walk-in queue yet today.</p>
+          <Link to="/admin/queue/new" className={`${opsPrimaryBtn} mt-4 inline-flex`}><TicketPlus size={15} /> Issue the first number</Link>
         </div>
-      )}
+      ) : null}
     </div>
   );
 }

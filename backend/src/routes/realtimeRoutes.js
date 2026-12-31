@@ -1,6 +1,6 @@
 import { Router } from "express";
-import { createRealtimeTicket, openRealtimeStream } from "../controllers/realtimeController.js";
-import { protect } from "../middleware/auth.js";
+import { createGuestRealtimeTicket, createRealtimeTicket, openRealtimeStream } from "../controllers/realtimeController.js";
+import { protect, protectGuestRepair } from "../middleware/auth.js";
 import { createRateLimiter } from "../middleware/rateLimit.js";
 
 const router = Router();
@@ -11,6 +11,7 @@ const ticketLimit = createRateLimiter({
 });
 
 router.post("/ticket", protect, ticketLimit, createRealtimeTicket);
+router.post("/guest-ticket", protectGuestRepair, ticketLimit, createGuestRealtimeTicket);
 // Ticket-authenticated (one-time, 60s). No JWT is accepted in the URL.
 router.get("/stream", openRealtimeStream);
 

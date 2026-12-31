@@ -5,10 +5,11 @@ import { peso } from "../../utils/commerce";
 import { formatRepairDateTime, getRepairStatusLabel } from "../../utils/repairs";
 import api from "../../api/client";
 import LoadingScreen from "../../components/common/LoadingScreen";
+import AdminPageNav from "../../components/admin/AdminPageNav";
 
 // Phase 2: simple customer list for the repair shop. Seller applications,
 // payouts, appeals, and discipline tools are disabled.
-export default function CustomersPage() {
+export default function CustomersPage({ view = "list" }) {
   const [users, setUsers] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
@@ -75,7 +76,7 @@ export default function CustomersPage() {
     <div className="space-y-6">
       <div>
         <p className="text-xs uppercase tracking-[0.28em] text-slate-400">Admin</p>
-        <h1 className="mt-2 text-3xl font-semibold text-white">Customers</h1>
+        <h1 className="mt-2 text-3xl font-semibold text-white">{view === "history" ? "Customer history by phone" : "Customers"}</h1>
         <p className="mt-2 text-sm leading-6 text-slate-400">
           Accounts registered on the repair site. Guest repair requests are in the Repairs list
           with the name and contact number they gave.
@@ -86,6 +87,12 @@ export default function CustomersPage() {
         <div className="rounded-2xl border border-rose-300/20 bg-rose-400/10 p-4 text-sm text-rose-50">{error}</div>
       ) : null}
 
+      <AdminPageNav ariaLabel="Customer pages" items={[
+        { to: "/admin/customers", label: "Customer list", end: true },
+        { to: "/admin/customers/history", label: "History by phone" }
+      ]} />
+
+      {view === "history" ? (
       <section className="rounded-[28px] border border-white/10 bg-white/5 p-5 sm:p-6">
         <h2 className="text-lg font-semibold text-white">Repeat customer by phone</h2>
         <p className="mt-1 text-sm leading-6 text-slate-400">
@@ -123,7 +130,7 @@ export default function CustomersPage() {
                 {phoneResult.repairs.map((repair) => (
                   <article key={repair._id} className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-white/10 bg-slate-950/30 px-4 py-3 text-sm">
                     <div>
-                      <Link to={`/admin/repairs?repair=${repair._id}`} className="font-semibold text-white underline-offset-4 hover:underline">
+                      <Link to={`/admin/repairs/${repair._id}/overview`} className="font-semibold text-white underline-offset-4 hover:underline">
                         {repair.requestNumber}
                       </Link>
                       <p className="text-slate-400">
@@ -142,7 +149,8 @@ export default function CustomersPage() {
           </div>
         ) : null}
       </section>
-
+      ) : (
+      <>
       <label className="flex items-center gap-3 rounded-2xl border border-white/10 bg-white/5 px-4 py-3">
         <Search size={16} className="shrink-0 text-slate-400" />
         <input
@@ -179,6 +187,8 @@ export default function CustomersPage() {
             ? "No customer matches that search."
             : "No registered customers yet. Guest repair requests still appear in Repairs."}
         </div>
+      )}
+      </>
       )}
     </div>
   );

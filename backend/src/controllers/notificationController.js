@@ -64,7 +64,9 @@ export const getMyNotifications = asyncHandler(async (req, res) => {
 
   const [notifications, unreadCount] = await Promise.all([
     Notification.find(filter).sort({ createdAt: -1 }).skip((page - 1) * limit).limit(limit),
-    Notification.countDocuments({ ...filter, readAt: null })
+    // Badge count is always the true unread total, never narrowed by
+    // the list status/group/type filter.
+    Notification.countDocuments({ ...notificationAccessFilter(req.user), readAt: null })
   ]);
   const total = await Notification.countDocuments(filter);
 
@@ -209,5 +211,47 @@ export const unregisterDeviceToken = asyncHandler(async (req, res) => {
   res.json({
     message: "Device removed from native notifications",
     registeredCount: user.pushTokens.length
+  });
+});
+
+// Guest repair notifications (public booking, no account): addressed
+// to the repair, opened with the guest session token for that repair.
+export const getGuestNotifications = asyncHandler(async (req, res) => {
+  const limit = Math.min(50, Math.max(1, Number(req.query.limit || 20)));
+  const filter = { recipientRepair: req.guestRepair.repairId };
+  const [notifications, unreadCount] = await Promise.all([
+    Notification.find(filter).sort({ createdAt: -1 }).limit(limit),
+    Notification.countDocuments({ ...filter, readAt: null })
+  ]);
+  res.json({
+    notifications: notifications.map(serializeNotification),
+    unreadCount,
+    total: notifications.length
+  });
+});
+
+export const markGuestNotificationRead = asyncHandler(async (req, res) => {
+  const notification = await Notification.findById(req.params.id);
+  if (!notification || String(notification.recipientRepair || "") !== String(req.guestRepair.repairId)) {
+    throw new ApiError(404, "Notification not found");
+  }
+  if (!notification.readAt) {
+    notification.readAt = new Date();
+    await notification.save();
+  }
+  res.json({
+    message: "Notification marked as read",
+    notification: serializeNotification(notification)
+  });
+});
+
+export const markAllGuestNotificationsRead = asyncHandler(async (req, res) => {
+  const result = await Notification.updateMany(
+    { recipientRepair: req.guestRepair.repairId, readAt: null },
+    { $set: { readAt: new Date() } }
+  );
+  res.json({
+    message: "All notifications marked as read",
+    modifiedCount: result.modifiedCount ?? result.nModified ?? 0
   });
 });

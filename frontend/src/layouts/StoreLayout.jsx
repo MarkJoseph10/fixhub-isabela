@@ -1,5 +1,5 @@
 import { lazy, Suspense } from "react";
-import { Outlet } from "react-router-dom";
+import { Outlet, useLocation } from "react-router-dom";
 import { Capacitor } from "@capacitor/core";
 import Footer from "../components/layout/Footer";
 import MobileBottomNav from "../components/layout/MobileBottomNav";
@@ -10,11 +10,12 @@ const NativeAppHeader = lazy(() => import("../components/layout/NativeAppHeader"
 // an account on web and in the app. Account pages guard themselves.
 export default function StoreLayout() {
   const isNativeApp = Capacitor.isNativePlatform();
+  const location = useLocation();
 
   return (
     <div className={`min-h-[100dvh] ${isNativeApp ? "pb-[calc(4.75rem+env(safe-area-inset-bottom,0px))]" : "pb-[calc(4.75rem+env(safe-area-inset-bottom,0px))] md:pb-0"}`}>
       {isNativeApp ? <Suspense fallback={null}><NativeAppHeader /></Suspense> : <Navbar />}
-      <Outlet />
+      <div key={location.pathname} className="fx-page-in"><Outlet /></div>
       {!isNativeApp ? (
         <div className="hidden md:block">
           <Footer />

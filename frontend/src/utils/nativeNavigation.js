@@ -16,7 +16,7 @@ export function getNativeHomeRoute({ isAdmin, isSeller }) {
 
 export function isNativeTabRootRoute(pathname = "", { isAdmin, isSeller }) {
   if (isAdmin) {
-    return pathname === "/admin" || pathname === "/admin/messages" || pathname === "/admin/repairs";
+    return pathname === "/admin" || pathname === "/admin/messages" || pathname === "/admin/repairs" || pathname === "/admin/bidding" || pathname === "/notifications";
   }
 
   if (isSeller) {

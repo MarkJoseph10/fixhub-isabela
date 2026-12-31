@@ -2,7 +2,7 @@
 // cached shell instantly while a fresh copy loads in the background.
 // API/auth/booking/track/payment responses are NEVER cached: only
 // same-origin GET shell, hashed assets, and images live here.
-const CACHE = "fixhub-shell-v2";
+const CACHE = "fixhub-shell-v3";
 const SHELL = ["/", "/index.html", "/manifest.webmanifest", "/favicon.svg", "/branding/pwa-icon-192.png", "/branding/pwa-icon-512.png"];
 self.addEventListener("install", (event) => {
   // Cache each shell file on its own: one missing/failed file (degraded
@@ -54,5 +54,25 @@ self.addEventListener("fetch", (event) => {
       if (shell) return shell;
     }
     return new Response("Offline. Reconnect and try again.", { status: 503, headers: { "Content-Type": "text/plain" } });
+  })());
+});
+
+// Browser-alert tap: focus the open FixHub tab and go to the exact
+// chat/notification link, or open a new tab on that link.
+self.addEventListener("notificationclick", (event) => {
+  event.notification.close();
+  const link = (event.notification.data && event.notification.data.link) || "/notifications";
+  event.waitUntil((async () => {
+    const clients = await self.clients.matchAll({ type: "window", includeUncontrolled: true });
+    for (const client of clients) {
+      if ("focus" in client) {
+        await client.focus();
+        if ("navigate" in client) {
+          try { await client.navigate(link); } catch { /* cross-origin guard */ }
+        }
+        return;
+      }
+    }
+    await self.clients.openWindow(link);
   })());
 });

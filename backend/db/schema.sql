@@ -79,6 +79,13 @@ create table if not exists fixhub.notifications (
   updated_at timestamptz not null default now(),
   seq bigint generated always as identity
 );
+create table if not exists fixhub.media_assets (
+  id text primary key,
+  data jsonb not null,
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now(),
+  seq bigint generated always as identity
+);
 create table if not exists fixhub.reviews (
   id text primary key,
   data jsonb not null,
@@ -267,18 +274,19 @@ alter table fixhub.repair_estimate_rates enable row level security;
 alter table fixhub.auctions enable row level security;
 alter table fixhub.bids enable row level security;
 alter table fixhub.bidder_bans enable row level security;
+alter table fixhub.media_assets enable row level security;
 revoke all on table fixhub.users, fixhub.products, fixhub.orders, fixhub.repair_requests, fixhub.conversations,
   fixhub.notifications, fixhub.reviews, fixhub.store_settings, fixhub.activity_logs, fixhub.contact_messages,
   fixhub.newsletter_subscribers, fixhub.parts_inventory, fixhub.walk_in_queue, fixhub.repair_estimate_rates,
-  fixhub.auctions, fixhub.bids, fixhub.bidder_bans from anon;
+  fixhub.auctions, fixhub.bids, fixhub.bidder_bans, fixhub.media_assets from anon;
 revoke all on table fixhub.users, fixhub.products, fixhub.orders, fixhub.repair_requests, fixhub.conversations,
   fixhub.notifications, fixhub.reviews, fixhub.store_settings, fixhub.activity_logs, fixhub.contact_messages,
   fixhub.newsletter_subscribers, fixhub.parts_inventory, fixhub.walk_in_queue, fixhub.repair_estimate_rates,
-  fixhub.auctions, fixhub.bids, fixhub.bidder_bans from authenticated;
+  fixhub.auctions, fixhub.bids, fixhub.bidder_bans, fixhub.media_assets from authenticated;
 revoke all on table fixhub.users, fixhub.products, fixhub.orders, fixhub.repair_requests, fixhub.conversations,
   fixhub.notifications, fixhub.reviews, fixhub.store_settings, fixhub.activity_logs, fixhub.contact_messages,
   fixhub.newsletter_subscribers, fixhub.parts_inventory, fixhub.walk_in_queue, fixhub.repair_estimate_rates,
-  fixhub.auctions, fixhub.bids, fixhub.bidder_bans from public;
+  fixhub.auctions, fixhub.bids, fixhub.bidder_bans, fixhub.media_assets from public;
 revoke all on schema fixhub from anon;
 revoke all on schema fixhub from authenticated;
 revoke all on schema fixhub from public;

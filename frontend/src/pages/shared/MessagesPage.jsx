@@ -1,6 +1,6 @@
 import { Capacitor } from "@capacitor/core";
 import { Link, useLocation, useSearchParams } from "react-router-dom";
-import { AlertTriangle, Bell, Camera, ImagePlus, Inbox, LoaderCircle, Mail, MessageSquare, Paperclip, Search, Send, ShieldAlert } from "lucide-react";
+import { AlertTriangle, ArrowDown, Bell, Camera, ImagePlus, Inbox, LoaderCircle, Mail, MessageSquare, Paperclip, Phone, Search, Send, ShieldAlert } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import api from "../../api/client";
 import ChatMessageAttachments from "../../components/common/ChatMessageAttachments";
@@ -165,6 +165,10 @@ export default function MessagesPage() {
   const [actionPending, setActionPending] = useState("");
   const [updatingAlertPrefs, setUpdatingAlertPrefs] = useState(false);
   const fileInputRef = useRef(null);
+  const threadScrollRef = useRef(null);
+  const nearBottomRef = useRef(true);
+  const lastMessageCountRef = useRef(0);
+  const [showNewPill, setShowNewPill] = useState(false);
   const nativeMediaEnabled = Capacitor.isNativePlatform() && isNativeMediaAvailable();
 
   const copy = useMemo(() => getPageCopy(user, location.pathname), [location.pathname, user]);
@@ -175,7 +179,7 @@ export default function MessagesPage() {
   const activeTypingLabel = activeConversation?.typingParticipants?.[0]?.label || "";
   const contextActionTo = activeConversation?.contextType === "repair"
     ? location.pathname.startsWith("/admin")
-      ? `/admin/repairs?repair=${activeConversation.repairRequest?._id || ""}`
+      ? `/admin/repairs/${activeConversation.repairRequest?._id || ""}/messages`
       : `/repairs?repair=${activeConversation.repairRequest?._id || ""}`
     : "";
 
@@ -188,7 +192,7 @@ export default function MessagesPage() {
   }, [filterKey, incomingOrderId, incomingRepairId, refreshConversations, searchValue]);
 
   useEffect(() => {
-    if (!selectedConversationId && conversations.length) {
+    if (!selectedConversationId && conversations.length && window.matchMedia("(min-width: 1280px)").matches) {
       setSearchParams((current) => {
         const next = new URLSearchParams(current);
         next.set("conversation", conversations[0]._id);
@@ -229,6 +233,25 @@ export default function MessagesPage() {
 
     return () => window.clearTimeout(timer);
   }, [activeConversation?._id, draft, selectedFiles.length, updateTyping]);
+
+  const messageCount = activeConversation?.messages?.length || 0;
+  useEffect(() => {
+    const node = threadScrollRef.current;
+    if (!node) return;
+    if (messageCount > lastMessageCountRef.current) {
+      if (nearBottomRef.current || lastMessageCountRef.current === 0) {
+        const reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+        requestAnimationFrame(() => node.scrollTo({
+          top: node.scrollHeight,
+          behavior: reduced || lastMessageCountRef.current === 0 ? "auto" : "smooth"
+        }));
+        setShowNewPill(false);
+      } else {
+        setShowNewPill(true);
+      }
+    }
+    lastMessageCountRef.current = messageCount;
+  }, [messageCount, selectedConversationId]);
 
   function appendFiles(incomingFiles = []) {
     if (!incomingFiles.length) {
@@ -323,7 +346,7 @@ export default function MessagesPage() {
       </div>
 
       <div className="grid gap-6 xl:grid-cols-[360px_minmax(0,1fr)]">
-        <div className="glass-panel rounded-[32px] p-4 shadow-ambient">
+        <div className={`glass-panel rounded-[32px] p-4 shadow-ambient ${selectedConversationId ? "hidden xl:block" : ""}`}>
           <div className="space-y-4 border-b border-white/10 px-2 pb-4">
             <div className="flex items-center justify-between gap-3">
               <div>
@@ -343,13 +366,13 @@ export default function MessagesPage() {
               />
             </label>
 
-            <div className="flex flex-wrap gap-2">
+            <div className="fx-slide-row">
               {FILTER_OPTIONS.map((option) => (
                 <button
                   key={option.key}
                   type="button"
                   onClick={() => setFilterKey(option.key)}
-                  className={`rounded-full border px-3 py-2 text-xs transition ${
+                  className={`min-h-[40px] rounded-full border px-3 py-2 text-xs transition ${
                     filterKey === option.key ? "border-brand-400/40 bg-brand-500/15 text-white" : "border-white/10 bg-white/5 text-slate-300 hover:bg-white/10"
                   }`}
                 >
@@ -390,6 +413,9 @@ export default function MessagesPage() {
                           {conversation.contextType === "repair" ? (
                             <span className="rounded-full bg-violet-500/10 px-2 py-1 text-[10px] font-semibold uppercase tracking-[0.2em] text-violet-100">Repair</span>
                           ) : null}
+                          {conversation.isGuest ? (
+                            <span className="rounded-full bg-cyan-500/10 px-2 py-1 text-[10px] font-semibold uppercase tracking-[0.2em] text-cyan-100">Guest booking</span>
+                          ) : null}
                           {conversation.isEscalated ? (
                             <span className="rounded-full bg-amber-500/10 px-2 py-1 text-[10px] font-semibold uppercase tracking-[0.2em] text-amber-100">Escalated</span>
                           ) : null}
@@ -418,7 +444,16 @@ export default function MessagesPage() {
           </div>
         </div>
 
-        <div className="glass-panel rounded-[32px] p-5 shadow-ambient">
+        <div className={`glass-panel rounded-[32px] p-5 shadow-ambient ${selectedConversationId ? "" : "hidden xl:block"}`}>
+          {selectedConversationId ? (
+            <button
+              type="button"
+              onClick={() => setSearchParams((current) => { const next = new URLSearchParams(current); next.delete("conversation"); return next; })}
+              className="mb-4 inline-flex min-h-[44px] items-center gap-2 rounded-full border border-white/10 bg-white/5 px-4 py-2 text-sm font-semibold text-white xl:hidden"
+            >
+              ← Inbox
+            </button>
+          ) : null}
           {activeConversation ? (
             <>
               <div className="space-y-4 border-b border-white/10 pb-5">
@@ -429,9 +464,17 @@ export default function MessagesPage() {
                   </p>
                   <p className="mt-1 text-sm text-slate-400">
                     {user?.role === "admin"
-                      ? `Customer: ${activeConversation.customer?.name || activeConversation.customer?.email || "Customer"}`
+                      ? `Customer: ${activeConversation.customer?.name || activeConversation.customer?.email || "Customer"}${activeConversation.isGuest ? " (guest booking)" : ""}`
                       : "FixHub Isabela repair shop"}
                   </p>
+                  {user?.role === "admin" && activeConversation.repairRequest?.contactNumber ? (
+                    <a
+                      href={`tel:${activeConversation.repairRequest.contactNumber.replace(/[^+\d]/g, "")}`}
+                      className="mt-2 inline-flex min-h-[44px] items-center gap-1.5 rounded-full border border-emerald-300/25 bg-emerald-400/10 px-4 py-2 text-sm font-semibold text-emerald-100"
+                    >
+                      <Phone size={14} /> Call {activeConversation.repairRequest.contactNumber}
+                    </a>
+                  ) : null}
                   {contextActionTo ? (
                     <Link to={contextActionTo} className="mt-3 inline-flex rounded-full border border-white/10 bg-white/5 px-4 py-2 text-sm font-medium text-white transition hover:bg-white/10">
                       Open repair
@@ -491,10 +534,19 @@ export default function MessagesPage() {
               </div>
 
               <div className="mt-5 flex min-h-[420px] flex-col">
-                <div className="flex-1 space-y-3 overflow-y-auto overscroll-contain rounded-[28px] border border-white/10 bg-slate-950/20 p-4">
+                <div
+                    ref={threadScrollRef}
+                    onScroll={() => {
+                      const node = threadScrollRef.current;
+                      if (!node) return;
+                      nearBottomRef.current = node.scrollHeight - node.scrollTop - node.clientHeight < 90;
+                      if (nearBottomRef.current) setShowNewPill(false);
+                    }}
+                    className="fx-scroll relative flex-1 space-y-3 overflow-y-auto overscroll-contain rounded-[28px] border border-white/10 bg-slate-950/20 p-4"
+                  >
                   {activeConversation.messages?.length ? (
                     activeConversation.messages.map((message) => {
-                      const mine = String(message.sender?._id || "") === String(user?._id || "");
+                      const mine = message.senderRole === user?.role;
 
                       return (
                         <div key={message._id} className={`flex ${mine ? "justify-end" : "justify-start"}`}>
@@ -521,10 +573,23 @@ export default function MessagesPage() {
                   )}
                 </div>
 
+                {showNewPill ? (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const node = threadScrollRef.current;
+                      if (node) node.scrollTo({ top: node.scrollHeight, behavior: "smooth" });
+                      setShowNewPill(false);
+                    }}
+                    className="mx-auto mt-3 flex min-h-[40px] items-center gap-1.5 rounded-full bg-brand-500 px-4 py-2 text-xs font-bold text-white shadow-lg"
+                  >
+                    <ArrowDown size={14} /> New message
+                  </button>
+                ) : null}
                 {error ? <div className="mt-4 rounded-2xl bg-rose-500/10 px-4 py-3 text-sm text-rose-100">{error}</div> : null}
                 {actionMessage ? <div className="mt-4 rounded-2xl bg-emerald-500/10 px-4 py-3 text-sm text-emerald-100">{actionMessage}</div> : null}
 
-                <div className="mt-4 flex flex-wrap gap-2">
+                <div className="fx-slide-row mt-4">
                   {quickReplies.map((reply) => (
                     <button
                       key={reply}
@@ -537,7 +602,12 @@ export default function MessagesPage() {
                   ))}
                 </div>
 
-                <div className="mt-4 flex flex-wrap gap-2">
+                <details className="fx-more mt-3 rounded-2xl border border-white/10 bg-white/5 px-3 py-1">
+                  <summary className="text-xs text-slate-300">
+                    More actions
+                    <span className="fx-more-chevron" aria-hidden>▾</span>
+                  </summary>
+                <div className="flex flex-wrap gap-2 pb-3 pt-1">
                   <button
                     type="button"
                     disabled={actionPending === "escalate"}
@@ -621,6 +691,7 @@ export default function MessagesPage() {
                     </button>
                   ) : null}
                 </div>
+                </details>
 
                 <form
                   onSubmit={async (event) => {

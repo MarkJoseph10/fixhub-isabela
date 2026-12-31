@@ -158,7 +158,7 @@ export default function BiddingDetailPage() {
           <div className="fx-card overflow-hidden rounded-[24px]">
             <div className="relative aspect-[4/3] w-full bg-slate-900/60">
               {photo?.url ? (
-                <img src={resolveMediaUrl(photo.url)} alt={photo.alt || auction.title} className="h-full w-full object-cover" />
+                <img loading="lazy" decoding="async" src={resolveMediaUrl(photo.url)} alt={photo.alt || auction.title} className="h-full w-full object-cover" />
               ) : (
                 <div className="flex h-full w-full items-center justify-center text-slate-500">
                   <Gavel size={48} />
@@ -181,7 +181,7 @@ export default function BiddingDetailPage() {
                     aria-label={`Photo ${index + 1}`}
                     className={`h-16 w-20 shrink-0 overflow-hidden rounded-xl border-2 ${index === photoIndex ? "border-brand-500" : "border-transparent"}`}
                   >
-                    <img src={resolveMediaUrl(entry.url)} alt={entry.alt || auction.title} className="h-full w-full object-cover" />
+                    <img src={resolveMediaUrl(entry.url)} alt={entry.alt || auction.title} className="h-full w-full object-cover" loading="lazy" decoding="async" />
                   </button>
                 ))}
               </div>

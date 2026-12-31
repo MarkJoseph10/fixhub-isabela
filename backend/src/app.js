@@ -16,6 +16,7 @@ import repairRoutes from "./routes/repairRoutes.js";
 import realtimeRoutes from "./routes/realtimeRoutes.js";
 import storeSettingsRoutes from "./routes/storeSettingsRoutes.js";
 import uploadRoutes from "./routes/uploadRoutes.js";
+import { serveMediaAsset } from "./controllers/uploadController.js";
 import auctionRoutes from "./routes/auctionRoutes.js";
 import userRoutes from "./routes/userRoutes.js";
 
@@ -102,7 +103,7 @@ export function createApp() {
   // query string (realtime tickets, reset tokens) into server logs.
   morgan.token("redacted-url", (req) =>
     String(req.originalUrl || req.url || "").replace(
-      /([?&](?:token|ticket|access_token)=)[^&]*/gi,
+      /([?&](?:token|ticket|access_token|t)=)[^&]*/gi,
       "$1[redacted]"
     )
   );
@@ -191,6 +192,7 @@ export function createApp() {
   app.use("/api/users", userRoutes);
   app.use("/api/settings", storeSettingsRoutes);
   app.use("/api/uploads", uploadRoutes);
+  app.get("/api/media/:id", serveMediaAsset);
   // Bidding (Dec 30, 2026, MJ go): long-term auctions, no buy now.
   app.use("/api/auctions", auctionRoutes);
 

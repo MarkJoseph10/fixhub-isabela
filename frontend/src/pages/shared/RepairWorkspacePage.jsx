@@ -30,7 +30,8 @@ import {
   X
 } from "lucide-react";
 import { lazy, Suspense, useEffect, useMemo, useRef, useState } from "react";
-import { Link, useNavigate, useSearchParams } from "react-router-dom";
+import { Link, useNavigate, useParams, useSearchParams } from "react-router-dom";
+import AdminPageNav from "../../components/admin/AdminPageNav";
 import api from "../../api/client";
 import LoadingScreen from "../../components/common/LoadingScreen";
 // Admin-only costing/warranty/photo panel: lazy so customer repairs
@@ -62,6 +63,8 @@ import {
 } from "../../services/repairService";
 import { peso } from "../../utils/commerce";
 import { resolveMediaUrl } from "../../utils/media";
+import { compressImageFiles } from "../../utils/imageCompress";
+import RepairInlineChat from "../../components/chat/RepairInlineChat";
 import {
   REPAIR_ATTACHMENT_GROUPS,
   REPAIR_STATUS_OPTIONS,
@@ -874,6 +877,15 @@ function CollapsiblePanel({ title, description, children, defaultOpen = false })
   );
 }
 
+function MaybeCollapse({ collapse, title, description, children }) {
+  if (!collapse) return <>{children}</>;
+  return (
+    <CollapsiblePanel title={title} description={description}>
+      {children}
+    </CollapsiblePanel>
+  );
+}
+
 function StatusBadge({ status, label }) {
   return (
     <span className={classNames("inline-flex rounded-full border px-3 py-1.5 text-xs font-semibold", getRepairStatusTone(status))}>
@@ -882,7 +894,7 @@ function StatusBadge({ status, label }) {
   );
 }
 
-function QueueCard({ repairRequest, isActive, onClick, isCustomerMode = false }) {
+function QueueCard({ repairRequest, isActive, onClick, isCustomerMode = false, onAccept, onMessage, accepting = false }) {
   const isNativeApp = Capacitor.isNativePlatform();
   const flags = [
     repairRequest.queueFlags?.isUnassigned ? "Unassigned" : "",
@@ -893,16 +905,17 @@ function QueueCard({ repairRequest, isActive, onClick, isCustomerMode = false })
     repairRequest.queueFlags?.isDisputed ? "Disputed" : ""
   ].filter(Boolean);
 
+  const isNewBooking = !isCustomerMode && repairRequest.status === "pending";
   return (
-    <button
-      type="button"
-      onClick={onClick}
+    <div
       className={classNames(
         "w-full border text-left transition",
         isNativeApp ? "rounded-[20px] p-3" : "rounded-[26px] p-4",
-        isActive ? "border-brand-400/40 bg-brand-500/15" : "border-white/10 bg-white/5 hover:bg-white/10"
+        isNewBooking ? "border-emerald-300/35 bg-emerald-400/10" : isActive ? "border-brand-400/40 bg-brand-500/15" : "border-white/10 bg-white/5"
       )}
       >
+      <button type="button" onClick={onClick} className="block w-full text-left" aria-label={`View ${getRepairTitle(repairRequest)}`}>
+
         <div className="flex items-start justify-between gap-3">
           <div className="min-w-0 flex-1">
             <div className="flex flex-wrap items-center gap-2">
@@ -949,7 +962,64 @@ function QueueCard({ repairRequest, isActive, onClick, isCustomerMode = false })
           </>
         ) : null}
       </div>
-    </button>
+      </button>
+      {!isCustomerMode ? (
+        <div className="mt-3 flex flex-wrap gap-2">
+          {isNewBooking ? (
+            <button
+              type="button"
+              disabled={accepting}
+              onClick={() => onAccept?.(repairRequest)}
+              className="inline-flex min-h-[48px] flex-1 items-center justify-center gap-1.5 rounded-full bg-emerald-500 px-4 py-2.5 text-sm font-bold text-white transition hover:bg-emerald-400 disabled:opacity-60"
+            >
+              {accepting ? <LoaderCircle size={15} className="animate-spin" /> : <CheckCircle2 size={15} />}
+              Accept booking
+            </button>
+          ) : null}
+          <button
+            type="button"
+            onClick={onClick}
+            className="inline-flex min-h-[48px] flex-1 items-center justify-center gap-1.5 rounded-full bg-brand-500 px-4 py-2.5 text-sm font-semibold text-white transition hover:bg-brand-600"
+          >
+            View details
+          </button>
+          <button
+            type="button"
+            onClick={() => onMessage?.(repairRequest)}
+            aria-label="Message customer"
+            className="inline-flex min-h-[48px] items-center justify-center gap-1.5 rounded-full border border-white/15 bg-white/5 px-4 py-2.5 text-sm font-semibold text-white"
+          >
+            <MessageSquare size={15} /> Message
+          </button>
+          {repairRequest.contactNumber ? (
+            <a
+              href={`tel:${String(repairRequest.contactNumber).replace(/[^+\d]/g, "")}`}
+              aria-label={`Call ${repairRequest.contactNumber}`}
+              className="inline-flex min-h-[48px] w-12 items-center justify-center rounded-full border border-emerald-300/25 bg-emerald-400/10 text-emerald-100"
+            >
+              <Phone size={16} />
+            </a>
+          ) : null}
+        </div>
+      ) : (
+        <div className="mt-3 flex gap-2">
+          <button
+            type="button"
+            onClick={onClick}
+            className="inline-flex min-h-[48px] flex-1 items-center justify-center rounded-full bg-brand-500 px-4 py-2.5 text-sm font-semibold text-white"
+          >
+            View details
+          </button>
+          <button
+            type="button"
+            onClick={() => onMessage?.(repairRequest)}
+            className="inline-flex min-h-[48px] flex-1 items-center justify-center gap-1.5 rounded-full border border-white/15 bg-white/5 px-4 py-2.5 text-sm font-semibold text-white"
+          >
+            <MessageSquare size={15} /> Message FixHub
+          </button>
+        </div>
+      )}
+    </div>
   );
 }
 
@@ -1165,20 +1235,16 @@ function PartEditor({ value, onChange, productOptions = [] }) {
 
             return (
               <>
-          <div className="grid gap-3 md:grid-cols-2">
-            <Field label="Part name">
-              <input value={row.name} onChange={(event) => updateRow(index, "name", event.target.value)} className={inputClassName()} placeholder="Battery, screen, charging flex" />
-            </Field>
-            <Field label="Linked inventory">
-              <select value={row.linkedProductId} onChange={(event) => updateLinkedProduct(index, event.target.value)} className={inputClassName()}>
-                <option value="">No linked catalog product</option>
-                {productOptions.map((product) => <option key={product._id} value={product._id}>{product.name}</option>)}
-              </select>
-            </Field>
-            <Field label="Quantity">
+          <div className="grid grid-cols-2 gap-3">
+            <div className="col-span-2">
+              <Field label="Part name">
+                <input value={row.name} onChange={(event) => updateRow(index, "name", event.target.value)} className={inputClassName()} placeholder="Battery, screen, charging flex" />
+              </Field>
+            </div>
+            <Field label="Quantity (pcs)">
               <input type="number" min="1" value={row.quantity} onChange={(event) => updateRow(index, "quantity", event.target.value)} className={inputClassName()} />
             </Field>
-            <Field label="Cost">
+            <Field label="Cost (₱)">
               <input type="number" min="0" step="0.01" value={row.cost} onChange={(event) => updateRow(index, "cost", event.target.value)} className={inputClassName()} />
             </Field>
           </div>
@@ -1219,9 +1285,14 @@ function PartEditor({ value, onChange, productOptions = [] }) {
               ) : null}
             </div>
           ) : null}
-          <Field label="Part note">
-            <input value={row.note} onChange={(event) => updateRow(index, "note", event.target.value)} className={inputClassName()} placeholder="Supplier, replacement version, compatibility note" />
-          </Field>
+          <details className="mt-3 rounded-2xl border border-white/10 bg-white/5 p-3">
+            <summary className="cursor-pointer text-sm font-semibold text-white">More options (part note)</summary>
+            <div className="mt-3">
+              <Field label="Part note (optional)">
+                <input value={row.note} onChange={(event) => updateRow(index, "note", event.target.value)} className={inputClassName()} placeholder="Supplier, replacement version, compatibility note" />
+              </Field>
+            </div>
+          </details>
           <div className="mt-3 flex justify-end">
             <button type="button" onClick={() => removeRow(index)} className="rounded-full border border-rose-400/20 bg-rose-500/10 px-3 py-2 text-xs font-semibold text-rose-100">
               Remove part
@@ -1275,7 +1346,8 @@ function HistoryList({ title, items = [], emptyLabel = "No history yet.", tone =
   );
 }
 
-export default function RepairWorkspacePage({ mode = "customer" }) {
+export default function RepairWorkspacePage({ mode = "customer", adminView = "", detailTab = "overview" }) {
+  const routeParams = useParams();
   const { user } = useAuth();
   const { openRepairChat } = useChat();
   const navigate = useNavigate();
@@ -1287,6 +1359,28 @@ export default function RepairWorkspacePage({ mode = "customer" }) {
     const conversationId = result?.conversation?._id;
     const base = mode === "admin" ? "/admin/messages" : "/messages";
     navigate(conversationId ? `${base}?conversation=${conversationId}` : base);
+  }
+  // One-tap accept: confirm the booking and move it to reviewing, so
+  // a new booking needs a single tap from the list or dashboard.
+  async function handleAcceptBooking(repair) {
+    setBusyKey(`accept-${repair._id}`);
+    setError("");
+    setMessage("");
+    try {
+      await api.patch(`/repairs/${repair._id}/booking-confirmation`, {
+        bookingConfirmationStatus: "confirmed"
+      });
+      const { data } = await api.patch(`/repairs/${repair._id}/status`, {
+        status: "reviewing",
+        note: "Booking accepted. Unit will be checked first."
+      });
+      if (data.repairRequest) syncUpdatedRepair(data.repairRequest);
+      setMessage(`Booking accepted: ${repair.requestNumber || getRepairTitle(repair)}. Message the customer or start diagnosis.`);
+    } catch (requestError) {
+      setError(extractErrorMessage(requestError, "Booking could not be accepted. Try again."));
+    } finally {
+      setBusyKey("");
+    }
   }
   const isNativeApp = Capacitor.isNativePlatform();
   const [searchParams, setSearchParams] = useSearchParams();
@@ -1329,7 +1423,12 @@ export default function RepairWorkspacePage({ mode = "customer" }) {
   const isCustomerMode = mode === "customer";
   const isAdminMode = mode === "admin";
   const isSellerMode = mode === "seller";
-  const repairParam = searchParams.get("repair") || "";
+  // Dec 31 IA pass: admin repairs split into a list page and one detail
+  // page per job with tab routes. Customer/seller keep the combined page.
+  const isAdminList = isAdminMode && adminView === "list";
+  const isAdminDetail = isAdminMode && adminView === "detail";
+  const showTab = (tab) => !isAdminDetail || detailTab === tab;
+  const repairParam = isAdminDetail ? routeParams.id || "" : searchParams.get("repair") || "";
 
   const pageCopy = useMemo(() => {
     if (isAdminMode) {
@@ -1447,6 +1546,18 @@ export default function RepairWorkspacePage({ mode = "customer" }) {
   }, [mode]);
 
   useEffect(() => {
+    if (isAdminList && repairParam) {
+      navigate(`/admin/repairs/${repairParam}/overview`, { replace: true });
+      return;
+    }
+    if (isAdminMode) {
+      if (isAdminDetail && repairParam && !repairRequests.some((r) => String(r._id) === String(repairParam))) {
+        fetchRepairRequest(repairParam)
+          .then((repairRequest) => setRepairRequests((current) => upsertRepair(current, repairRequest)))
+          .catch(() => setError("That repair link could not be opened. It may have been removed, or you may not have access to it."));
+      }
+      return;
+    }
     if (!repairRequests.length) return;
     if (!repairParam) {
       setSearchParams((current) => {
@@ -1467,7 +1578,7 @@ export default function RepairWorkspacePage({ mode = "customer" }) {
           setError("That repair link could not be opened. It may have been removed, or you may not have access to it.");
         });
     }
-  }, [repairParam, repairRequests, setSearchParams]);
+  }, [isAdminDetail, isAdminList, isAdminMode, navigate, repairParam, repairRequests, setSearchParams]);
 
   useEffect(() => {
     if (!selectedRepair) return;
@@ -1541,6 +1652,10 @@ export default function RepairWorkspacePage({ mode = "customer" }) {
   }, [managedServicePointSeller, managedServicePointSellerId, managedServicePoints]);
 
   function setSelectedRepairId(nextRepairId) {
+    if (isAdminMode) {
+      if (nextRepairId) navigate(`/admin/repairs/${nextRepairId}/overview`);
+      return;
+    }
     setSearchParams((current) => {
       const next = new URLSearchParams(current);
       if (nextRepairId) next.set("repair", nextRepairId);
@@ -1565,7 +1680,7 @@ export default function RepairWorkspacePage({ mode = "customer" }) {
         ))
       }));
     }
-    setSelectedRepairId(nextRepair._id);
+    if (!isAdminMode) setSelectedRepairId(nextRepair._id);
     setSlotDrafts(buildSlotDrafts(nextRepair));
   }
 
@@ -1593,7 +1708,7 @@ export default function RepairWorkspacePage({ mode = "customer" }) {
     Object.entries(bookingForm).forEach(([key, value]) => {
       payload.set(key, value);
     });
-    bookingFiles.forEach((file) => payload.append("attachments", file));
+    (await compressImageFiles(bookingFiles)).forEach((file) => payload.append("attachments", file));
 
     const result = await runAction("create-booking", () => createRepairRequest(payload), "Repair booking submitted.");
     if (result?.repairRequest) {
@@ -1606,7 +1721,7 @@ export default function RepairWorkspacePage({ mode = "customer" }) {
   async function handleAttachmentUpload(category, files) {
     if (!selectedRepair?._id || !files.length) return false;
     const payload = new FormData();
-    files.forEach((file) => payload.append("attachments", file));
+    (await compressImageFiles(files)).forEach((file) => payload.append("attachments", file));
     const result = await runAction(`upload-${category}`, () => uploadRepairAttachments(selectedRepair._id, category, payload), "Repair attachments uploaded.");
     return Boolean(result?.repairRequest);
   }
@@ -1654,15 +1769,26 @@ export default function RepairWorkspacePage({ mode = "customer" }) {
     if (isCustomerMode) {
       return group.uploadCategory === "reported_issue";
     }
-
-    return true;
+    if (isAdminDetail && detailTab === "diagnosis") {
+      return ["diagnosis", "before_repair"].includes(group.uploadCategory);
+    }
+    if (isAdminDetail && detailTab === "warranty") {
+      return ["after_repair", "proof_of_completion"].includes(group.uploadCategory);
+    }
+    return !isAdminDetail;
   });
   const attachmentGalleryGroups = REPAIR_ATTACHMENT_GROUPS
     .map((group) => ({
       ...group,
       attachments: selectedRepair?.attachments?.[group.key] || []
     }))
-    .filter((group) => group.attachments.length);
+    .filter((group) => group.attachments.length)
+    .filter((group) => {
+      if (!isAdminDetail) return true;
+      if (detailTab === "customer") return group.key === "reportedIssue";
+      if (detailTab === "warranty") return group.key !== "reportedIssue";
+      return false;
+    });
   const draftQuoteTotal = safeNumber(quoteForm.laborFee) + safeNumber(quoteForm.partsFee) + safeNumber(quoteForm.otherFee);
   const slotStatusSummary = buildSlotStatusSummary(selectedRepair?.availableSlots || []);
   const customerLatestUpdate = getCustomerLatestUpdate(selectedRepair);
@@ -1685,6 +1811,8 @@ export default function RepairWorkspacePage({ mode = "customer" }) {
       ? { label: "Dispute", value: "Open and waiting for admin resolution", tone: "rose" }
       : { label: "Dispute", value: "No active dispute", tone: "white" }
   ];
+
+  const alertSignals = queueSignals.filter((signal) => signal.tone === "rose" || signal.tone === "amber");
 
   function updateSlotDraft(slotId, field, nextValue) {
     setSlotDrafts((current) => ({
@@ -1737,6 +1865,18 @@ export default function RepairWorkspacePage({ mode = "customer" }) {
       return;
     }
 
+    if (isAdminMode) {
+      const tabMap = {
+        approve_quote: "payment", prepare_quote: "payment",
+        book_slot: "overview", manage_slots: "overview",
+        upload_proof: "diagnosis", update_diagnosis: "diagnosis",
+        claim_with_otp: "overview", rate_service: "history",
+        manage_service_points: "customer", update_workflow_stage: "overview",
+        assign_repair: "customer", override_status: "overview", review_audit: "history"
+      };
+      navigate(`/admin/repairs/${selectedRepair._id}/${tabMap[actionKey] || "overview"}`);
+      return;
+    }
     const sectionMap = {
       approve_quote: "repair-quote",
       book_slot: "repair-schedule",
@@ -1758,6 +1898,57 @@ export default function RepairWorkspacePage({ mode = "customer" }) {
 
   return (
     <div className={classNames("space-y-6 pb-10", isCustomerMode ? "page-shell py-6 sm:py-10" : "", isNativeApp ? "space-y-4 pb-28" : "")}>
+      {isAdminMode ? (
+        <div className="space-y-4">
+          <div className="flex flex-wrap items-start justify-between gap-3">
+            <div className="min-w-0">
+              <p className="fx-eyebrow">{isAdminDetail ? "Repair job" : "Admin"}</p>
+              <h1 className="mt-1 truncate text-2xl font-black tracking-tight text-white sm:text-3xl">
+                {isAdminDetail ? (selectedRepair ? getRepairTitle(selectedRepair) : "Repair job") : "Repairs"}
+              </h1>
+              <p className="mt-1 text-sm text-slate-400">
+                {isAdminDetail
+                  ? selectedRepair
+                    ? `${selectedRepair.requestNumber} · ${selectedRepair.customerName || selectedRepair.customer?.name || "Customer"} · ${selectedRepair.contactNumber || "no contact number"}`
+                    : "Loading this repair..."
+                  : "Tap a job to open it. Each part of the job has its own page."}
+              </p>
+            </div>
+            <div className="flex flex-wrap gap-2">
+              {isAdminDetail && selectedRepair ? (
+                <>
+                  <button type="button" onClick={() => printRepairReceipt(selectedRepair)} className="inline-flex min-h-[44px] items-center gap-2 rounded-full border border-white/10 bg-white/5 px-4 py-2 text-sm text-white transition hover:bg-white/10">
+                    <Printer size={15} /> Receipt
+                  </button>
+                  <button type="button" onClick={async () => { try { await navigator.clipboard.writeText(selectedRepair.requestNumber || ""); setMessage(`Copied ${selectedRepair.requestNumber}`); } catch { setError(`Copy failed. Request number: ${selectedRepair.requestNumber || "not available"}`); } }} className="inline-flex min-h-[44px] items-center gap-2 rounded-full border border-white/10 bg-white/5 px-4 py-2 text-sm text-white transition hover:bg-white/10">
+                    <Copy size={15} /> Copy ID
+                  </button>
+                </>
+              ) : null}
+              <button type="button" onClick={() => loadWorkspaceData({ silent: true }).catch(() => {})} className="inline-flex min-h-[44px] items-center gap-2 rounded-full border border-white/10 bg-white/5 px-4 py-2 text-sm text-white transition hover:bg-white/10">
+                {refreshing ? <LoaderCircle size={15} className="animate-spin" /> : <RefreshCcw size={15} />}
+                Refresh
+              </button>
+            </div>
+          </div>
+          {isAdminDetail ? (
+            <AdminPageNav
+              backTo="/admin/repairs"
+              backLabel="All repairs"
+              ariaLabel="Repair job pages"
+              items={[
+                ["overview", "Overview / Status"],
+                ["customer", "Customer / Unit"],
+                ["diagnosis", "Diagnosis / Parts"],
+                ["payment", "Payment / Costing"],
+                ["warranty", "Warranty / Photos"],
+                ["messages", "Messages / Templates"],
+                ["history", "History"]
+              ].map(([tab, label]) => ({ to: `/admin/repairs/${repairParam}/${tab}`, label }))}
+            />
+          ) : null}
+        </div>
+      ) : (
       <section className={classNames("glass-panel rounded-[32px] p-6 shadow-ambient", isNativeApp ? "rounded-[28px] p-4" : "")}>
         <div className="flex flex-col gap-4 xl:flex-row xl:items-end xl:justify-between">
           <div>
@@ -1779,7 +1970,9 @@ export default function RepairWorkspacePage({ mode = "customer" }) {
           </div>
         </div>
       </section>
+      )}
 
+      {!isAdminMode ? (
       <section className={classNames("grid gap-4 sm:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-6", isNativeApp ? "grid-cols-2 gap-3" : "")}>
         {statCards.map((card) => (
           <MetricCard
@@ -1793,6 +1986,7 @@ export default function RepairWorkspacePage({ mode = "customer" }) {
           />
         ))}
       </section>
+      ) : null}
 
       {error ? <div className="rounded-2xl bg-rose-500/10 px-4 py-3 text-sm text-rose-100">{error}</div> : null}
       {message ? <div className="rounded-2xl bg-emerald-500/10 px-4 py-3 text-sm text-emerald-100">{message}</div> : null}
@@ -1897,7 +2091,8 @@ export default function RepairWorkspacePage({ mode = "customer" }) {
         </SectionCard>
       ) : null}
 
-      <div className={classNames("grid gap-6 xl:grid-cols-[340px_minmax(0,1fr)]", isNativeApp ? "gap-4" : "")}>
+      <div className={classNames("grid gap-6", isAdminMode ? "" : "xl:grid-cols-[340px_minmax(0,1fr)]", isNativeApp ? "gap-4" : "")}>
+        {!isAdminDetail ? (
         <aside className="space-y-4">
           <SectionCard
             eyebrow={isCustomerMode ? "Your repairs" : "Repair queue"}
@@ -1921,7 +2116,7 @@ export default function RepairWorkspacePage({ mode = "customer" }) {
               </div>
               <div>
                 <p className="text-xs uppercase tracking-[0.24em] text-slate-500">Quick queue filters</p>
-                <div className={classNames("mt-3 flex flex-wrap gap-2", isNativeApp ? "gap-1.5" : "")}>
+                <div className="fx-slide-row mt-3">
                   {queueQuickFilters.map((filterOption) => (
                     <button
                       key={filterOption.key}
@@ -1944,7 +2139,7 @@ export default function RepairWorkspacePage({ mode = "customer" }) {
             </div>
           </SectionCard>
 
-            <div className="space-y-3">
+            <div className={isAdminList ? "grid gap-3 md:grid-cols-2 2xl:grid-cols-3" : "space-y-3"}>
               {visibleRepairs.map((repairRequest) => (
                 <QueueCard
                   key={repairRequest._id}
@@ -1952,6 +2147,12 @@ export default function RepairWorkspacePage({ mode = "customer" }) {
                   isCustomerMode={isCustomerMode}
                   isActive={String(repairRequest._id) === String(repairParam)}
                   onClick={() => setSelectedRepairId(repairRequest._id)}
+                  onAccept={handleAcceptBooking}
+                  accepting={busyKey === `accept-${repairRequest._id}`}
+                  onMessage={(repair) => {
+                    if (mode === "admin") navigate(`/admin/repairs/${repair._id}/messages`);
+                    else handleOpenRepairChat(repair);
+                  }}
                 />
               ))}
             {repairListEmptyState ? (
@@ -1961,10 +2162,88 @@ export default function RepairWorkspacePage({ mode = "customer" }) {
             ) : null}
           </div>
         </aside>
+        ) : null}
 
+        {!isAdminList ? (
         <main className={classNames("space-y-6", isNativeApp ? "space-y-4" : "")}>
           {selectedRepair ? (
             <>
+              {isAdminDetail && detailTab === "overview" ? (
+                <section className="fx-card rounded-[24px] p-4" aria-label="Next action">
+                  <p className="fx-eyebrow">Next action</p>
+                  <div className="mt-2 flex flex-wrap items-center gap-2">
+                    {selectedRepair.status === "pending" ? (
+                      <button
+                        type="button"
+                        disabled={busyKey === `accept-${selectedRepair._id}`}
+                        onClick={() => handleAcceptBooking(selectedRepair)}
+                        className="inline-flex min-h-[52px] flex-1 items-center justify-center gap-2 rounded-full bg-emerald-500 px-5 py-3 text-sm font-bold text-white disabled:opacity-60 sm:flex-none sm:px-7"
+                      >
+                        {busyKey === `accept-${selectedRepair._id}` ? <LoaderCircle size={16} className="animate-spin" /> : <CheckCircle2 size={16} />}
+                        Accept booking
+                      </button>
+                    ) : selectedRepair.status === "reviewing" ? (
+                      <Link to={`/admin/repairs/${selectedRepair._id}/diagnosis`} className="inline-flex min-h-[52px] flex-1 items-center justify-center gap-2 rounded-full bg-brand-500 px-5 py-3 text-sm font-bold text-white sm:flex-none sm:px-7">
+                        <Wrench size={16} /> Start diagnosis
+                      </Link>
+                    ) : ["approved", "scheduled"].includes(selectedRepair.status) ? (
+                      <button
+                        type="button"
+                        disabled={busyKey === "next-status"}
+                        onClick={() => runAction("next-status", () => updateRepairStatus(selectedRepair._id, { status: "in_progress", note: "Repair started." }), "Repair started.")}
+                        className="inline-flex min-h-[52px] flex-1 items-center justify-center gap-2 rounded-full bg-brand-500 px-5 py-3 text-sm font-bold text-white disabled:opacity-60 sm:flex-none sm:px-7"
+                      >
+                        <Wrench size={16} /> Start repair
+                      </button>
+                    ) : ["in_progress", "waiting_parts"].includes(selectedRepair.status) ? (
+                      <button
+                        type="button"
+                        disabled={busyKey === "next-status"}
+                        onClick={() => runAction("next-status", () => updateRepairStatus(selectedRepair._id, { status: "ready_for_pickup", note: "Unit is ready for pickup." }), "Marked ready for pickup. Message the customer.")}
+                        className="inline-flex min-h-[52px] flex-1 items-center justify-center gap-2 rounded-full bg-emerald-500 px-5 py-3 text-sm font-bold text-white disabled:opacity-60 sm:flex-none sm:px-7"
+                      >
+                        <CheckCircle2 size={16} /> Ready for pickup
+                      </button>
+                    ) : selectedRepair.status === "ready_for_pickup" ? (
+                      <Link to={`/admin/repairs/${selectedRepair._id}/payment`} className="inline-flex min-h-[52px] flex-1 items-center justify-center gap-2 rounded-full bg-emerald-500 px-5 py-3 text-sm font-bold text-white sm:flex-none sm:px-7">
+                        <CreditCard size={16} /> Payment / complete
+                      </Link>
+                    ) : selectedRepair.status === "quoted" ? (
+                      <Link to={`/admin/repairs/${selectedRepair._id}/messages`} className="inline-flex min-h-[52px] flex-1 items-center justify-center gap-2 rounded-full bg-brand-500 px-5 py-3 text-sm font-bold text-white sm:flex-none sm:px-7">
+                        <MessageSquare size={16} /> Message customer about quote
+                      </Link>
+                    ) : (
+                      <span className="text-sm text-slate-300">No urgent action for this status.</span>
+                    )}
+                    <Link
+                      to={`/admin/repairs/${selectedRepair._id}/customer`}
+                      className="inline-flex min-h-[52px] items-center justify-center rounded-full border border-white/15 bg-white/5 px-4 py-3 text-sm font-semibold text-white"
+                    >
+                      Customer / unit
+                    </Link>
+                    <Link
+                      to={`/admin/repairs/${selectedRepair._id}/messages`}
+                      className="inline-flex min-h-[52px] items-center justify-center gap-1.5 rounded-full border border-white/15 bg-white/5 px-4 py-3 text-sm font-semibold text-white"
+                    >
+                      <MessageSquare size={15} /> Message
+                    </Link>
+                    {selectedRepair.contactNumber ? (
+                      <a
+                        href={`tel:${String(selectedRepair.contactNumber).replace(/[^+\d]/g, "")}`}
+                        aria-label={`Call ${selectedRepair.contactNumber}`}
+                        className="inline-flex min-h-[52px] w-[52px] items-center justify-center rounded-full border border-emerald-300/25 bg-emerald-400/10 text-emerald-100"
+                      >
+                        <Phone size={17} />
+                      </a>
+                    ) : null}
+                  </div>
+                  <p className="mt-2 text-xs text-slate-400">
+                    {getRepairTitle(selectedRepair)} • {selectedRepair.requestNumber} • {selectedRepair.customerName || selectedRepair.customer?.name || "Customer"}
+                    {selectedRepair.attachments?.reportedIssue?.length ? ` • ${selectedRepair.attachments.reportedIssue.length} customer picture(s) in Customer / unit` : ""}
+                  </p>
+                </section>
+              ) : null}
+              {showTab("overview") && !isAdminDetail ? (
               <SectionCard
                 sectionId="repair-detail"
                 eyebrow={isCustomerMode ? "Your repair at a glance" : "Repair detail"}
@@ -2163,6 +2442,7 @@ export default function RepairWorkspacePage({ mode = "customer" }) {
                       {selectedRepair.dispute?.status === "open" ? <span className="rounded-full border border-rose-400/20 bg-rose-500/10 px-3 py-1.5 text-xs text-rose-100">Dispute open</span> : null}
                       {selectedRepair.claim?.hasOtp || selectedRepair.claim?.otp ? <span className="rounded-full border border-cyan-400/20 bg-cyan-500/10 px-3 py-1.5 text-xs text-cyan-100">Claim code ready</span> : null}
                     </div>
+                    {!isAdminDetail ? (
                     <div className="mt-5 grid gap-4 xl:grid-cols-3">
                       <div className="rounded-[24px] border border-white/10 bg-white/5 p-4">
                         <p className="text-xs uppercase tracking-[0.2em] text-slate-500">Device and issue</p>
@@ -2194,21 +2474,60 @@ export default function RepairWorkspacePage({ mode = "customer" }) {
                         </div>
                       </div>
                     </div>
+                    ) : null}
                   </>
                 )}
               </SectionCard>
+              ) : null}
 
-              {!isCustomerMode ? (
+              {isAdminDetail && detailTab === "customer" ? (
+                <SectionCard
+                  eyebrow="Customer / Unit"
+                  title="Who and what unit"
+                  description="Customer contact and the exact unit received. Confirmation and reported photos are below."
+                >
+                  <div className="grid gap-4 xl:grid-cols-2">
+                    <div className="rounded-[24px] border border-white/10 bg-white/5 p-4">
+                      <p className="text-xs uppercase tracking-[0.2em] text-slate-500">Customer</p>
+                      <div className="mt-3 space-y-3 text-sm text-slate-300">
+                        <p>Name: {selectedRepair.customerName || selectedRepair.customer?.name || selectedRepair.customer?.email || "Customer"}</p>
+                        <p>Primary contact: {selectedRepair.contactNumber || "Not set"}</p>
+                        <p>Alternate: {selectedRepair.alternateContact || "Not provided"}</p>
+                        <p>Service method: {humanizePickupMethod(selectedRepair.pickupMethod)}</p>
+                        <p>Schedule: {getRepairScheduleLabel(selectedRepair)}</p>
+                      </div>
+                      {selectedRepair.contactNumber ? (
+                        <a href={`tel:${selectedRepair.contactNumber}`} className="mt-4 inline-flex min-h-[44px] items-center gap-2 rounded-full bg-brand-500 px-4 py-2 text-sm font-semibold text-white">
+                          <Phone size={15} /> Call customer
+                        </a>
+                      ) : null}
+                    </div>
+                    <div className="rounded-[24px] border border-white/10 bg-white/5 p-4">
+                      <p className="text-xs uppercase tracking-[0.2em] text-slate-500">Unit and issue</p>
+                      <p className="mt-3 text-lg font-semibold text-white">{getRepairTitle(selectedRepair)}</p>
+                      <p className="mt-3 text-sm leading-7 text-slate-300">{selectedRepair.issueDescription}</p>
+                      <div className="mt-4 space-y-2 text-sm text-slate-400">
+                        <p>Type: {selectedRepair.device?.type || "Not set"}</p>
+                        <p>Serial: {selectedRepair.device?.serialNumber || "Not set"}</p>
+                        <p>Color: {selectedRepair.device?.color || "Not set"}</p>
+                        <p>Accessories: {selectedRepair.device?.accessories || "Not listed"}</p>
+                      </div>
+                    </div>
+                  </div>
+                </SectionCard>
+              ) : null}
+
+              {!isCustomerMode && showTab("overview") && (!isAdminDetail || alertSignals.length) ? (
                 <SectionCard
                   sectionId="repair-queue-intelligence"
                   eyebrow="Queue intelligence"
-                  title={isAdminMode ? "Oversight signals for this repair" : "Daily desk signals for this repair"}
+                  title={isAdminDetail ? "Needs attention" : isAdminMode ? "Oversight signals for this repair" : "Daily desk signals for this repair"}
                   description={isAdminMode
                     ? "Use these status signals to decide whether this booking needs assignment, intervention, or a faster handoff."
                     : "These signals keep your store focused on the next operational step without mixing in admin-only controls."}
                 >
                   <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-3">
-                    {queueSignals.map((signal) => (
+                    {(isAdminDetail ? alertSignals : queueSignals).map((signal) => (
                       <div
                         key={signal.label}
                         className={classNames(
@@ -2270,29 +2589,7 @@ export default function RepairWorkspacePage({ mode = "customer" }) {
                     </SectionCard>
                   ) : null}
 
-                  {isAdminMode ? (
-                    <SectionCard
-                      sectionId="repair-shop-workflow"
-                      eyebrow="Shop workflow"
-                      title="Solo repair workflow"
-                      description="Check the unit, send an accurate quote, plan slots, upload proof, and finalize with parts, payment, and warranty notes."
-                    >
-                      <div className="grid gap-3 md:grid-cols-2">
-                        {[
-                          "Upload diagnosis proof before quoting so the customer sees real findings.",
-                          "Keep slots realistic and block unavailable time to avoid overlap.",
-                          "Finalize the repair with parts, payment, warranty, and release notes.",
-                          "Use repair chat for clarifications instead of sending customers away from the booking."
-                        ].map((tip) => (
-                          <div key={tip} className="rounded-[22px] border border-white/10 bg-white/5 p-4 text-sm leading-6 text-slate-300">
-                            {tip}
-                          </div>
-                        ))}
-                      </div>
-                    </SectionCard>
-                  ) : null}
-
-                  {isAdminMode && canManageWorkflowStatus ? (
+                  {isAdminMode && canManageWorkflowStatus && showTab("overview") ? (
                     <SectionCard
                       sectionId="repair-workflow-stage"
                       eyebrow="Workflow stage"
@@ -2310,20 +2607,33 @@ export default function RepairWorkspacePage({ mode = "customer" }) {
                           );
                         }}
                       >
-                        <div className="grid gap-4 md:grid-cols-2">
-                          <Field label="Repair status">
-                            <select value={workflowStatusValue} onChange={(event) => setWorkflowStatusValue(event.target.value)} className={inputClassName()}>
-                              <option value="reviewing">Reviewing / triage</option>
-                              <option value="scheduled">Scheduled</option>
-                              <option value="in_progress">In progress</option>
-                              <option value="waiting_parts">Waiting parts</option>
-                              <option value="ready_for_pickup">Ready for pickup</option>
-                            </select>
-                          </Field>
-                          <Field label="Desk note">
-                            <input value={workflowStatusNote} onChange={(event) => setWorkflowStatusNote(event.target.value)} className={inputClassName()} placeholder="Waiting LCD stock, testing after repair" />
-                          </Field>
+                        <div>
+                          <p className="mb-2 text-sm font-medium text-slate-200">Repair status (tap one)</p>
+                          <div className="flex flex-wrap gap-2">
+                            {[
+                              ["reviewing", "Reviewing / triage"],
+                              ["scheduled", "Scheduled"],
+                              ["in_progress", "In progress"],
+                              ["waiting_parts", "Waiting parts"],
+                              ["ready_for_pickup", "Ready for pickup"]
+                            ].map(([value, label]) => (
+                              <button
+                                key={value}
+                                type="button"
+                                aria-pressed={workflowStatusValue === value}
+                                onClick={() => setWorkflowStatusValue(value)}
+                                className={workflowStatusValue === value
+                                  ? "min-h-[44px] rounded-full bg-brand-500 px-4 py-2 text-sm font-semibold text-white"
+                                  : "min-h-[44px] rounded-full border border-white/10 bg-white/5 px-4 py-2 text-sm text-white transition hover:bg-white/10"}
+                              >
+                                {label}
+                              </button>
+                            ))}
+                          </div>
                         </div>
+                        <Field label="Desk note (optional)">
+                          <input value={workflowStatusNote} onChange={(event) => setWorkflowStatusNote(event.target.value)} className={inputClassName()} placeholder="Waiting LCD stock, testing after repair" />
+                        </Field>
                         <div className="flex justify-end">
                           <button
                             type="submit"
@@ -2338,13 +2648,14 @@ export default function RepairWorkspacePage({ mode = "customer" }) {
                     </SectionCard>
                   ) : null}
 
-                  {isAdminMode ? (
+                  {isAdminMode && showTab("overview") ? (
                     <SectionCard
                       sectionId="repair-admin-controls"
                       eyebrow="Admin controls"
                       title="Status override"
                       description="Use only for corrections or recovery after a workflow mistake. Normal stage changes are in the workflow panel above."
                     >
+                      <CollapsiblePanel title="Advanced: hard status override" description="Open only to correct a workflow mistake.">
                       <div className="mb-4 grid gap-3 md:grid-cols-3">
                         <div className="rounded-[22px] border border-white/10 bg-white/5 p-4">
                           <p className="text-xs uppercase tracking-[0.28em] text-slate-400">Customer</p>
@@ -2396,17 +2707,19 @@ export default function RepairWorkspacePage({ mode = "customer" }) {
                           </div>
                         </form>
                       </div>
+                      </CollapsiblePanel>
                     </SectionCard>
                   ) : null}
 
 
+                  {showTab("payment") ? (
                   <SectionCard
                     sectionId="repair-quote"
                     eyebrow="Quotation"
                     title={isCustomerMode ? "Estimate and your approval" : "Repair estimate and customer approval"}
                     description={canManageQuote ? "Prepare the estimate here after check-up. The customer approves or rejects it before repair starts." : isCustomerMode ? "Check the latest estimate, see the total amount, and approve or reject it here when your decision is needed." : "Review the latest repair estimate and respond if approval is waiting."}
                   >
-                    <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-4">
+                    <div className="grid grid-cols-2 gap-3 xl:grid-cols-4">
                       <DetailMeta label="Quote status" value={selectedRepair.quote?.status || "none"} icon={CreditCard} />
                       <DetailMeta label="Approved amount" value={peso(selectedRepair.quote?.approvedAmount || selectedRepair.quote?.total || 0)} icon={FileText} />
                       <DetailMeta label="Estimated completion" value={selectedRepair.quote?.estimatedCompletionAt ? formatRepairDateTime(selectedRepair.quote.estimatedCompletionAt) : "Not set"} icon={CalendarRange} />
@@ -2432,17 +2745,17 @@ export default function RepairWorkspacePage({ mode = "customer" }) {
                         }}
                       >
                         <p className="text-sm font-semibold text-white">Prepare or update quote</p>
-                        <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-4">
-                          <Field label="Labor fee">
+                        <div className="grid grid-cols-2 gap-3 xl:grid-cols-4">
+                          <Field label="Labor fee (₱)">
                             <input type="number" min="0" step="0.01" value={quoteForm.laborFee} onChange={(event) => setQuoteForm((current) => ({ ...current, laborFee: event.target.value }))} className={inputClassName()} />
                           </Field>
-                          <Field label="Parts fee">
+                          <Field label="Parts fee (₱)">
                             <input type="number" min="0" step="0.01" value={quoteForm.partsFee} onChange={(event) => setQuoteForm((current) => ({ ...current, partsFee: event.target.value }))} className={inputClassName()} />
                           </Field>
-                          <Field label="Other fee">
+                          <Field label="Other fee (₱)">
                             <input type="number" min="0" step="0.01" value={quoteForm.otherFee} onChange={(event) => setQuoteForm((current) => ({ ...current, otherFee: event.target.value }))} className={inputClassName()} />
                           </Field>
-                          <Field label="Draft total">
+                          <Field label="Draft total (₱)">
                             <div className="rounded-2xl border border-white/10 bg-slate-950/30 px-4 py-3 text-sm font-semibold text-white">
                               {peso(draftQuoteTotal)}
                             </div>
@@ -2460,16 +2773,15 @@ export default function RepairWorkspacePage({ mode = "customer" }) {
                               {paymentMethodOptions.map((option) => <option key={option.value} value={option.value}>{option.label}</option>)}
                             </select>
                           </Field>
-                          <Field label="Payment reference">
+                          <Field label="Payment reference (optional)">
                             <input value={quoteForm.paymentReference} onChange={(event) => setQuoteForm((current) => ({ ...current, paymentReference: event.target.value }))} className={inputClassName()} placeholder="Receipt, transfer, memo" />
                           </Field>
                         </div>
-                        <Field label="Quote note">
-                          <textarea value={quoteForm.notes} onChange={(event) => setQuoteForm((current) => ({ ...current, notes: event.target.value }))} rows={4} className={inputClassName("min-h-[120px]")} placeholder="Explain labor scope, expected replacement parts, and what the customer should approve." />
-                        </Field>
-                        <Field label="Technician note">
-                          <textarea value={quoteForm.technicianNotes} onChange={(event) => setQuoteForm((current) => ({ ...current, technicianNotes: event.target.value }))} rows={4} className={inputClassName("min-h-[120px]")} placeholder="Internal note or diagnosis summary before quote approval." />
-                        </Field>
+                        <CollapsiblePanel title="More options" description="Quote note for the customer (optional).">
+                          <Field label="Quote note (optional)">
+                            <textarea value={quoteForm.notes} onChange={(event) => setQuoteForm((current) => ({ ...current, notes: event.target.value }))} rows={3} className={inputClassName("min-h-[100px]")} placeholder="Explain labor scope, expected replacement parts, and what the customer should approve." />
+                          </Field>
+                        </CollapsiblePanel>
                         <div className="flex justify-end">
                           <button type="submit" disabled={busyKey === "repair-quote-save"} className="inline-flex items-center gap-2 rounded-full bg-brand-500 px-4 py-2 text-sm font-semibold text-white transition hover:bg-brand-600 disabled:cursor-not-allowed disabled:opacity-60">
                             {busyKey === "repair-quote-save" ? <LoaderCircle size={15} className="animate-spin" /> : <CreditCard size={15} />}
@@ -2509,15 +2821,16 @@ export default function RepairWorkspacePage({ mode = "customer" }) {
                       </div>
                     ) : null}
                   </SectionCard>
+                  ) : null}
 
-                  {(canManageSlots || (isCustomerMode && availableSlots.length)) ? (
+                  {showTab("overview") && (canManageSlots || (isCustomerMode && availableSlots.length)) ? (
                     <SectionCard
                       sectionId="repair-schedule"
                       eyebrow="Schedule"
                       title={isCustomerMode ? "Choose your repair time" : "Scheduling and booking slots"}
                       description={isCustomerMode ? "Once the estimate is approved, choose the available repair time that works best for you." : "The shop can offer, block, edit, or cancel time slots. Overlap protection is enforced on the server, and customers can book the exact slot that matches the approved repair flow."}
                     >
-                      {canManageSlots ? (
+                      {canManageSlots && !isAdminDetail ? (
                         <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-4">
                           <div className="rounded-[22px] border border-emerald-400/20 bg-emerald-500/10 p-4">
                             <p className="text-xs uppercase tracking-[0.28em] text-emerald-100/80">Available</p>
@@ -2542,7 +2855,7 @@ export default function RepairWorkspacePage({ mode = "customer" }) {
                         </div>
                       ) : null}
 
-                      {canManageSlots ? (
+                      {canManageSlots && !isAdminDetail ? (
                         <div className="mt-4 rounded-[22px] border border-cyan-400/20 bg-cyan-500/10 p-4 text-sm leading-7 text-cyan-100">
                           Overlap protection is active. Conflicting slots and duplicate scheduled times are blocked automatically, so use unavailable slots when the desk is off-site, closed, or fully booked.
                         </div>
@@ -2564,7 +2877,7 @@ export default function RepairWorkspacePage({ mode = "customer" }) {
                             <Field label="Confirmed schedule">
                               <input type="datetime-local" value={scheduleForm.scheduledAt} onChange={(event) => setScheduleForm((current) => ({ ...current, scheduledAt: event.target.value }))} className={inputClassName()} />
                             </Field>
-                            <Field label="Schedule note">
+                            <Field label="Schedule note (optional)">
                               <input value={scheduleForm.scheduleNotes} onChange={(event) => setScheduleForm((current) => ({ ...current, scheduleNotes: event.target.value }))} className={inputClassName()} placeholder="Arrival window, branch desk note, pickup reminder" />
                             </Field>
                           </div>
@@ -2581,6 +2894,7 @@ export default function RepairWorkspacePage({ mode = "customer" }) {
                         </form>
                       ) : null}
 
+                      <MaybeCollapse collapse={isAdminDetail && canManageSlots} title="More options: offer slots or block time" description="Open only when the customer must pick a time, or the shop is unavailable. Overlap protection is automatic.">
                       {canManageSlots ? (
                         <form
                           className="mt-5 space-y-4 rounded-[24px] border border-white/10 bg-white/5 p-4"
@@ -2773,6 +3087,7 @@ export default function RepairWorkspacePage({ mode = "customer" }) {
                           </div>
                         )}
                       </div>
+                      </MaybeCollapse>
 
                       {isCustomerMode && availableSlots.length ? (
                         <div className="mt-5 rounded-[26px] border border-brand-400/20 bg-brand-500/10 p-5">
@@ -2797,11 +3112,11 @@ export default function RepairWorkspacePage({ mode = "customer" }) {
                     </SectionCard>
                   ) : null}
 
-                  {visibleUploadGroups.length ? (
+                  {visibleUploadGroups.length && (showTab("diagnosis") || showTab("warranty")) ? (
                     <SectionCard
                       sectionId="repair-uploads"
                       eyebrow="Uploads"
-                      title={isCustomerMode ? "Add more photos or videos" : "Repair proof uploads"}
+                      title={isCustomerMode ? "Add more photos or videos" : detailTab === "warranty" ? "After-repair and release proof" : "Diagnosis proof uploads"}
                       description={isCustomerMode ? "Use this only when you want to send extra issue photos or videos to help the repair desk." : "Add fresh media during diagnosis, before or after work, or completion so the repair record stays easy to verify."}
                     >
                       {isCustomerMode ? (
@@ -2831,6 +3146,7 @@ export default function RepairWorkspacePage({ mode = "customer" }) {
                           </div>
                         </CollapsiblePanel>
                       ) : (
+                        <MaybeCollapse collapse={isAdminDetail} title="Add photos or videos" description="Open only when you have new proof to upload.">
                         <div className="space-y-4">
                           {visibleUploadGroups.map((group) => (
                             <AttachmentUploadCard
@@ -2854,66 +3170,51 @@ export default function RepairWorkspacePage({ mode = "customer" }) {
                             />
                           ))}
                         </div>
+                        </MaybeCollapse>
                       )}
                     </SectionCard>
                   ) : null}
 
-                  {canManageCompletion ? (
-                    <SectionCard sectionId="repair-completion" eyebrow="Completion" title="Finalize repair, warranty, and release details" description="Complete the repair summary, log parts used, define the warranty, and generate the pickup-ready state or mark the job completed.">
+                  {canManageCompletion && showTab("diagnosis") ? (
+                    <SectionCard sectionId="repair-completion" eyebrow="Diagnosis / Parts" title="Findings, parts used, and completion" description="Technician notes, final summary, and parts used. Payment is in Payment / Costing; warranty is in Warranty / Photos.">
                       <form
                         className="space-y-4"
                         onSubmit={async (event) => {
                           event.preventDefault();
                           await runAction(
                             "repair-finalize",
-                            () => finalizeRepairRequest(selectedRepair._id, finalizeForm),
+                            () => finalizeRepairRequest(selectedRepair._id, {
+                              technicianNotes: finalizeForm.technicianNotes,
+                              finalSummary: finalizeForm.finalSummary,
+                              status: finalizeForm.status,
+                              partsUsed: finalizeForm.partsUsed
+                            }),
                             "Repair work updated."
                           );
                         }}
                       >
                         <Field label="Technician notes">
-                          <textarea value={finalizeForm.technicianNotes} onChange={(event) => setFinalizeForm((current) => ({ ...current, technicianNotes: event.target.value }))} rows={4} className={inputClassName("min-h-[120px]")} placeholder="Board issue isolated, battery replaced, hinge alignment checked." />
+                          <textarea value={finalizeForm.technicianNotes} onChange={(event) => setFinalizeForm((current) => ({ ...current, technicianNotes: event.target.value }))} rows={3} className={inputClassName("min-h-[84px]")} placeholder="Board issue isolated, battery replaced, hinge alignment checked." />
                         </Field>
                         <Field label="Final repair summary">
-                          <textarea value={finalizeForm.finalSummary} onChange={(event) => setFinalizeForm((current) => ({ ...current, finalSummary: event.target.value }))} rows={5} className={inputClassName("min-h-[150px]")} placeholder="Summarize the diagnosis, parts replaced, tests performed, and customer-facing outcome." />
+                          <textarea value={finalizeForm.finalSummary} onChange={(event) => setFinalizeForm((current) => ({ ...current, finalSummary: event.target.value }))} rows={3} className={inputClassName("min-h-[84px]")} placeholder="Summarize the diagnosis, parts replaced, tests performed, and customer-facing outcome." />
                         </Field>
-                        <div className="grid gap-4 md:grid-cols-2">
-                          <Field label="Payment status">
-                            <select value={finalizeForm.paymentStatus} onChange={(event) => setFinalizeForm((current) => ({ ...current, paymentStatus: event.target.value }))} className={inputClassName()}>
-                              {paymentStatusOptions.map((option) => (
-                                <option key={option.value} value={option.value}>
-                                  {option.label}
-                                </option>
-                              ))}
-                            </select>
-                          </Field>
-                          <Field label="Payment method">
-                            <select value={finalizeForm.paymentMethod} onChange={(event) => setFinalizeForm((current) => ({ ...current, paymentMethod: event.target.value }))} className={inputClassName()}>
-                              {paymentMethodOptions.map((option) => (
-                                <option key={option.value} value={option.value}>
-                                  {option.label}
-                                </option>
-                              ))}
-                            </select>
-                          </Field>
-                          <Field label="Payment reference">
-                            <input value={finalizeForm.paymentReference} onChange={(event) => setFinalizeForm((current) => ({ ...current, paymentReference: event.target.value }))} className={inputClassName()} placeholder="Receipt number, cash memo, transfer ref" />
-                          </Field>
-                          <Field label="Due at / SLA deadline">
-                            <input type="datetime-local" value={finalizeForm.dueAt} onChange={(event) => setFinalizeForm((current) => ({ ...current, dueAt: event.target.value }))} className={inputClassName()} />
-                          </Field>
-                          <Field label="Warranty duration (days)">
-                            <input type="number" min="0" value={finalizeForm.warrantyDurationDays} onChange={(event) => setFinalizeForm((current) => ({ ...current, warrantyDurationDays: event.target.value }))} className={inputClassName()} />
-                          </Field>
-                          <Field label="Next state after save">
-                            <select value={finalizeForm.status} onChange={(event) => setFinalizeForm((current) => ({ ...current, status: event.target.value }))} className={inputClassName()}>
-                              <option value="ready_for_pickup">Ready for pickup</option>
-                              <option value="completed">Completed</option>
-                            </select>
-                          </Field>
-                        </div>
-                        <Field label="Warranty note">
-                          <textarea value={finalizeForm.warrantyNote} onChange={(event) => setFinalizeForm((current) => ({ ...current, warrantyNote: event.target.value }))} rows={3} className={inputClassName("min-h-[110px]")} placeholder="30-day service warranty. Excludes accidental drops and liquid damage." />
+                        <Field label="Next state after save">
+                          <div className="flex flex-wrap gap-2">
+                            {[["ready_for_pickup", "Ready for pickup"], ["completed", "Completed"]].map(([value, label]) => (
+                              <button
+                                key={value}
+                                type="button"
+                                aria-pressed={finalizeForm.status === value}
+                                onClick={() => setFinalizeForm((current) => ({ ...current, status: value }))}
+                                className={finalizeForm.status === value
+                                  ? "min-h-[44px] rounded-full bg-brand-500 px-4 py-2 text-sm font-semibold text-white"
+                                  : "min-h-[44px] rounded-full border border-white/10 bg-white/5 px-4 py-2 text-sm text-white transition hover:bg-white/10"}
+                              >
+                                {label}
+                              </button>
+                            ))}
+                          </div>
                         </Field>
                         <div>
                           <p className="text-xs uppercase tracking-[0.28em] text-slate-400">Parts and inventory links</p>
@@ -2928,14 +3229,14 @@ export default function RepairWorkspacePage({ mode = "customer" }) {
                             className="inline-flex items-center gap-2 rounded-full bg-brand-500 px-4 py-2 text-sm font-semibold text-white transition hover:bg-brand-600 disabled:cursor-not-allowed disabled:opacity-60"
                           >
                             {busyKey === "repair-finalize" ? <LoaderCircle size={15} className="animate-spin" /> : <CheckCircle2 size={15} />}
-                            Save repair summary
+                            Save findings and parts
                           </button>
                         </div>
                       </form>
                     </SectionCard>
                   ) : null}
 
-                  {selectedRepair.claim?.hasOtp || selectedRepair.claim?.otp ? (
+                  {showTab("overview") && (selectedRepair.claim?.hasOtp || selectedRepair.claim?.otp) ? (
                     <SectionCard sectionId="repair-claim" eyebrow="Pickup" title={isCustomerMode ? "Claim your repaired device" : "Claim code and release verification"} description={isCustomerMode ? "Show this code at the shop when you pick up your device. The shop verifies it to release your unit." : "Ask the customer for their claim code and verify it here to release the unit."}>
                       {selectedRepair.claim?.otp ? (
                       <div className="rounded-[24px] border border-cyan-400/20 bg-cyan-500/10 p-4">
@@ -2969,7 +3270,7 @@ export default function RepairWorkspacePage({ mode = "customer" }) {
                     </SectionCard>
                   ) : null}
 
-                  {(canCustomerRate || selectedRepair.rating?.createdAt) ? (
+                  {showTab("history") && (canCustomerRate || selectedRepair.rating?.createdAt) ? (
                     <SectionCard sectionId="repair-rating" eyebrow="Feedback" title={isCustomerMode ? "Rate your repair experience" : "Customer repair rating"} description={isCustomerMode ? "Once the repair is complete, leave a quick rating and review here." : "Capture the service score and written feedback after the repair is completed."}>
                       {selectedRepair.rating?.createdAt ? (
                         <div className="rounded-[24px] border border-amber-400/20 bg-amber-500/10 p-4">
@@ -3016,7 +3317,7 @@ export default function RepairWorkspacePage({ mode = "customer" }) {
                     </SectionCard>
                   ) : null}
 
-                  {(canCustomerDispute || canSellerDispute || isAdminMode || selectedRepair.dispute?.status === "open" || selectedRepair.dispute?.status === "resolved") ? (
+                  {showTab("customer") && (canCustomerDispute || canSellerDispute || selectedRepair.dispute?.status === "open" || selectedRepair.dispute?.status === "resolved") ? (
                     <SectionCard sectionId="repair-dispute" eyebrow="Dispute desk" title="Repair dispute and admin intervention" description="Use this section when a quote, schedule, repair handling, or final outcome needs a formal review. Admin can close the dispute and leave a resolution note.">
                       {selectedRepair.dispute?.status === "resolved" ? (
                         <div className="mb-4 rounded-[24px] border border-emerald-400/20 bg-emerald-500/10 p-4 text-sm text-emerald-100">
@@ -3094,8 +3395,8 @@ export default function RepairWorkspacePage({ mode = "customer" }) {
                     </SectionCard>
                   ) : null}
 
-                  {isAdminMode ? (
-                    <SectionCard eyebrow="Booking" title="Confirmation, no-show, and deposit" description="Mark whether the customer confirmed, did not show, or paid a deposit. Deposit amount is only what you enter; nothing is charged automatically.">
+                  {isAdminMode && showTab("customer") ? (
+                    <SectionCard eyebrow="Booking" title="Customer confirmation" description="Mark whether the customer confirmed, did not show, or cancelled. Deposit is in Payment / Costing.">
                       <div className="flex flex-wrap items-center gap-2">
                         {[
                           ["confirmed", "Confirmed"],
@@ -3103,37 +3404,37 @@ export default function RepairWorkspacePage({ mode = "customer" }) {
                           ["no_show", "No-show"],
                           ["cancelled_by_customer", "Cancelled by customer"]
                         ].map(([value, label]) => (
-                          <button key={value} type="button" disabled={busyKey === "booking-confirmation"}
+                          <button key={value} type="button" disabled={busyKey === "booking-confirmation"} aria-pressed={selectedRepair.bookingConfirmationStatus === value}
                             onClick={() => runAction("booking-confirmation", () => api.patch(`/repairs/${selectedRepair._id}/booking-confirmation`, { bookingConfirmationStatus: value }).then((r) => r.data), "Booking updated.")}
-                            className={selectedRepair.bookingConfirmationStatus === value ? "rounded-full bg-brand-500 px-4 py-2 text-sm font-semibold text-white" : "rounded-full border border-white/10 bg-white/5 px-4 py-2 text-sm text-white"}>
+                            className={selectedRepair.bookingConfirmationStatus === value ? "min-h-[44px] rounded-full bg-brand-500 px-4 py-2 text-sm font-semibold text-white" : "min-h-[44px] rounded-full border border-white/10 bg-white/5 px-4 py-2 text-sm text-white"}>
                             {label}
                           </button>
                         ))}
-                        <select aria-label="Deposit status" value={selectedRepair.depositStatus || "none"} disabled={busyKey === "booking-confirmation"}
-                          onChange={(event) => runAction("booking-confirmation", () => api.patch(`/repairs/${selectedRepair._id}/booking-confirmation`, { depositStatus: event.target.value }).then((r) => r.data), "Deposit status updated.")}
-                          className={inputClassName()}>
-                          <option value="none">No deposit</option>
-                          <option value="requested">Deposit requested</option>
-                          <option value="received">Deposit received</option>
-                          <option value="refunded">Deposit refunded</option>
-                        </select>
-                        {selectedRepair.depositAmount ? <span className="text-sm text-slate-300">Deposit: PHP {selectedRepair.depositAmount}</span> : null}
                       </div>
                     </SectionCard>
                   ) : null}
 
-                  {isAdminMode ? (
-                    <Suspense fallback={null}>
-                    <Phase3RepairPanel
-                      key={selectedRepair._id}
-                      repair={selectedRepair}
-                      onUpdated={(updated) =>
-                        setRepairRequests((current) => upsertRepair(current, updated))
-                      }
-                    />
-                    </Suspense>
+                  {isAdminMode && showTab("payment") ? (
+                    <SectionCard eyebrow="Deposit" title="Deposit status" description="Nothing is charged automatically. This only records what you agreed with the customer.">
+                      <div className="flex flex-wrap items-center gap-2">
+                        {[
+                          ["none", "No deposit"],
+                          ["requested", "Deposit requested"],
+                          ["received", "Deposit received"],
+                          ["refunded", "Deposit refunded"]
+                        ].map(([value, label]) => (
+                          <button key={value} type="button" disabled={busyKey === "booking-confirmation"} aria-pressed={(selectedRepair.depositStatus || "none") === value}
+                            onClick={() => runAction("booking-confirmation", () => api.patch(`/repairs/${selectedRepair._id}/booking-confirmation`, { depositStatus: value }).then((r) => r.data), "Deposit status updated.")}
+                            className={(selectedRepair.depositStatus || "none") === value ? "min-h-[44px] rounded-full bg-brand-500 px-4 py-2 text-sm font-semibold text-white" : "min-h-[44px] rounded-full border border-white/10 bg-white/5 px-4 py-2 text-sm text-white"}>
+                            {label}
+                          </button>
+                        ))}
+                        {selectedRepair.depositAmount ? <span className="text-sm text-slate-300">Deposit: {peso(selectedRepair.depositAmount)}</span> : null}
+                      </div>
+                    </SectionCard>
                   ) : null}
 
+                  {showTab("messages") ? (
                   <SectionCard
                     sectionId="repair-chat"
                     eyebrow="Repair chat"
@@ -3153,16 +3454,32 @@ export default function RepairWorkspacePage({ mode = "customer" }) {
                       </>
                     }
                   >
-                    <div className="rounded-[24px] border border-white/10 bg-white/5 p-4">
-                      <p className="text-sm font-semibold text-white">{getRepairTitle(selectedRepair)}</p>
-                      <p className="mt-2 text-sm text-slate-300">{selectedRepair.requestNumber} • {selectedRepair.branchLabel || humanizePickupMethod(selectedRepair.pickupMethod)}</p>
-                      <p className="mt-3 text-sm leading-7 text-slate-400">
-                        Use chat for clarifications about symptoms, parts approval, schedule changes, release status, and dispute follow-ups.
-                      </p>
-                    </div>
+                    <RepairInlineChat
+                      repairId={selectedRepair._id}
+                      mineRole={isCustomerMode ? "customer" : "admin"}
+                    />
                   </SectionCard>
+                  ) : null}
 
-                  {attachmentGalleryGroups.length ? (
+                  {isAdminMode && (!isAdminDetail || ["diagnosis", "payment", "warranty", "messages"].includes(detailTab)) ? (
+                    <Suspense fallback={null}>
+                    <Phase3RepairPanel
+                      key={`${selectedRepair._id}-${detailTab}`}
+                      sections={!isAdminDetail ? undefined : {
+                        diagnosis: ["parts"],
+                        payment: ["costing"],
+                        warranty: ["warranty", "photos"],
+                        messages: ["tracking", "templates"]
+                      }[detailTab]}
+                      repair={selectedRepair}
+                      onUpdated={(updated) =>
+                        setRepairRequests((current) => upsertRepair(current, updated))
+                      }
+                    />
+                    </Suspense>
+                  ) : null}
+
+                  {attachmentGalleryGroups.length && (showTab("customer") || showTab("warranty")) ? (
                     <SectionCard sectionId="repair-media" eyebrow="Media record" title={isCustomerMode ? "Photos, videos, and repair proof" : "Repair attachments and visual proof"} description={isCustomerMode ? "Open this only when you want to review the images and videos attached to your repair booking." : "All uploads remain grouped by purpose so the repair stays easy to audit and verify later."} className={isNativeApp ? "rounded-[28px] p-4" : ""}>
                       {isCustomerMode ? (
                         <CollapsiblePanel title="View photos and videos" description="See the media uploaded for your repair only when you need to review it." defaultOpen={!isNativeApp}>
@@ -3182,6 +3499,7 @@ export default function RepairWorkspacePage({ mode = "customer" }) {
                     </SectionCard>
                   ) : null}
 
+                  {showTab("history") ? (
                   <SectionCard sectionId="repair-history" eyebrow="History" title={isCustomerMode ? "Timeline and repair record" : "Timeline, archive, and service record"} description={isCustomerMode ? "Open this when you want to review older updates, the archived summary, and your repair record." : "Review how the repair moved from intake to release, including branch handoff, approvals, and recent updates."} className={isNativeApp ? "rounded-[28px] p-4" : ""}>
                     {isCustomerMode ? (
                       <CollapsiblePanel title="Older updates and service record" description="This keeps the page lighter by hiding older timeline entries and archive details until you need them." defaultOpen={!isNativeApp}>
@@ -3227,17 +3545,23 @@ export default function RepairWorkspacePage({ mode = "customer" }) {
                       </>
                     )}
                   </SectionCard>
+                  ) : null}
                 </div>
               </div>
             </>
           ) : (
-            <SectionCard eyebrow="Repair detail" title="Choose a repair request" description="Open a repair request from the queue to see the quote, chat, schedule, attachments, and admin controls.">
+            <SectionCard eyebrow="Repair detail" title={isAdminDetail ? "Repair not found" : "Choose a repair request"} description={isAdminDetail ? "This repair may have been removed, or the link is wrong." : "Open a repair request from the queue to see the quote, chat, schedule, attachments, and admin controls."}>
               <div className="rounded-[28px] border border-dashed border-white/10 px-6 py-16 text-center text-sm text-slate-400">
-                Pick a repair request from the left queue to start working.
+                {isAdminDetail ? (
+                  <Link to="/admin/repairs" className="font-semibold text-white underline underline-offset-4">Back to all repairs</Link>
+                ) : (
+                  "Pick a repair request from the queue to start working."
+                )}
               </div>
             </SectionCard>
           )}
         </main>
+        ) : null}
       </div>
     </div>
   );

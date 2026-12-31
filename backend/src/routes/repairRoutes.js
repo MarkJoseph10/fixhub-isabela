@@ -27,6 +27,7 @@ import {
   createInventoryPart,
   createQueueEntry,
   dryRunBackupImport,
+  importBackupCreateMissing,
   deleteEstimateRate,
   deleteInventoryPart,
   exportCsv,
@@ -120,6 +121,7 @@ router.get("/admin/costing-summary", ...adminOnly, getCostingSummary);
 router.get("/admin/customers/search", ...adminOnly, searchCustomerByPhone);
 router.get("/admin/export/:kind", ...adminOnly, exportCsv);
 router.post("/admin/backup/dry-run", ...adminOnly, dryRunBackupImport);
+router.post("/admin/backup/import", ...adminOnly, importBackupCreateMissing);
 
 router.get("/mine", protect, getMyRepairRequests);
 router.get("/", protect, getAllRepairRequests);
