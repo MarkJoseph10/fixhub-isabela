@@ -176,189 +176,135 @@ function StatusMixCard({ ordersByStatus = [], totalOrders = 0 }) {
   );
 }
 
-export default function DashboardPage() {
-  const isNativeApp = Capacitor.isNativePlatform();
-  const { settings, setSettings } = useStoreSettings();
-  const [stats, setStats] = useState(null);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState("");
+// Phase 6 growth: copy-only FB captions (MJ pattern), first-listing
+// checklist, share links, and real repair stats. Nothing auto-posts.
+function GrowthSection() {
+  const [service, setService] = useState("lcd replacement");
+  const [device, setDevice] = useState("");
+  const [copied, setCopied] = useState("");
+  const [checked, setChecked] = useState({});
+  const [repairStats, setRepairStats] = useState(null);
+  const [statsError, setStatsError] = useState("");
+  const origin = typeof window !== "undefined" ? window.location.origin : "";
+  const doneLine = device.trim() ? `${service.trim() || "repair"} done - ${device.trim()}` : `${service.trim() || "repair"} done`;
+  const templates = [
+    { key: "repair_done", label: "Repair done", text: `${doneLine}\npm lang sa mga magpapagawa\nAurora, Isabela` },
+    { key: "before_after", label: "Before / after (only with customer consent)", text: `${doneLine}\nbefore and after\npm lang sa mga magpapagawa\nAurora, Isabela` },
+    { key: "booking_open", label: "Booking open", text: "open po tayo for repair booking\nphone / laptop / pc - parts replacement, os install, custom pc build\npm lang sa mga magpapagawa\nAurora, Isabela" },
+    { key: "estimate", label: "Estimate / check-up", text: "may sira phone, laptop, o pc niyo?\npm niyo model at issue para ma-check\nfinal price confirmed after check-up, bago simulan\nAurora, Isabela" }
+  ];
+  const shareLinks = [
+    { key: "booking", label: "Repair booking", url: `${origin}/?book=1` },
+    { key: "track", label: "Track repair", url: `${origin}/track-repair` },
+    { key: "estimate", label: "Estimate calculator", url: `${origin}/estimate` },
+    { key: "queue", label: "Walk-in queue", url: `${origin}/queue` },
+    { key: "bidding", label: "Phone bidding", url: `${origin}/bidding` }
+  ];
+  const checklist = [
+    "Exact model and variant confirmed from the actual unit (not a sample photo)",
+    "Real photos of the actual unit, including any visible defect",
+    "Defects and repair history written honestly in the listing",
+    "Starting bid and end date/time set by admin (no buy-now)",
+    "Contact and meetup/pickup area (Aurora, Isabela) stated",
+    "Bogus-bid rule checked: winner contact verified before marking sold"
+  ];
 
   useEffect(() => {
-    async function loadDashboard() {
-      try {
-        const [{ data: statsData }, { data: adminSettings }] = await Promise.all([
-          api.get("/stats"),
-          api.get("/settings")
-        ]);
+    api.get("/repairs/admin/costing-summary")
+      .then(({ data }) => setRepairStats(data.stats || null))
+      .catch(() => setStatsError("Repair stats could not load right now."));
+  }, []);
 
-        setStats(statsData);
-        setSettings(adminSettings);
-      } catch (requestError) {
-        setError(requestError.response?.data?.message || "Unable to load dashboard.");
-      } finally {
-        setLoading(false);
-      }
+  async function copyText(key, text) {
+    try {
+      await navigator.clipboard.writeText(text);
+      setCopied(key);
+    } catch {
+      setCopied("");
     }
-
-    loadDashboard();
-  }, [setSettings]);
-
-  const overview = stats?.overview || {};
-  const insights = stats?.insights || {};
-  const dailyRevenue = getSeriesValue(stats?.charts?.dailyRevenue, "day");
-  const weeklyRevenue = getSeriesValue(stats?.charts?.weeklyRevenue, "week");
-  const monthlyRevenue = getSeriesValue(stats?.charts?.monthlyRevenue, "month");
-  const totalOrders = Number(overview.totalOrders || 0);
-
-  const spotlightProducts = useMemo(() => (insights.bestSellingProducts || []).slice(0, 3), [insights.bestSellingProducts]);
-
-  if (loading) {
-    return <LoadingScreen label="Loading admin dashboard..." />;
   }
 
   return (
-    <div className={`pb-8 ${isNativeApp ? "native-screen-stack space-y-4" : "space-y-6"}`}>
-      <div className={`flex flex-col lg:flex-row lg:items-end lg:justify-between ${isNativeApp ? "gap-3" : "gap-4"}`}>
-        <div>
-          <p className="text-sm uppercase tracking-[0.3em] text-slate-400">Admin overview</p>
-          <h1 className={`font-semibold text-white ${isNativeApp ? "native-tight-heading mt-1.5" : "mt-2 text-4xl"}`}>
-            Run {settings.storeName} without the clutter
-          </h1>
-        </div>
-        <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
-          <div className={`rounded-[28px] border border-brand-400/20 bg-gradient-to-r from-brand-500/20 to-cyan-400/10 text-slate-100 ${isNativeApp ? "px-4 py-3 text-[12px] leading-5" : "px-5 py-4 text-sm"}`}>
-            Admin-only controls like credentials, sales reset, and hard reset now live in Settings so overview stays focused on decisions.
-          </div>
-        </div>
+    <SectionCard eyebrow="Growth" title="Facebook post templates, share links, and repair stats" description="Copy-only templates in your caption pattern. Nothing is auto-posted; paste into Facebook yourself.">
+      <div className="grid gap-3 sm:grid-cols-2">
+        <label className="text-sm text-slate-300">Service done
+          <input value={service} onChange={(e) => setService(e.target.value)} className="mt-1 w-full rounded-2xl border border-white/10 bg-white/5 px-4 py-3 text-white outline-none" placeholder="lcd replacement" />
+        </label>
+        <label className="text-sm text-slate-300">Device (optional)
+          <input value={device} onChange={(e) => setDevice(e.target.value)} className="mt-1 w-full rounded-2xl border border-white/10 bg-white/5 px-4 py-3 text-white outline-none" placeholder="Infinix Smart 8" />
+        </label>
       </div>
-
-      {error ? <div className="rounded-2xl bg-rose-500/10 px-4 py-3 text-sm text-rose-200">{error}</div> : null}
-
-      <SectionCard
-        eyebrow="Overview"
-        title="Revenue, orders, and fast admin actions"
-        description="Keep the big numbers and most-used shortcuts visible first, then jump into settings only when you need to change the store."
-      >
-        <div className="dashboard-card-grid">
-          <StatsCard className="dashboard-card-span-2" label="Daily revenue" value={{ numericValue: dailyRevenue, type: "currency" }} helper="Revenue collected for the current calendar day." tone="brand" />
-          <StatsCard label="Weekly revenue" value={{ numericValue: weeklyRevenue, type: "currency" }} helper="Revenue collected for the current ISO week." tone="emerald" />
-          <StatsCard label="Monthly revenue" value={{ numericValue: monthlyRevenue, type: "currency" }} helper="Revenue collected for the current month." tone="cyan" />
-          <StatsCard label="Estimated profit" value={{ numericValue: overview.estimatedProfit || 0, type: "currency" }} helper="Based on paid orders minus cost pricing." tone="amber" />
-          <StatsCard label="Conversion rate" value={{ numericValue: overview.conversionRate || 0, type: "percent" }} helper={`${overview.totalOrders || 0} orders from ${insights.cartAdds || 0} tracked cart adds.`} tone="brand" />
-          <StatsCard label="Audience" value={{ numericValue: overview.totalUsers || 0, type: "number" }} helper={`${overview.newsletterSubscribers || 0} newsletter subscribers on file.`} tone="cyan" />
-        </div>
-
-        <div className={`mt-6 grid ${isNativeApp ? "gap-3" : "gap-4 xl:grid-cols-[1.1fr_0.9fr]"}`}>
-          <div className={`grid ${isNativeApp ? "native-list-grid grid-cols-2" : "gap-4 sm:grid-cols-2"}`}>
-            <QuickLink to="/admin/settings" icon={Palette} title="Settings" caption="Branding, admin account, operations, and checkout rules." />
-            <QuickLink to="/admin/reports" icon={BarChart3} title="Reports" caption="Revenue trends, recent actions, and operational health." tone="amber" />
-            <QuickLink to="/admin/products" icon={Boxes} title="Products" caption="Catalog, variants, trending tags, and inventory polish." tone="cyan" />
-            <QuickLink to="/admin/orders" icon={ShoppingBag} title="Orders" caption="Verify payment and move orders through fulfillment." tone="emerald" />
-            <QuickLink to="/admin/customers" icon={Users} title="Customers" caption="Seller workflow, payout review, and discipline actions." tone="cyan" />
+      <div className="mt-4 grid gap-3 sm:grid-cols-2">
+        {templates.map((item) => (
+          <article key={item.key} className="rounded-[24px] border border-white/10 bg-white/5 p-4">
+            <p className="text-sm font-semibold text-white">{item.label}</p>
+            <pre className="mt-2 whitespace-pre-wrap text-sm text-slate-300">{item.text}</pre>
+            <button type="button" onClick={() => copyText(item.key, item.text)} className="mt-3 rounded-full border border-white/10 bg-white/5 px-4 py-2 text-xs font-semibold text-white">
+              {copied === item.key ? "Copied" : "Copy caption"}
+            </button>
+          </article>
+        ))}
+      </div>
+      <div className="mt-6 grid gap-4 lg:grid-cols-3">
+        <article className="rounded-[24px] border border-white/10 bg-white/5 p-4">
+          <p className="font-semibold text-white">Share links</p>
+          <div className="mt-3 grid gap-2">
+            {shareLinks.map((link) => (
+              <button key={link.key} type="button" onClick={() => copyText(link.key, link.url)} className="rounded-2xl border border-white/10 bg-slate-950/25 px-3 py-2 text-left text-sm text-slate-200">
+                {copied === link.key ? "Copied - " : ""}{link.label}: <span className="text-slate-400">{link.url}</span>
+              </button>
+            ))}
           </div>
-
-          <div className={`grid ${isNativeApp ? "gap-3" : "gap-4"}`}>
-            <div className={`rounded-[28px] border border-white/10 bg-white/5 ${isNativeApp ? "p-4" : "p-5"}`}>
-              <p className="text-xs uppercase tracking-[0.28em] text-slate-500">Store pulse</p>
-              <div className={`mt-4 grid ${isNativeApp ? "native-summary-grid grid-cols-2" : "gap-3 sm:grid-cols-2"}`}>
-                <div className={`rounded-3xl border border-white/10 bg-slate-950/30 ${isNativeApp ? "native-summary-card" : "p-4"}`}>
-                  <p className="text-xs uppercase tracking-[0.28em] text-slate-500">Orders</p>
-                  <p className={`font-semibold text-white ${isNativeApp ? "mt-1.5 text-xl" : "mt-2 text-3xl"}`}>{overview.totalOrders || 0}</p>
-                  <p className={`text-slate-400 ${isNativeApp ? "mt-1.5 text-[11px] leading-4" : "mt-2 text-sm"}`}>All-time order volume in the current database.</p>
-                </div>
-                <div className={`rounded-3xl border border-white/10 bg-slate-950/30 ${isNativeApp ? "native-summary-card" : "p-4"}`}>
-                  <p className="text-xs uppercase tracking-[0.28em] text-slate-500">Products</p>
-                  <p className="mt-2 text-3xl font-semibold text-white">{overview.totalProducts || 0}</p>
-                  <p className="mt-2 text-sm text-slate-400">Products currently available across the catalog.</p>
-                </div>
-              </div>
-            </div>
-
-            <StatusMixCard ordersByStatus={stats?.ordersByStatus || []} totalOrders={totalOrders} />
+        </article>
+        <article className="rounded-[24px] border border-white/10 bg-white/5 p-4">
+          <p className="font-semibold text-white">First bidding listing checklist</p>
+          <div className="mt-3 grid gap-2">
+            {checklist.map((item) => (
+              <label key={item} className="flex cursor-pointer items-start gap-2 text-sm text-slate-300">
+                <input type="checkbox" checked={Boolean(checked[item])} onChange={(e) => setChecked((c) => ({ ...c, [item]: e.target.checked }))} className="mt-1 h-4 w-4" />
+                {item}
+              </label>
+            ))}
           </div>
-        </div>
-      </SectionCard>
+        </article>
+        <article className="rounded-[24px] border border-white/10 bg-white/5 p-4">
+          <p className="font-semibold text-white">Repair stats (real records)</p>
+          {statsError ? <p className="mt-3 text-sm text-rose-200">{statsError}</p> : repairStats ? (
+            <dl className="mt-3 space-y-2 text-sm">
+              <div className="flex justify-between"><dt className="text-slate-400">Total repairs</dt><dd className="text-white">{repairStats.totalRepairs}</dd></div>
+              <div className="flex justify-between"><dt className="text-slate-400">Completed</dt><dd className="text-white">{repairStats.completed}</dd></div>
+              <div className="flex justify-between"><dt className="text-slate-400">Paid repairs</dt><dd className="text-white">{repairStats.paidRepairs}</dd></div>
+              <div className="flex justify-between"><dt className="text-slate-400">Revenue paid</dt><dd className="text-white">{peso(repairStats.revenuePaid)}</dd></div>
+              <div className="flex justify-between"><dt className="text-slate-400">Profit</dt><dd className="text-white">{peso(repairStats.profit)}</dd></div>
+              <div className="flex justify-between"><dt className="text-slate-400">Active warranty</dt><dd className="text-white">{repairStats.activeWarranty}</dd></div>
+              <div className="flex justify-between"><dt className="text-slate-400">Testimonials</dt><dd className="text-white">{repairStats.testimonials}</dd></div>
+            </dl>
+          ) : <p className="mt-3 text-sm text-slate-400">Loading repair stats...</p>}
+        </article>
+      </div>
+    </SectionCard>
+  );
+}
 
-      <SectionCard
-        eyebrow="Insights"
-        title="Charts, best sellers, and restock pressure"
-        description="Deeper store insight stays here, but the update-heavy controls now live in their own settings workspace."
-      >
-        <div className="grid gap-4 xl:grid-cols-3">
-          <RevenueChart title="Daily revenue" series={stats?.charts?.dailyRevenue || []} accentClass="from-brand-500 via-brand-400 to-cyan-400" />
-          <RevenueChart title="Weekly revenue" series={stats?.charts?.weeklyRevenue || []} accentClass="from-emerald-500 via-emerald-400 to-cyan-400" />
-          <RevenueChart title="Monthly revenue" series={stats?.charts?.monthlyRevenue || []} accentClass="from-orange-500 via-amber-400 to-brand-400" />
-        </div>
-
-        <div className="mt-6 grid gap-4 xl:grid-cols-[1fr_1fr_0.9fr]">
-          <div className="rounded-[28px] border border-white/10 bg-white/5 p-4">
-            <p className="text-xs uppercase tracking-[0.28em] text-slate-500">Best sellers</p>
-            <h3 className="mt-2 text-lg font-semibold text-white">Products driving volume</h3>
-            <div className="mt-5 space-y-3">
-              {spotlightProducts.length ? (
-                spotlightProducts.map((product) => (
-                  <div key={product._id} className="flex items-center gap-3 rounded-[24px] border border-white/10 bg-slate-950/25 p-3">
-                    <img src={resolveMediaUrl(product.images?.[0]?.url)} alt={product.name} className="h-16 w-16 rounded-2xl object-cover" />
-                    <div className="min-w-0 flex-1">
-                      <p className="truncate font-semibold text-white">{product.name}</p>
-                      <p className="mt-1 text-sm text-slate-400">{product.totalSold || 0} sold</p>
-                    </div>
-                    <p className="text-sm font-medium text-emerald-300">{peso(product.price)}</p>
-                  </div>
-                ))
-              ) : (
-                <p className="rounded-[24px] border border-dashed border-white/10 px-4 py-6 text-sm text-slate-400">
-                  Best sellers will appear once orders start accumulating.
-                </p>
-              )}
-            </div>
-          </div>
-
-          <div className="rounded-[28px] border border-white/10 bg-white/5 p-4">
-            <p className="text-xs uppercase tracking-[0.28em] text-slate-500">Most viewed</p>
-            <h3 className="mt-2 text-lg font-semibold text-white">Products getting attention</h3>
-            <div className="mt-5 space-y-3">
-              {(insights.mostViewedProducts || []).length ? (
-                insights.mostViewedProducts.slice(0, 3).map((product) => (
-                  <div key={product._id} className="rounded-[24px] border border-white/10 bg-slate-950/25 p-4">
-                    <div className="flex items-center gap-3">
-                      <img src={resolveMediaUrl(product.images?.[0]?.url)} alt={product.name} className="h-14 w-14 rounded-2xl object-cover" />
-                      <div className="min-w-0">
-                        <p className="truncate font-semibold text-white">{product.name}</p>
-                        <p className="mt-1 text-sm text-slate-400">{product.views || 0} views</p>
-                      </div>
-                    </div>
-                  </div>
-                ))
-              ) : (
-                <p className="rounded-[24px] border border-dashed border-white/10 px-4 py-6 text-sm text-slate-400">
-                  Product view insights will populate as shoppers browse the store.
-                </p>
-              )}
-            </div>
-          </div>
-
-          <div className="rounded-[28px] border border-white/10 bg-white/5 p-4">
-            <p className="text-xs uppercase tracking-[0.28em] text-slate-500">Restock watch</p>
-            <h3 className="mt-2 text-lg font-semibold text-white">Low-stock alerts</h3>
-            <div className="mt-5 space-y-3">
-              {(insights.lowStockProducts || []).length ? (
-                insights.lowStockProducts.slice(0, 4).map((product) => (
-                  <div key={product._id} className="rounded-[24px] border border-orange-400/15 bg-orange-500/10 p-4">
-                    <p className="font-semibold text-white">{product.name}</p>
-                    <p className="mt-1 text-sm text-slate-300">{product.category}</p>
-                    <p className="mt-3 text-sm text-orange-100">{product.stock || 0} left in stock</p>
-                  </div>
-                ))
-              ) : (
-                <p className="rounded-[24px] border border-dashed border-white/10 px-4 py-6 text-sm text-slate-400">
-                  No products are under the current low-stock threshold.
-                </p>
-              )}
-            </div>
-          </div>
-        </div>
-      </SectionCard>
+// Phase 6 (Dec 31, 2026): the old marketplace dashboard (orders,
+// products, /stats) is gone. This page is now the Growth workspace:
+// copy-only Facebook templates, share links, first-listing checklist,
+// and real repair stats. No fake numbers, nothing auto-posts.
+export default function DashboardPage() {
+  const isNativeApp = Capacitor.isNativePlatform();
+  const { settings } = useStoreSettings();
+  return (
+    <div className={`pb-8 ${isNativeApp ? "native-screen-stack space-y-4" : "space-y-6"}`}>
+      <div>
+        <p className="text-sm uppercase tracking-[0.3em] text-slate-400">Admin growth</p>
+        <h1 className={`font-semibold text-white ${isNativeApp ? "native-tight-heading mt-1.5" : "mt-2 text-4xl"}`}>
+          Grow {settings.storeName}
+        </h1>
+        <p className="mt-2 text-sm text-slate-400">
+          Copy a caption, paste it on the Facebook Page yourself, and share the booking or bidding link. Nothing here posts automatically.
+        </p>
+      </div>
+      <GrowthSection />
     </div>
   );
 }

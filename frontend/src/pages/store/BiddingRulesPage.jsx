@@ -8,7 +8,7 @@ const RULES = [
   {
     title: "How bidding works",
     items: [
-      "Bidding is long-term, not a short live auction. Each listing shows its own start and end date set by FixHub.",
+      "Bidding is long-term, not a short live auction. Each listing shows its own start and end date set by FixHub, and runs at least 24 hours.",
       "There is no buy now option. The highest valid bid at the end time wins.",
       "The starting bid is at least ₱1,000. Every next bid must be at least ₱100 higher than the current highest bid.",
       "A bid placed in the last 2 minutes extends the bidding by 2 minutes, so nobody wins by last-second sniping.",
@@ -18,7 +18,8 @@ const RULES = [
   {
     title: "Who can bid",
     items: [
-      "No account is needed. You only need your name and a working Philippine mobile number. A Messenger name is optional but helps.",
+      "Most listings need no account: your name and a working Philippine mobile number are enough, and a Messenger name is optional but helps. A listing marked account required needs a signed-in FixHub account.",
+      "Bids from a signed-in account are marked verified account in the bid history. Guest bids are allowed but FixHub can see they are unverified.",
       "Your contact number is never shown publicly. Bid history only shows a masked name, the amount, and the time.",
       "Bidding is a commitment to buy at your bid amount if you win. Bid only if you are sure and have the money ready."
     ]
@@ -26,8 +27,8 @@ const RULES = [
   {
     title: "Winning and payment",
     items: [
-      "FixHub messages the winner using the contact number or Messenger name provided. The winner must reply within the deadline shown on the listing (usually 24 hours).",
-      "If the winner does not reply in time, the unit is offered to the next highest bidder.",
+      "FixHub messages the winner using the contact number or Messenger name provided. The winner must reply within the deadline shown on the listing, counted from when FixHub starts contacting the winner.",
+      "If the winner does not reply in time or declines, the unit is offered to the next highest bidder with the same reply deadline.",
       "There is no online payment. Meetup is in Aurora, Isabela. You test the actual unit first, then pay.",
       "Check the photos, repair history, test results, and honest defects on the listing before bidding. What is written there is what you get."
     ]
@@ -35,7 +36,8 @@ const RULES = [
   {
     title: "Bogus bids",
     items: [
-      "Fake bids, unreachable numbers, and winners who disappear are banned from future bidding.",
+      "Fake bids, unreachable numbers, and winners who disappear are banned from future bidding, by contact number and by account.",
+      "Rapid-fire bidding is rate limited. You cannot outbid yourself while you are already the highest bidder.",
       "FixHub can void a bogus bid, cancel a listing, or relist a unit when needed to keep bidding fair."
     ]
   },

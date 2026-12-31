@@ -71,6 +71,19 @@ api.interceptors.response.use(
       }, 250);
     }
 
+    // Cold-start retry (Phase 4/5): a sleeping free-tier API answers
+    // 503 "booting" or drops the first connection. Retry idempotent
+    // GETs once after a short wait instead of showing a dead error;
+    // writes are never auto-retried (no double booking/bid risk).
+    const config = error?.config;
+    const method = String(config?.method || "get").toLowerCase();
+    const isColdStart =
+      error?.response?.status === 503 || (!error?.response && error?.code !== "ECONNABORTED");
+    if (config && method === "get" && isColdStart && !config.__fixhubColdRetry) {
+      config.__fixhubColdRetry = true;
+      return new Promise((resolve) => setTimeout(resolve, 3000)).then(() => api(config));
+    }
+
     return Promise.reject(error);
   }
 );

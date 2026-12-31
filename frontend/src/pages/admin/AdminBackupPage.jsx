@@ -21,6 +21,11 @@ const EXPORTS = [
     description: "Customer list from repairs: name, contact number, repair count, total paid, last repair."
   },
   {
+    kind: "json",
+    title: "Full JSON backup",
+    description: "Repairs, customers, inventory, and estimate rates in one file. Pickup codes and secrets are removed. Keep it private."
+  },
+  {
     kind: "inventory",
     title: "Inventory CSV",
     description: "Parts inventory: compatible models, stock, cost, supplier note, low stock flag."
@@ -28,6 +33,7 @@ const EXPORTS = [
 ];
 
 export default function AdminBackupPage() {
+  const [dryRun, setDryRun] = useState(null);
   const [busy, setBusy] = useState("");
   const [error, setError] = useState("");
   const [message, setMessage] = useState("");
@@ -39,7 +45,7 @@ export default function AdminBackupPage() {
     try {
       const response = await api.get(`/repairs/admin/export/${kind}`, { responseType: "blob" });
       const disposition = response.headers["content-disposition"] || "";
-      const filename = disposition.match(/filename="([^"]+)"/)?.[1] || `fixhub-${kind}.csv`;
+      const filename = disposition.match(/filename="([^"]+)"/)?.[1] || `fixhub-${kind}.${kind === "json" ? "json" : "csv"}`;
       const url = URL.createObjectURL(response.data);
       const link = document.createElement("a");
       link.href = url;
@@ -50,7 +56,29 @@ export default function AdminBackupPage() {
       window.setTimeout(() => URL.revokeObjectURL(url), 1000);
       setMessage(`Downloaded ${filename}.`);
     } catch (e) {
-      setError(opsError(e, "The CSV was not downloaded. Please try again."));
+      setError(opsError(e, "The backup was not downloaded. Please try again."));
+    } finally {
+      setBusy("");
+    }
+  }
+
+  async function validateBackupFile(event) {
+    const file = event.target.files?.[0];
+    event.target.value = "";
+    if (!file) return;
+    setBusy("dry-run");
+    setError("");
+    setMessage("");
+    setDryRun(null);
+    try {
+      const backup = JSON.parse(await file.text());
+      const { data } = await api.post("/repairs/admin/backup/dry-run", { backup });
+      setDryRun(data.report);
+      setMessage(data.message);
+    } catch (e) {
+      const report = e.response?.data?.report;
+      if (report) setDryRun(report);
+      setError(e instanceof SyntaxError ? "That file is not valid JSON." : opsError(e, "Backup validation failed. Nothing was imported."));
     } finally {
       setBusy("");
     }
@@ -59,11 +87,11 @@ export default function AdminBackupPage() {
   return (
     <div className="space-y-6">
       <OpsPageHead
-        title="CSV backup"
-        description="Download records as CSV to keep your own copy on your phone or PC. Admin only; it contains contact numbers and costing, so never share it publicly."
+        title="Backup / export"
+        description="Download records as CSV or a full JSON backup to keep your own copy on your phone or PC. Admin only; it contains contact numbers and costing, so never share it publicly."
       />
       <OpsNotice error={error} message={message} />
-      <div className="grid gap-4 sm:grid-cols-3">
+      <div className="grid gap-4 sm:grid-cols-2">
         {EXPORTS.map((item) => (
           <article key={item.kind} className={opsCardClass}>
             <h2 className="text-lg font-semibold text-white">{item.title}</h2>
@@ -75,11 +103,30 @@ export default function AdminBackupPage() {
               className={`${opsPrimaryBtn} mt-4 w-full`}
             >
               {busy === item.kind ? <LoaderCircle size={15} className="animate-spin" /> : <Download size={15} />}
-              Download CSV
+              Download
             </button>
           </article>
         ))}
       </div>
+      <section className={opsCardClass}>
+        <h2 className="text-lg font-semibold text-white">Validate a backup file (dry-run)</h2>
+        <p className="mt-2 text-sm leading-6 text-slate-400">
+          Pick a JSON backup to check it and see what an import would create or skip.
+          This never imports, overwrites, or deletes anything.
+        </p>
+        <label className={`${opsPrimaryBtn} mt-4 inline-flex cursor-pointer`}>
+          {busy === "dry-run" ? <LoaderCircle size={15} className="animate-spin" /> : <Download size={15} />}
+          Choose backup JSON
+          <input type="file" accept="application/json,.json" className="hidden" onChange={validateBackupFile} />
+        </label>
+        {dryRun ? (
+          <div className="mt-4 space-y-2 text-sm text-slate-300">
+            <p>{dryRun.valid ? "Valid backup." : "Not valid."} Repairs: {dryRun.counts?.repairs || 0} (create {dryRun.wouldCreate?.repairs || 0}, skip existing {dryRun.wouldSkipExisting?.repairs || 0}) - Inventory: {dryRun.counts?.inventory || 0} (create {dryRun.wouldCreate?.inventory || 0}, skip existing {dryRun.wouldSkipExisting?.inventory || 0}) - Estimate rates: {dryRun.counts?.estimateRates || 0}</p>
+            {(dryRun.errors || []).map((item) => <p key={item} className="text-rose-200">{item}</p>)}
+            {(dryRun.warnings || []).map((item) => <p key={item} className="text-amber-200">{item}</p>)}
+          </div>
+        ) : null}
+      </section>
     </div>
   );
 }

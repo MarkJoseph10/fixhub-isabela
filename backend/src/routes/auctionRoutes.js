@@ -14,18 +14,15 @@ import {
   voidBid,
   watchAuction
 } from "../controllers/auctionController.js";
-import { authorize, protect } from "../middleware/auth.js";
-import { createRateLimiter } from "../middleware/rateLimit.js";
+import { authorize, optionalAuth, protect } from "../middleware/auth.js";
+import { createBidRateLimiter, createRateLimiter } from "../middleware/rateLimit.js";
 
 const router = Router();
 
-// Bid attempts are limited per IP + contact number (the limiter keys on
-// req.body.contact), so one number cannot flood a listing.
-const bidLimit = createRateLimiter({
-  windowMs: 10 * 60 * 1000,
-  maxAttempts: 10,
-  message: "Too many bid attempts. Please wait a few minutes before bidding again."
-});
+// Phase 2 anti-bogus: bid attempts are limited per IP, per contact, per
+// IP+listing, per contact+listing, and per account (see rateLimit.js), so
+// rotating numbers from one IP no longer dodges the quota.
+const bidLimit = createBidRateLimiter();
 const watchLimit = createRateLimiter({
   windowMs: 10 * 60 * 1000,
   maxAttempts: 60,
@@ -44,11 +41,12 @@ router.patch("/admin/:id", ...adminOnly, updateAuction);
 router.post("/admin/:id/action", ...adminOnly, auctionAction);
 router.post("/admin/:id/bids/:bidId/void", ...adminOnly, voidBid);
 
-// Public, no account: browse, view, watch (device-saved), and bid with
-// name + contact number only.
+// Public: browse, view, watch (device-saved), and bid. Guest bidding
+// (name + contact) is the default; optionalAuth only flags signed-in
+// bidders as verified and enforces listings admin marked requireAccount.
 router.get("/", listPublicAuctions);
 router.get("/:id", getPublicAuction);
-router.post("/:id/bids", bidLimit, placeBid);
+router.post("/:id/bids", optionalAuth, bidLimit, placeBid);
 router.post("/:id/watch", watchLimit, watchAuction);
 
 export default router;

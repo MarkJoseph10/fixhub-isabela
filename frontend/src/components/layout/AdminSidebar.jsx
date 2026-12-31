@@ -1,4 +1,4 @@
-import { Boxes, Calculator, Clock3, Download, Gavel, Home, MessageSquare, Settings2, Ticket, TrendingUp, Users, Wrench } from "lucide-react";
+import { Boxes, Megaphone, Calculator, Clock3, Download, Gavel, Home, MessageSquare, Settings2, Ticket, TrendingUp, Users, Wrench } from "lucide-react";
 import { NavLink } from "react-router-dom";
 import { useStoreSettings } from "../../context/StoreSettingsContext";
 import { resolveMediaUrl } from "../../utils/media";
@@ -11,6 +11,7 @@ const links = [
   { to: "/admin/repairs", label: "Repairs", icon: Wrench },
   { to: "/admin/queue", label: "Walk-in queue", icon: Ticket },
   { to: "/admin/bidding", label: "Bidding", icon: Gavel },
+  { to: "/admin/growth", label: "Growth / FB posts", icon: Megaphone },
   { to: "/admin/inventory", label: "Inventory", icon: Boxes },
   { to: "/admin/estimate", label: "Estimate rates", icon: Calculator },
   { to: "/admin/costing", label: "Costing / profit", icon: TrendingUp },

@@ -5,6 +5,9 @@ import { Schema, defineModel } from "../db/model.js";
 const partInventorySchema = new Schema(
   {
     name: { type: String, required: true, trim: true },
+    // Exact variant (e.g. frame size / connector type) so a part for a
+    // look-alike model is not linked by mistake. Admin-entered only.
+    variant: { type: String, default: "", trim: true },
     compatibleModels: { type: [String], default: [] },
     stock: { type: Number, default: 0 },
     cost: { type: Number, default: 0 },

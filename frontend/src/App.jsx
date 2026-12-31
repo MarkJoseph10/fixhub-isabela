@@ -32,6 +32,7 @@ const AdminEstimatePage = lazy(() => import("./pages/admin/AdminEstimatePage"));
 const AdminCostingPage = lazy(() => import("./pages/admin/AdminCostingPage"));
 const AdminBackupPage = lazy(() => import("./pages/admin/AdminBackupPage"));
 const AdminBiddingPage = lazy(() => import("./pages/admin/AdminBiddingPage"));
+const DashboardPage = lazy(() => import("./pages/admin/DashboardPage"));
 const AuthPage = lazy(() => import("./pages/store/AuthPage"));
 const FacebookAuthCallbackPage = lazy(() => import("./pages/store/FacebookAuthCallbackPage"));
 const GoogleAuthCallbackPage = lazy(() => import("./pages/store/GoogleAuthCallbackPage"));
@@ -51,6 +52,7 @@ const MessagesPage = lazy(() => import("./pages/shared/MessagesPage"));
 const RepairsPage = lazy(() => import("./pages/store/RepairsPage"));
 const PrivacyPolicyPage = lazy(() => import("./pages/store/PrivacyPolicyPage"));
 const TermsPage = lazy(() => import("./pages/store/TermsPage"));
+const ReturnPolicyPage = lazy(() => import("./pages/store/ReturnPolicyPage"));
 
 function LazyBoundary({ label, children }) {
   return <Suspense fallback={<LoadingScreen label={label} />}>{children}</Suspense>;
@@ -175,7 +177,7 @@ export default function App() {
               <Route path="/become-seller" element={redirect("/")} />
               <Route path="/seller/*" element={redirect("/repairs")} />
               <Route path="/shipping-policy" element={redirect("/contact")} />
-              <Route path="/return-policy" element={redirect("/terms")} />
+              <Route path="/return-policy" element={<LazyBoundary label="Loading warranty and returns..."><ReturnPolicyPage /></LazyBoundary>} />
             </Route>
 
             <Route element={<LazyBoundary label="Loading download page..."><WebDownloadLayout /></LazyBoundary>}>
@@ -202,6 +204,7 @@ export default function App() {
               <Route path="/admin/costing" element={<LazyBoundary label="Loading job costing..."><AdminCostingPage /></LazyBoundary>} />
               <Route path="/admin/backup" element={<LazyBoundary label="Loading CSV backup..."><AdminBackupPage /></LazyBoundary>} />
               <Route path="/admin/bidding" element={<LazyBoundary label="Loading admin bidding..."><AdminBiddingPage /></LazyBoundary>} />
+              <Route path="/admin/growth" element={<LazyBoundary label="Loading growth workspace..."><DashboardPage /></LazyBoundary>} />
               <Route path="/admin/reports" element={redirect("/admin/costing")} />
               <Route path="/admin/products" element={redirect("/admin/repairs")} />
               <Route path="/admin/orders" element={redirect("/admin/repairs")} />

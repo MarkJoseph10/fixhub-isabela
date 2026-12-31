@@ -3,9 +3,13 @@ import { Link } from "react-router-dom";
 import api from "../../api/client";
 import InfoPageShell from "../../components/common/InfoPageShell";
 import { useAuth } from "../../context/AuthContext";
+import { useStoreSettings } from "../../context/StoreSettingsContext";
 
 export default function ContactPage() {
   const { user } = useAuth();
+  const { settings } = useStoreSettings();
+  const shop = settings.shop || {};
+  const facebookUrl = settings.socialLinks?.facebook || "";
   const [form, setForm] = useState({ name: "", email: "", message: "" });
   const [status, setStatus] = useState("");
   const [error, setError] = useState("");
@@ -50,9 +54,40 @@ export default function ContactPage() {
           </div>
           <div className="rounded-[28px] border border-white/10 bg-white/5 p-5">
             <p className="text-sm uppercase tracking-[0.28em] text-slate-400">Location</p>
-            <p className="mt-3 text-lg font-semibold text-white">Aurora, Isabela</p>
+            <p className="mt-3 text-lg font-semibold text-white">{shop.addressLine || shop.location || "Aurora, Isabela"}</p>
+            {shop.addressLine && shop.location ? (
+              <p className="mt-1 text-sm text-slate-400">{shop.location}</p>
+            ) : null}
+            {shop.hours ? <p className="mt-1 text-sm text-slate-400">{shop.hours}</p> : null}
             <p className="mt-1 text-sm text-slate-400">Solo repair shop. Drop-off details are confirmed after booking.</p>
           </div>
+          {(facebookUrl || shop.messengerUrl || shop.contactNumber || shop.supportEmail) && (
+            <div className="rounded-[28px] border border-white/10 bg-white/5 p-5">
+              <p className="text-sm uppercase tracking-[0.28em] text-slate-400">Message us</p>
+              <div className="mt-3 flex flex-col gap-2 text-sm">
+                {shop.messengerUrl ? (
+                  <a href={shop.messengerUrl} target="_blank" rel="noreferrer" className="font-semibold text-white hover:text-brand-100">
+                    Messenger
+                  </a>
+                ) : null}
+                {facebookUrl ? (
+                  <a href={facebookUrl} target="_blank" rel="noreferrer" className="font-semibold text-white hover:text-brand-100">
+                    Facebook Page
+                  </a>
+                ) : null}
+                {shop.contactNumber ? (
+                  <a href={`tel:${shop.contactNumber.replace(/[^+0-9]/g, "")}`} className="text-slate-200 hover:text-white">
+                    {shop.contactNumber}
+                  </a>
+                ) : null}
+                {shop.supportEmail ? (
+                  <a href={`mailto:${shop.supportEmail}`} className="break-all text-slate-200 hover:text-white">
+                    {shop.supportEmail}
+                  </a>
+                ) : null}
+              </div>
+            </div>
+          )}
           <div className="rounded-[28px] border border-white/10 bg-white/5 p-5">
             <p className="text-sm uppercase tracking-[0.28em] text-slate-400">Track a repair</p>
             <Link to="/track-repair" className="mt-3 block text-lg font-semibold text-white hover:text-brand-100">
@@ -62,6 +97,12 @@ export default function ContactPage() {
           </div>
           <div className="rounded-[28px] border border-white/10 bg-white/5 p-5 text-sm text-slate-300">
             For price questions, include the device brand, model, and the problem. The final price is confirmed after the unit is checked.
+            {shop.priceNote ? <p className="mt-2">{shop.priceNote}</p> : null}
+            {shop.gcash?.number ? (
+              <p className="mt-2">
+                GCash: {shop.gcash.accountName ? `${shop.gcash.accountName} - ` : ""}{shop.gcash.number}
+              </p>
+            ) : null}
           </div>
         </div>
 

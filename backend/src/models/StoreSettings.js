@@ -87,9 +87,27 @@ const paymentDetailsSchema = new Schema(
   { _id: false }
 );
 
+// Shop trust/contact settings. Blank = not set; public pages hide
+// blank items. GCash name/number stay in paymentDetails.gcash only.
+const shopSchema = new Schema(
+  {
+    location: { type: String, default: "Aurora, Isabela" },
+    addressLine: { type: String, default: "" },
+    hours: { type: String, default: "" },
+    contactNumber: { type: String, default: "" },
+    messengerUrl: { type: String, default: "https://m.me/FixHubIsabela" },
+    supportEmail: { type: String, default: "" },
+    warrantyPolicyText: { type: String, default: "" },
+    warrantyDays: { type: Number, default: null },
+    priceNote: { type: String, default: "" },
+    showGcashPublicly: { type: Boolean, default: false }
+  },
+  { _id: false }
+);
+
 const socialLinksSchema = new Schema(
   {
-    facebook: { type: String, default: "" },
+    facebook: { type: String, default: "https://www.facebook.com/FixHubIsabela" },
     instagram: { type: String, default: "" },
     twitter: { type: String, default: "" },
     linkedin: { type: String, default: "" }
@@ -244,8 +262,8 @@ const mobileAppSchema = new Schema(
 const policyLinksSchema = new Schema(
   {
     privacyPolicyUrl: { type: String, default: "/privacy-policy" },
-    shippingPolicyUrl: { type: String, default: "/shipping-policy" },
-    returnPolicyUrl: { type: String, default: "/return-policy" },
+    shippingPolicyUrl: { type: String, default: "" },
+    returnPolicyUrl: { type: String, default: "" },
     installmentTermsUrl: { type: String, default: "" }
   },
   { _id: false }
@@ -327,6 +345,10 @@ const storeSettingsSchema = new Schema(
     backgroundOverlay: {
       type: Number,
       default: 0.5
+    },
+    shop: {
+      type: shopSchema,
+      default: () => ({})
     },
     shipping: {
       type: shippingSchema,

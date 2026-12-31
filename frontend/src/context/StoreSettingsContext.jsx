@@ -28,64 +28,17 @@ const fallbackSettings = {
     alt: "FixHub Isabela favicon"
   },
   backgroundOverlay: 0.5,
-  shipping: {
-    mode: "fixed",
-    fixedFee: 180,
-    locationFees: [],
-    currency: "PHP"
-  },
-  paymentOptions: {
-    stripe: false,
-    paypal: false,
-    gcash: true,
-    maya: false,
-    bankTransfer: false,
-    cod: true
-  },
-  paymentDetails: {
-    gcash: {
-      accountName: "",
-      number: "",
-      qrUrl: ""
-    },
-    bankTransfer: {
-      bankName: "",
-      accountName: "",
-      accountNumber: "",
-      qrUrl: ""
-    },
-    proofOfPaymentRequired: {
-      gcash: true,
-      bankTransfer: true,
-      maya: true,
-      paypal: false,
-      stripe: false,
-      cod: false
-    }
-  },
-  orderRules: {
-    autoCancelUnpaidHours: 24,
-    guestCheckoutMethods: []
-  },
-  promotions: {
-    bundle: {
-      enabled: false,
-      minQuantity: 2,
-      discountPercent: 10,
-      label: "Bundle deal"
-    },
-    freeGift: {
-      enabled: false,
-      buyQuantity: 2,
-      giftProductId: ""
-    },
-    limitedOffer: {
-      enabled: false,
-      title: "Limited time offer",
-      endsAt: "",
-      discountPercent: 0
-    },
-    promoCodes: []
+  // Shop trust/contact fields; blank items are hidden on public pages.
+  shop: {
+    location: "Aurora, Isabela",
+    addressLine: "",
+    hours: "",
+    contactNumber: "",
+    messengerUrl: "https://m.me/FixHubIsabela",
+    supportEmail: "",
+    warrantyPolicyText: "",
+    warrantyDays: null,
+    priceNote: ""
   },
   content: {
     announcement: "Phone, laptop, and computer services in Aurora, Isabela.",
@@ -108,18 +61,10 @@ const fallbackSettings = {
     socialImage: ""
   },
   socialLinks: {
-    facebook: "",
+    facebook: "https://www.facebook.com/FixHubIsabela",
     instagram: "",
     twitter: "",
     linkedin: ""
-  },
-  notifications: {
-    orderPlaced: true,
-    paymentReceived: true,
-    installmentDue: true,
-    sellerSuspended: true,
-    appealSubmitted: true,
-    appealResolved: true
   },
   mobileApp: {
     androidLatestVersion: "",
@@ -127,30 +72,10 @@ const fallbackSettings = {
     androidUpdateUrl: "",
     androidUpdateMessage: ""
   },
-  policyLinks: {
-    privacyPolicyUrl: "/privacy-policy",
-    shippingPolicyUrl: "/shipping-policy",
-    returnPolicyUrl: "/return-policy",
-    installmentTermsUrl: ""
-  },
   maintenance: {
     enabled: false,
     message: "We are making improvements and will be back shortly.",
     readOnly: false
-  },
-  metrics: {
-    cartAdds: 0,
-    lowStockThreshold: 5
-  },
-  installment: {
-    enabled: false,
-    frequency: "weekly",
-    paymentCount: 8,
-    downPaymentPercent: 10,
-    serviceFeePercent: 0,
-    gracePeriodDays: 3,
-    releaseCondition: "after_full_payment",
-    allowDeliveredOrdersRefund: false
   }
 };
 

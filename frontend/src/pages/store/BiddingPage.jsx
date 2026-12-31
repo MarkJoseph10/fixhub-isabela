@@ -12,7 +12,8 @@ import {
 } from "../../utils/auctions";
 
 // Public bidding list. Long-term bidding: each listing shows its own end
-// date set by FixHub. No buy now, no account needed to bid.
+// date set by FixHub. No buy now; guest bidding by default, a listing
+// may require an account.
 export default function BiddingPage() {
   const [auctions, setAuctions] = useState([]);
   const [offsetMs, setOffsetMs] = useState(0);
@@ -79,7 +80,7 @@ export default function BiddingPage() {
     <main className="page-shell py-4 sm:py-8">
       <h1 className="text-2xl font-bold text-white sm:text-3xl">Bid on tested units</h1>
       <p className="mt-1 max-w-2xl text-xs leading-5 text-slate-400 sm:text-sm sm:leading-6">
-        No account needed to bid. Meetup in Aurora, Isabela, test before payment.{" "}
+        Guest bidding on most listings. Meetup in Aurora, Isabela, test before payment.{" "}
         <Link to="/bidding-rules" className="fx-acctext font-semibold underline">
           Bidding rules
         </Link>
@@ -92,7 +93,7 @@ export default function BiddingPage() {
         <p className="border-t border-white/10 px-3 py-2.5 text-xs leading-5 text-slate-300 sm:text-sm sm:leading-6">
           Phones, laptops, computers, PC parts, and repaired units from FixHub. Bidding runs for
           days, not minutes. Each listing shows its own end date. Starting bid is at least ₱1,000
-          and every next bid is at least ₱100 higher. No buy now, and no account needed to bid.
+          and every next bid is at least ₱100 higher. No buy now, and most listings need no account to bid.
         </p>
       </details>
 

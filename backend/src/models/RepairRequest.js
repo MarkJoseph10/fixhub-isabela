@@ -569,6 +569,29 @@ const repairRequestSchema = new Schema(
       default: "",
       trim: true
     },
+    // Phase 2 booking confirmation (admin-set only, via
+    // PATCH /repairs/:id/booking-confirmation): whether the customer
+    // confirmed the booking, no-showed, or cancelled, and the deposit
+    // state. No deposit amount is ever assumed: depositAmount stays null
+    // unless admin enters the exact amount agreed with the customer.
+    bookingConfirmationStatus: {
+      type: String,
+      enum: ["unconfirmed", "confirmed", "no_show", "cancelled_by_customer"],
+      default: "unconfirmed"
+    },
+    depositStatus: {
+      type: String,
+      enum: ["none", "requested", "received", "refunded"],
+      default: "none"
+    },
+    depositAmount: {
+      type: Number,
+      default: null
+    },
+    confirmedAt: {
+      type: Date,
+      default: null
+    },
     availableSlots: {
       type: [repairSlotSchema],
       default: []

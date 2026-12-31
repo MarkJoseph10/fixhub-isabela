@@ -24,6 +24,8 @@ function SummaryCard({ title, bucket }) {
 export default function AdminCostingPage() {
   const [summary, setSummary] = useState(null);
   const [repairs, setRepairs] = useState([]);
+  const [activeWarranties, setActiveWarranties] = useState([]);
+  const [warrantyFilter, setWarrantyFilter] = useState("active");
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
 
@@ -31,6 +33,7 @@ export default function AdminCostingPage() {
     const { data } = await api.get("/repairs/admin/costing-summary");
     setSummary(data.summary);
     setRepairs(data.repairs || []);
+    setActiveWarranties(data.activeWarranties || []);
   }
 
   useEffect(() => {
@@ -54,6 +57,40 @@ export default function AdminCostingPage() {
         <SummaryCard title={`This month (${summary?.monthKey || ""})`} bucket={summary?.month} />
         <SummaryCard title="All paid repairs" bucket={summary?.all} />
       </div>
+
+      <section className={opsCardClass}>
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <h2 className="text-lg font-semibold text-white">Warranty</h2>
+          <div className="flex gap-2">
+            {[["active", `Active (${activeWarranties.length})`], ["claims", "Claims"], ["all", "All with warranty"]].map(([key, label]) => (
+              <button key={key} type="button" onClick={() => setWarrantyFilter(key)} className={`rounded-full border px-3 py-1 text-xs ${warrantyFilter === key ? "border-emerald-300/40 bg-emerald-400/10 text-emerald-100" : "border-white/10 bg-white/5 text-slate-300"}`}>{label}</button>
+            ))}
+          </div>
+        </div>
+        <p className="mt-1 text-sm text-slate-400">Warranty days are set per repair by admin; no default period is assumed.</p>
+        {(() => {
+          const rows = warrantyFilter === "active"
+            ? activeWarranties
+            : repairs.filter((r) => warrantyFilter === "claims"
+                ? r.warranty?.claimStatus && r.warranty.claimStatus !== "none"
+                : r.warranty?.hasWarranty);
+          if (!rows.length) return <p className="mt-4 text-sm text-slate-400">No repairs in this warranty view yet.</p>;
+          return (
+            <div className="mt-4 grid gap-2">
+              {rows.map((repair) => (
+                <div key={repair._id} className="flex flex-wrap justify-between gap-2 rounded-2xl border border-white/10 bg-white/5 px-4 py-3 text-sm">
+                  <span className="text-white">{repair.requestNumber} - {repair.customerName || "Customer"}</span>
+                  <span className="text-slate-400">
+                    {repair.warranty?.underWarranty ? "Under warranty" : "Warranty ended"}
+                    {repair.warranty?.expiresAt ? ` until ${formatRepairDateTime(repair.warranty.expiresAt)}` : ""}
+                    {repair.warranty?.claimStatus && repair.warranty.claimStatus !== "none" ? ` - claim: ${repair.warranty.claimStatus}` : ""}
+                  </span>
+                </div>
+              ))}
+            </div>
+          );
+        })()}
+      </section>
 
       {repairs.length ? (
         <div className="grid gap-3">

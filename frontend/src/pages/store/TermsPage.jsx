@@ -1,7 +1,11 @@
 import { Link } from "react-router-dom";
 import InfoPageShell from "../../components/common/InfoPageShell";
+import { useStoreSettings } from "../../context/StoreSettingsContext";
 
 export default function TermsPage() {
+  const { settings } = useStoreSettings();
+  const shop = settings.shop || {};
+  const facebookUrl = settings.socialLinks?.facebook || "";
   return (
     <InfoPageShell
       eyebrow="Terms of Service"
@@ -21,8 +25,17 @@ export default function TermsPage() {
           <h2 className="text-2xl font-semibold text-white">Price, payment, and warranty</h2>
           <div className="mt-4 space-y-3 text-slate-300">
             <p>You get a price range after check-up. The final price is confirmed with you before any repair starts, and repair only proceeds after you approve it.</p>
+            {shop.priceNote ? <p>{shop.priceNote}</p> : null}
             <p>Payment is on pickup, by cash or GCash, unless agreed otherwise before repair.</p>
-            <p>Warranty details are confirmed before repair.</p>
+            {shop.gcash?.number ? (
+              <p>GCash: {shop.gcash.accountName ? `${shop.gcash.accountName} - ` : ""}{shop.gcash.number}</p>
+            ) : null}
+            <p>
+              {shop.warrantyPolicyText ||
+                (shop.warrantyDays
+                  ? `Repairs include a ${shop.warrantyDays}-day warranty. Warranty details are confirmed before repair.`
+                  : "Warranty details are confirmed before repair.")}
+            </p>
           </div>
         </section>
       </div>
@@ -32,9 +45,34 @@ export default function TermsPage() {
           <p>Track your repair anytime with your request number and contact number. Bring the claim code given to you when picking up, if one was issued.</p>
           <p>
             Questions about a repair? Message us through the{" "}
-            <Link to="/contact" className="text-slate-100 hover:text-white">contact page</Link>{" "}
-            and include your request number.
+            <Link to="/contact" className="text-slate-100 hover:text-white">contact page</Link>
+            {shop.messengerUrl ? (
+              <>
+                {", "}
+                <a href={shop.messengerUrl} target="_blank" rel="noreferrer" className="text-slate-100 hover:text-white">Messenger</a>
+              </>
+            ) : null}
+            {facebookUrl ? (
+              <>
+                {", or our "}
+                <a href={facebookUrl} target="_blank" rel="noreferrer" className="text-slate-100 hover:text-white">Facebook Page</a>
+              </>
+            ) : null}
+            {shop.supportEmail ? (
+              <>
+                {", or email "}
+                <a href={`mailto:${shop.supportEmail}`} className="break-all text-slate-100 hover:text-white">{shop.supportEmail}</a>
+              </>
+            ) : null}
+            {" "}and include your request number.
           </p>
+          {(shop.addressLine || shop.location || shop.hours || shop.contactNumber) && (
+            <p>
+              {shop.addressLine || shop.location}
+              {shop.hours ? ` - ${shop.hours}` : ""}
+              {shop.contactNumber ? ` - ${shop.contactNumber}` : ""}
+            </p>
+          )}
         </div>
       </section>
     </InfoPageShell>

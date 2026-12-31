@@ -14,7 +14,7 @@ import {
   opsPrimaryBtn
 } from "../../components/repair/opsUi";
 
-const emptyForm = { name: "", compatibleModels: "", stock: "0", cost: "0", supplierNote: "", lowStockThreshold: "1", active: true };
+const emptyForm = { name: "", variant: "", compatibleModels: "", stock: "0", cost: "0", supplierNote: "", lowStockThreshold: "1", active: true };
 
 export default function AdminInventoryPage() {
   const [parts, setParts] = useState([]);
@@ -47,6 +47,7 @@ export default function AdminInventoryPage() {
     setMessage("");
     const body = {
       name: form.name,
+      variant: form.variant,
       compatibleModels: form.compatibleModels,
       stock: Number(form.stock || 0),
       cost: Number(form.cost || 0),
@@ -73,6 +74,7 @@ export default function AdminInventoryPage() {
     setEditingId(part._id);
     setForm({
       name: part.name,
+      variant: part.variant || "",
       compatibleModels: (part.compatibleModels || []).join(", "),
       stock: String(part.stock),
       cost: String(part.cost),
@@ -111,6 +113,10 @@ export default function AdminInventoryPage() {
           <div>
             <label className={opsLabelClass} htmlFor="inv-name">Part name</label>
             <input id="inv-name" required value={form.name} onChange={(e) => setForm((c) => ({ ...c, name: e.target.value }))} className={opsInputClass} placeholder="e.g. LCD Smart 8" />
+          </div>
+          <div>
+            <label className={opsLabelClass} htmlFor="inv-variant">Exact variant</label>
+            <input id="inv-variant" value={form.variant} onChange={(e) => setForm((c) => ({ ...c, variant: e.target.value }))} className={opsInputClass} placeholder="e.g. with frame / connector type" />
           </div>
           <div>
             <label className={opsLabelClass} htmlFor="inv-models">Compatible models (comma separated)</label>
@@ -155,7 +161,7 @@ export default function AdminInventoryPage() {
         className="flex items-center gap-3 rounded-2xl border border-white/10 bg-white/5 px-4 py-3"
       >
         <Search size={16} className="shrink-0 text-slate-400" />
-        <input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Search part or compatible model" className="w-full bg-transparent text-sm text-white outline-none placeholder:text-slate-500" />
+        <input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Search part, variant, or compatible model" className="w-full bg-transparent text-sm text-white outline-none placeholder:text-slate-500" />
         <button type="submit" className={opsGhostBtn}>Search</button>
       </form>
 
@@ -172,6 +178,7 @@ export default function AdminInventoryPage() {
                   </p>
                   <p className="mt-1 text-sm text-slate-400">
                     Stock {part.stock} - Cost {peso(part.cost)}
+                    {part.variant ? ` - Variant: ${part.variant}` : ""}
                     {part.compatibleModels?.length ? ` - Fits: ${part.compatibleModels.join(", ")}` : ""}
                   </p>
                   {part.supplierNote ? <p className="mt-1 text-sm text-slate-500">Supplier: {part.supplierNote}</p> : null}

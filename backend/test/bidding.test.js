@@ -233,6 +233,9 @@ test("HTTP bidding flow: rules, atomic bids, privacy, admin actions", async () =
       token: admin,
       body: {
         title: "Ending soon laptop", category: "laptop", startingBid: 1000,
+        // Started 2 days ago so total duration clears the 24h
+        // long-term floor while still ending in 60s (anti-snipe).
+        startsAt: new Date(Date.now() - 2 * 24 * 60 * 60 * 1000).toISOString(),
         endsAt: new Date(Date.now() + 60000).toISOString(), status: "live"
       }
     });

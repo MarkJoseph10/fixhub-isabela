@@ -1,4 +1,6 @@
 import { Order } from "../models/Order.js";
+import { RepairRequest } from "../models/RepairRequest.js";
+import { repairTestimonials } from "../services/repairOpsService.js";
 import { Product } from "../models/Product.js";
 import { Review } from "../models/Review.js";
 import { ApiError } from "../utils/ApiError.js";
@@ -24,8 +26,28 @@ async function recalculateProductRating(productId) {
   });
 }
 
+// FixHub is a solo repair shop: product reviews are gated to verified
+// purchases only (no fake/unverified reviews). Repair customers rate
+// their completed repair via PATCH /repairs/:id/rating, and public
+// testimonials come only from those completed, rated repairs.
+export const getRepairTestimonials = asyncHandler(async (req, res) => {
+  const repairs = await RepairRequest.find({ status: "completed" }).sort({ completedAt: -1 });
+  const testimonials = repairTestimonials(repairs, req.query.limit);
+  const averageRating = testimonials.length
+    ? Math.round((testimonials.reduce((sum, item) => sum + item.rating, 0) / testimonials.length) * 10) / 10
+    : null;
+  res.json({ testimonials, count: testimonials.length, averageRating });
+});
+
 export const addReview = asyncHandler(async (req, res) => {
-  const { rating, comment } = req.body;
+  const rating = Number(req.body?.rating);
+  const comment = String(req.body?.comment || "").trim();
+  if (!Number.isInteger(rating) || rating < 1 || rating > 5) {
+    throw new ApiError(400, "Rating must be a whole number between 1 and 5");
+  }
+  if (!comment || comment.length > 1000) {
+    throw new ApiError(400, "Comment is required (maximum 1000 characters)");
+  }
   const product = await Product.findById(req.params.productId);
 
   if (!product) {
@@ -47,13 +69,16 @@ export const addReview = asyncHandler(async (req, res) => {
       "items.product": product._id
     })
   );
+  if (!verifiedPurchase) {
+    throw new ApiError(403, "Only verified buyers can review a product. Repair customers can rate a completed repair from their repair record.");
+  }
 
   const review = await Review.create({
     product: product._id,
     user: req.user._id,
     guestName: req.user.name,
     avatar: req.user.avatar || "",
-    rating: Number(rating),
+    rating,
     comment,
     verifiedPurchase
   });
@@ -64,7 +89,8 @@ export const addReview = asyncHandler(async (req, res) => {
 });
 
 export const getReviewsForProduct = asyncHandler(async (req, res) => {
-  const reviews = await Review.find({ product: req.params.productId })
+  // Public list shows verified-purchase reviews only.
+  const reviews = await Review.find({ product: req.params.productId, verifiedPurchase: true })
     .sort({ createdAt: -1 })
     .populate("user", "name avatar");
 

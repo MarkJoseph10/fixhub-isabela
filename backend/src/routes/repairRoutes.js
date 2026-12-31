@@ -26,6 +26,7 @@ import {
   createEstimateRate,
   createInventoryPart,
   createQueueEntry,
+  dryRunBackupImport,
   deleteEstimateRate,
   deleteInventoryPart,
   exportCsv,
@@ -42,11 +43,13 @@ import {
   updateEstimateRate,
   updateInventoryPart,
   updateQueueEntry,
+  updateRepairBookingConfirmation,
   updateRepairCosting,
   updateRepairPhotoConsent,
   updateRepairPublicInfo,
   updateRepairWarranty
 } from "../controllers/repairOpsController.js";
+import { getRepairTestimonials } from "../controllers/reviewController.js";
 import { authorize, protect } from "../middleware/auth.js";
 import { createRateLimiter } from "../middleware/rateLimit.js";
 
@@ -96,6 +99,8 @@ router.post("/track", trackLimit, trackPublicRepairRequest);
 // (queue shows numbers/status only, never personal data).
 router.post("/estimate", estimateLimit, getPublicEstimate);
 router.get("/queue/public", getPublicQueue);
+// Real testimonials only: completed + customer-rated repairs.
+router.get("/testimonials", getRepairTestimonials);
 
 // Phase 3 admin-only operations. Declared before "/:id" so "admin" is
 // never read as a repair id.
@@ -114,6 +119,7 @@ router.patch("/admin/queue/:entryId", ...adminOnly, updateQueueEntry);
 router.get("/admin/costing-summary", ...adminOnly, getCostingSummary);
 router.get("/admin/customers/search", ...adminOnly, searchCustomerByPhone);
 router.get("/admin/export/:kind", ...adminOnly, exportCsv);
+router.post("/admin/backup/dry-run", ...adminOnly, dryRunBackupImport);
 
 router.get("/mine", protect, getMyRepairRequests);
 router.get("/", protect, getAllRepairRequests);
@@ -133,6 +139,8 @@ router.patch("/:id/dispute", protect, updateRepairDispute);
 router.patch("/:id/claim", protect, claimLimit, claimRepairRequest);
 // Phase 3 per-repair admin tools.
 router.patch("/:id/public-info", ...adminOnly, updateRepairPublicInfo);
+// Phase 2 booking confirmation / no-show / deposit state (admin-only).
+router.patch("/:id/booking-confirmation", ...adminOnly, updateRepairBookingConfirmation);
 router.get("/:id/message-templates", ...adminOnly, getRepairMessageTemplates);
 router.post("/:id/parts/link", ...adminOnly, linkInventoryPartToRepair);
 router.delete("/:id/parts/:partEntryId", ...adminOnly, unlinkRepairPart);

@@ -17,6 +17,7 @@ const pageLabels = {
   "/admin/customers": "Customers",
   "/admin/backup": "CSV backup",
   "/admin/bidding": "Bidding",
+  "/admin/growth": "Growth / FB posts",
   "/admin/messages": "Messages",
   "/admin/activity-log": "Activity Log",
   "/admin/settings": "Settings"

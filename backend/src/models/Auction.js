@@ -39,7 +39,28 @@ const auctionSchema = new Schema(
     },
     startsAt: { type: Date, required: true },
     endsAt: { type: Date, required: true },
+    // Admin-set per listing before publish. Default 24 is a placeholder
+    // policy value MJ still has to confirm (12h vs 24h was an open plan
+    // decision); it is editable per listing and locked after the first bid.
     winnerReplyHours: { type: Number, default: 24 },
+    // Phase 2 anti-bogus: admin may require a signed-in account for a
+    // specific listing. Default false keeps guest bidding (name + contact).
+    requireAccount: { type: Boolean, default: false },
+    // Winner contact flow (admin-only, never serialized publicly):
+    // "" -> pending_contact -> confirmed | no_reply | declined -> sold.
+    // offeredBidId is the bid currently offered the unit (the winner, or
+    // the next bidder after offer_next). winnerOfferHistory records every
+    // offer/resolution so a no-reply/declined bidder is never re-offered.
+    winnerStatus: {
+      type: String,
+      default: "",
+      enum: ["", "pending_contact", "confirmed", "no_reply", "declined", "sold"]
+    },
+    winnerDeadlineAt: { type: Date, default: null },
+    winnerOfferedAt: { type: Date, default: null },
+    winnerConfirmedAt: { type: Date, default: null },
+    offeredBidId: { type: String, default: "" },
+    winnerOfferHistory: { type: Mixed, default: [] },
     viewCount: { type: Number, default: 0 },
     watchCount: { type: Number, default: 0 },
     soldPrice: { type: Number, default: null },

@@ -29,6 +29,7 @@ export const updateStoreSettings = asyncHandler(async (req, res) => {
   const settings = await getOrCreateStoreSettings();
   const {
     storeName,
+    shop,
     shipping,
     logo,
     banner,
@@ -53,6 +54,57 @@ export const updateStoreSettings = asyncHandler(async (req, res) => {
 
   if (typeof storeName === "string" && storeName.trim()) {
     settings.storeName = storeName.trim();
+  }
+
+  if (shop && typeof shop === "object") {
+    const text = (value, max) => {
+      if (typeof value !== "string") {
+        throw new ApiError(400, "Shop settings must be text");
+      }
+      const trimmed = value.trim();
+      if (trimmed.length > max) {
+        throw new ApiError(400, "Shop setting is too long");
+      }
+      return trimmed;
+    };
+    const nextShop = { ...(settings.shop || {}) };
+    if (shop.location !== undefined) nextShop.location = text(shop.location, 120);
+    if (shop.addressLine !== undefined) nextShop.addressLine = text(shop.addressLine, 240);
+    if (shop.hours !== undefined) nextShop.hours = text(shop.hours, 160);
+    if (shop.contactNumber !== undefined) nextShop.contactNumber = text(shop.contactNumber, 40);
+    if (shop.messengerUrl !== undefined) {
+      const url = text(shop.messengerUrl, 300);
+      if (url && !/^https:\/\//i.test(url)) {
+        throw new ApiError(400, "Messenger link must start with https://");
+      }
+      nextShop.messengerUrl = url;
+    }
+    if (shop.supportEmail !== undefined) {
+      const email = text(shop.supportEmail, 160);
+      if (email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+        throw new ApiError(400, "Support email is not a valid email address");
+      }
+      nextShop.supportEmail = email;
+    }
+    if (shop.warrantyPolicyText !== undefined) {
+      nextShop.warrantyPolicyText = text(shop.warrantyPolicyText, 2000);
+    }
+    if (shop.warrantyDays !== undefined) {
+      if (shop.warrantyDays === null || shop.warrantyDays === "") {
+        nextShop.warrantyDays = null;
+      } else {
+        const days = Number(shop.warrantyDays);
+        if (!Number.isInteger(days) || days < 1 || days > 3650) {
+          throw new ApiError(400, "Warranty days must be a whole number of days, or blank");
+        }
+        nextShop.warrantyDays = days;
+      }
+    }
+    if (shop.priceNote !== undefined) nextShop.priceNote = text(shop.priceNote, 500);
+    if (shop.showGcashPublicly !== undefined) {
+      nextShop.showGcashPublicly = shop.showGcashPublicly === true;
+    }
+    settings.shop = nextShop;
   }
 
   if (shipping?.fixedFee !== undefined) {
@@ -241,6 +293,13 @@ export const updateStoreSettings = asyncHandler(async (req, res) => {
   }
 
   if (socialLinks) {
+    if (
+      typeof socialLinks.facebook === "string" &&
+      socialLinks.facebook.trim() &&
+      !/^https:\/\//i.test(socialLinks.facebook.trim())
+    ) {
+      throw new ApiError(400, "Facebook Page link must start with https://");
+    }
     settings.socialLinks = {
       ...settings.socialLinks,
       facebook: socialLinks.facebook ?? settings.socialLinks.facebook,
@@ -345,6 +404,7 @@ export const updateStoreSettings = asyncHandler(async (req, res) => {
     metadata: {
       changedSections: [
         storeName ? "storeName" : null,
+        shop ? "shop" : null,
         shipping ? "shipping" : null,
         logo ? "logo" : null,
         banner ? "banner" : null,

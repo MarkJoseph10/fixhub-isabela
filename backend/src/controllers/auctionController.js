@@ -1,6 +1,8 @@
-// Bidding endpoints (Dec 30, 2026). Public: list/detail/bid/watch, no
-// account needed. Admin: create/edit/actions/stats/templates behind
-// protect + authorize("admin") in auctionRoutes.js.
+// Bidding endpoints (Dec 30, 2026). Public: list/detail/bid/watch; guest
+// bidding by default, signed-in bidders flagged verified, admin may
+// require an account per listing (Phase 2 anti-bogus, no paid SMS/OTP).
+// Admin: create/edit/actions (incl. winner contact flow)/stats/templates
+// behind protect + authorize("admin") in auctionRoutes.js.
 //
 // Atomic bid placement: the auction row is locked with SELECT ... FOR
 // UPDATE inside one transaction, the amount is validated against the
@@ -17,14 +19,17 @@ import { BidderBan } from "../models/BidderBan.js";
 import { getPool } from "../db/pool.js";
 import { newObjectId } from "../db/model.js";
 import {
-  ANTI_SNIPE_EXTENSION_MS,
-  ANTI_SNIPE_WINDOW_MS,
   AUCTION_CATEGORIES,
+  MIN_AUCTION_DURATION_MS,
+  antiSnipeEndsAt,
+  assertBidderAllowed,
   buildAuctionTemplates,
   effectiveStatus,
   isBiddable,
   minimumNextBid,
   pesoText,
+  planWinnerTransition,
+  resolveBidderIdentity,
   serializeAuctionAdmin,
   serializeAuctionPublic,
   serializeBidAdmin,
@@ -131,7 +136,10 @@ export const watchAuction = withAuctionLock(
 
 export const placeBid = withAuctionLock(
   asyncHandler(async (req, res) => {
-    const input = validateBidInput(req.body || {});
+    // Identity: signed-in bidders bid as their account (verified flag,
+    // profile contact when available); guests bid unverified. Admin
+    // account is refused inside resolveBidderIdentity (shill guard).
+    const input = resolveBidderIdentity(validateBidInput(req.body || {}), req.user || null);
     const auctionId = String(req.params.id || "");
     const client = await getPool().connect();
     try {
@@ -144,6 +152,7 @@ export const placeBid = withAuctionLock(
       const data = parseRowData(locked.rows[0]);
       const now = new Date();
 
+      assertBidderAllowed(data, req.user || null);
       if (!isBiddable(data, now)) {
         const status = effectiveStatus(data, now);
         throw new ApiError(
@@ -154,9 +163,12 @@ export const placeBid = withAuctionLock(
         );
       }
 
+      // Ban matches the number OR the account, so a banned verified
+      // bidder cannot dodge it by typing a different number.
       const ban = await client.query(
-        `select id from ${BidderBan.qualifiedTable} where data->>'contact' = $1 limit 1`,
-        [input.contact]
+        `select id from ${BidderBan.qualifiedTable}
+         where data->>'contact' = $1 or ($2 <> '' and data->>'userId' = $2) limit 1`,
+        [input.contact, input.userId]
       );
       if (ban.rows.length) {
         throw new ApiError(403, "This contact number is not allowed to bid. Please contact FixHub Isabela.");
@@ -172,6 +184,23 @@ export const placeBid = withAuctionLock(
         );
       }
 
+      // Already highest: raising your own bid only inflates the price
+      // (accidental double-tap or shill pattern). Wait to be outbid.
+      if (data.highestBidId) {
+        const highest = await client.query(
+          `select data from ${Bid.qualifiedTable} where id = $1 limit 1`,
+          [data.highestBidId]
+        );
+        const highestData = highest.rows.length ? parseRowData(highest.rows[0]) : null;
+        if (
+          highestData &&
+          (highestData.contact === input.contact ||
+            (input.userId && highestData.userId === input.userId))
+        ) {
+          throw new ApiError(409, "You are already the highest bidder on this listing. No need to bid again unless someone outbids you.");
+        }
+      }
+
       const bidId = newObjectId();
       const bidData = {
         _id: bidId,
@@ -179,6 +208,9 @@ export const placeBid = withAuctionLock(
         bidderName: input.bidderName,
         contact: input.contact,
         messengerName: input.messengerName,
+        userId: input.userId,
+        verifiedAccount: input.verifiedAccount,
+        contactSource: input.contactSource,
         amount: input.amount,
         status: "valid",
         voidReason: "",
@@ -191,12 +223,7 @@ export const placeBid = withAuctionLock(
       );
 
       // Anti-snipe: bid in the last 2 minutes extends the end by 2 minutes.
-      let endsAt = new Date(data.endsAt);
-      let extended = false;
-      if (endsAt.getTime() - now.getTime() <= ANTI_SNIPE_WINDOW_MS) {
-        endsAt = new Date(endsAt.getTime() + ANTI_SNIPE_EXTENSION_MS);
-        extended = true;
-      }
+      const { endsAt, extended } = antiSnipeEndsAt(data.endsAt, now);
 
       const updated = {
         ...data,
@@ -215,7 +242,9 @@ export const placeBid = withAuctionLock(
       res.status(201).json({
         message: extended
           ? "Bid placed. Bidding was extended by 2 minutes because the bid came in near the end."
-          : "Bid placed. You are the highest bidder for now.",
+          : input.verifiedAccount
+            ? "Bid placed with your verified FixHub account. You are the highest bidder for now."
+            : "Bid placed. You are the highest bidder for now. Keep your contact number reachable in case you win.",
         auction: serializeAuctionPublic(updated, now),
         bid: serializeBidPublic(bidData),
         extended,
@@ -301,7 +330,9 @@ export const updateAuction = withAuctionLock(
   })
 );
 
-// action: end_early | cancel | mark_sold | relist
+// action: end_early | cancel | mark_sold | relist |
+//         contact_winner | confirm_winner | mark_winner_no_reply |
+//         mark_winner_declined | offer_next
 export const auctionAction = withAuctionLock(
   asyncHandler(async (req, res) => {
     const auction = await loadAuction(req.params.id);
@@ -316,8 +347,35 @@ export const auctionAction = withAuctionLock(
     if (action === "end_early") {
       if (auction.status !== "live") throw new ApiError(409, "Only a live listing can end early");
       auction.endsAt = now;
+      // Winner reply deadline starts now when there is a winner, so the
+      // flow is already in pending_contact for the admin dashboard.
+      let message = "Bidding ended early.";
+      if (winner && !auction.winnerStatus) {
+        const plan = planWinnerTransition(
+          { ...auction.toObject(), endsAt: now },
+          bids,
+          "contact_winner",
+          now
+        );
+        Object.assign(auction, plan.patch);
+        message = `Bidding ended early. ${plan.message}`;
+      }
       await auction.save();
-      return res.json({ message: "Bidding ended early.", auction: serializeAuctionAdmin(auction.toObject(), bids, now) });
+      return res.json({ message, auction: serializeAuctionAdmin(auction.toObject(), bids, now) });
+    }
+
+    if (
+      ["contact_winner", "confirm_winner", "mark_winner_no_reply", "mark_winner_declined", "offer_next"].includes(action)
+    ) {
+      const plan = planWinnerTransition(auction.toObject(), bids, action, now);
+      Object.assign(auction, plan.patch);
+      await auction.save();
+      return res.json({
+        message: plan.message,
+        auction: serializeAuctionAdmin(auction.toObject(), bids, now),
+        templates: buildAuctionTemplates(auction.toObject(), bids),
+        autoSend: false
+      });
     }
 
     if (action === "cancel") {
@@ -330,10 +388,15 @@ export const auctionAction = withAuctionLock(
     if (action === "mark_sold") {
       if (auction.status === "sold") throw new ApiError(409, "This listing is already marked sold");
       if (auction.status === "cancelled") throw new ApiError(409, "A cancelled listing cannot be marked sold");
+      // The buyer is whoever the unit is currently offered to (winner, or
+      // next bidder after offer_next), else the highest valid bid.
+      const offered =
+        bids.find((bid) => String(bid._id) === String(auction.offeredBidId || "")) || null;
+      const buyer = offered || winner;
       const soldPrice = req.body?.soldPrice
         ? Math.floor(Number(req.body.soldPrice))
-        : winner
-          ? Number(winner.amount)
+        : buyer
+          ? Number(buyer.amount)
           : null;
       if (!soldPrice || soldPrice <= 0) {
         throw new ApiError(400, "No winning bid yet. Enter the sold price, or wait for a bid.");
@@ -341,7 +404,9 @@ export const auctionAction = withAuctionLock(
       auction.status = "sold";
       auction.soldPrice = soldPrice;
       auction.soldAt = now;
-      auction.winnerBidId = winner ? String(winner._id) : "";
+      auction.winnerStatus = "sold";
+      auction.winnerBidId = buyer ? String(buyer._id) : "";
+      if (buyer && !auction.offeredBidId) auction.offeredBidId = String(buyer._id);
       if (new Date(auction.endsAt) > now) auction.endsAt = now;
       await auction.save();
       return res.json({ message: "Marked as sold. It now appears in the sold archive.", auction: serializeAuctionAdmin(auction.toObject(), bids, now) });
@@ -351,6 +416,9 @@ export const auctionAction = withAuctionLock(
       const endsAt = req.body?.endsAt ? new Date(req.body.endsAt) : null;
       if (!endsAt || Number.isNaN(endsAt.getTime()) || endsAt <= now) {
         throw new ApiError(400, "Relist needs a new end date in the future");
+      }
+      if (endsAt.getTime() - now.getTime() < MIN_AUCTION_DURATION_MS) {
+        throw new ApiError(400, "Bidding is long-term: a relisted listing must run at least 24 hours. Pick an end date at least a day from now.");
       }
       const source = auction.toObject();
       const relisted = await Auction.create({
@@ -374,6 +442,7 @@ export const auctionAction = withAuctionLock(
         startsAt: now,
         endsAt,
         winnerReplyHours: source.winnerReplyHours,
+        requireAccount: Boolean(source.requireAccount),
         relistedFromId: String(source._id),
         createdBy: String(req.user?._id || "")
       });
@@ -383,7 +452,7 @@ export const auctionAction = withAuctionLock(
       });
     }
 
-    throw new ApiError(400, "Unknown action. Use end_early, cancel, mark_sold, or relist.");
+    throw new ApiError(400, "Unknown action. Use end_early, cancel, mark_sold, relist, contact_winner, confirm_winner, mark_winner_no_reply, mark_winner_declined, or offer_next.");
   })
 );
 
@@ -407,6 +476,22 @@ export const voidBid = withAuctionLock(
     auction.currentBid = valid.length ? Number(valid[0].amount) : null;
     auction.bidCount = valid.length;
     auction.highestBidId = valid.length ? String(valid[0]._id) : "";
+    // Voiding the bid the unit is offered to resets the winner flow; the
+    // history entry stays (marked voided) so that contact is not
+    // re-offered by offer_next / contact_winner picks the new highest.
+    if (String(auction.offeredBidId || "") === String(bid._id) && auction.status !== "sold") {
+      auction.winnerOfferHistory = (auction.winnerOfferHistory || []).map((entry) =>
+        String(entry.bidId) === String(bid._id)
+          ? { ...entry, status: "voided", resolvedAt: new Date().toISOString() }
+          : entry
+      );
+      auction.winnerStatus = "";
+      auction.offeredBidId = "";
+      auction.winnerBidId = "";
+      auction.winnerDeadlineAt = null;
+      auction.winnerOfferedAt = null;
+      auction.winnerConfirmedAt = null;
+    }
     await auction.save();
     res.json({
       message: "Bid voided. Current bid recomputed from the remaining valid bids.",
@@ -420,25 +505,41 @@ export const banBidder = withAuctionLock(
   asyncHandler(async (req, res) => {
     let contact = normalizePhone(req.body?.contact || "");
     let bidderName = String(req.body?.name || "").trim();
+    let userId = String(req.body?.userId || "").trim();
+    let verifiedAccount = false;
     if (req.body?.bidId) {
       const bid = await Bid.findById(req.body.bidId);
       if (!bid) throw new ApiError(404, "Bid not found");
       contact = bid.contact;
       bidderName = bidderName || bid.bidderName;
+      userId = userId || bid.userId || "";
+      verifiedAccount = Boolean(bid.verifiedAccount);
     }
     if (!/^09\d{9}$/.test(contact)) {
       throw new ApiError(400, "A valid contact number (or a bid) is required to ban");
     }
-    const existing = await BidderBan.findOne({ contact });
+    const bans = await BidderBan.find({});
+    const existing = bans.find(
+      (ban) => ban.contact === contact || (userId && ban.userId === userId)
+    );
     if (existing) {
-      return res.json({ message: "This contact number is already banned.", banned: true, contact });
+      return res.json({ message: "This bidder is already banned.", banned: true, contact, userId });
     }
     await BidderBan.create({
       contact,
+      userId,
+      verifiedAccount,
       bidderName,
       reason: String(req.body?.reason || "Bogus bidding").slice(0, 200)
     });
-    res.status(201).json({ message: "Bidder banned. This number can no longer place bids.", banned: true, contact });
+    res.status(201).json({
+      message: userId
+        ? "Bidder banned. This number and account can no longer place bids."
+        : "Bidder banned. This number can no longer place bids.",
+      banned: true,
+      contact,
+      userId
+    });
   })
 );
 
@@ -460,6 +561,8 @@ export const listBans = asyncHandler(async (_req, res) => {
       return {
         _id: String(plain._id),
         contact: plain.contact,
+        userId: plain.userId || "",
+        verifiedAccount: Boolean(plain.verifiedAccount),
         bidderName: plain.bidderName || "",
         reason: plain.reason || "",
         createdAt: plain.createdAt

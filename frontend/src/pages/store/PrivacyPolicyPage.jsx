@@ -1,7 +1,11 @@
 import { Link } from "react-router-dom";
 import InfoPageShell from "../../components/common/InfoPageShell";
+import { useStoreSettings } from "../../context/StoreSettingsContext";
 
 export default function PrivacyPolicyPage() {
+  const { settings } = useStoreSettings();
+  const shop = settings.shop || {};
+  const facebookUrl = settings.socialLinks?.facebook || "";
   return (
     <InfoPageShell
       eyebrow="Privacy Policy"
@@ -31,7 +35,26 @@ export default function PrivacyPolicyPage() {
           <p>Repair tracking needs both your request number and the contact number you booked with.</p>
           <p>
             For privacy questions, message us through the{" "}
-            <Link to="/contact" className="text-slate-100 hover:text-white">contact page</Link>.
+            <Link to="/contact" className="text-slate-100 hover:text-white">contact page</Link>
+            {shop.messengerUrl ? (
+              <>
+                {", "}
+                <a href={shop.messengerUrl} target="_blank" rel="noreferrer" className="text-slate-100 hover:text-white">Messenger</a>
+              </>
+            ) : null}
+            {facebookUrl ? (
+              <>
+                {", or our "}
+                <a href={facebookUrl} target="_blank" rel="noreferrer" className="text-slate-100 hover:text-white">Facebook Page</a>
+              </>
+            ) : null}
+            {shop.supportEmail ? (
+              <>
+                {", or email "}
+                <a href={`mailto:${shop.supportEmail}`} className="break-all text-slate-100 hover:text-white">{shop.supportEmail}</a>
+              </>
+            ) : null}
+            .
           </p>
         </div>
       </section>

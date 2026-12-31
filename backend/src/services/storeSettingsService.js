@@ -1,7 +1,29 @@
 import { StoreSettings } from "../models/StoreSettings.js";
 
+// Real, live FixHub Isabela Facebook Page (created Dec 31, 2026).
+// m.me/<page-name> is Messenger's standard Page link form.
+export const FIXHUB_FACEBOOK_URL = "https://www.facebook.com/FixHubIsabela";
+export const FIXHUB_MESSENGER_URL = "https://m.me/FixHubIsabela";
+
 const defaultSettings = {
   storeName: "FixHub Isabela",
+  // Shop trust/contact settings. Blank means "not set yet": public pages
+  // hide blank items instead of showing invented address/hours/prices.
+  // GCash account name/number are NOT duplicated here; they live in
+  // paymentDetails.gcash and are only exposed publicly when
+  // showGcashPublicly is true and a number/name is actually set.
+  shop: {
+    location: "Aurora, Isabela",
+    addressLine: "",
+    hours: "",
+    contactNumber: "",
+    messengerUrl: FIXHUB_MESSENGER_URL,
+    supportEmail: "",
+    warrantyPolicyText: "",
+    warrantyDays: null,
+    priceNote: "",
+    showGcashPublicly: false
+  },
   logo: {
     url: "",
     alt: "FixHub Isabela logo"
@@ -105,7 +127,7 @@ const defaultSettings = {
     socialImage: ""
   },
   socialLinks: {
-    facebook: "",
+    facebook: FIXHUB_FACEBOOK_URL,
     instagram: "",
     twitter: "",
     linkedin: ""
@@ -126,8 +148,8 @@ const defaultSettings = {
   },
   policyLinks: {
     privacyPolicyUrl: "/privacy-policy",
-    shippingPolicyUrl: "/shipping-policy",
-    returnPolicyUrl: "/return-policy",
+    shippingPolicyUrl: "",
+    returnPolicyUrl: "",
     installmentTermsUrl: ""
   },
   maintenance: {
@@ -317,6 +339,26 @@ export function planStoreSettingsRebrandMigration(settings) {
       changes.push({ path: field.path, from: current, to: field.replacement });
     }
   }
+  // The real FixHub Isabela Page exists, so a blank Facebook link on a
+  // row still carrying the default store name is an unfilled default,
+  // not a custom choice worth preserving. Fill it (also upgrading the
+  // exact legacy root URL in the same run). A custom store name or a
+  // custom Facebook URL is never touched.
+  if (settings.storeName === defaultSettings.storeName) {
+    const facebook = readPathValue(settings, "socialLinks.facebook");
+    if (facebook === "") {
+      changes.push({
+        path: "socialLinks.facebook",
+        from: "",
+        to: FIXHUB_FACEBOOK_URL
+      });
+    } else if (facebook === "https://www.facebook.com/") {
+      const planned = changes.find(
+        (change) => change.path === "socialLinks.facebook"
+      );
+      if (planned) planned.to = FIXHUB_FACEBOOK_URL;
+    }
+  }
   return changes;
 }
 
@@ -362,6 +404,29 @@ function readMedia(media, fallback) {
   return {
     url: media?.url || fallback.url,
     alt: media?.alt || fallback.alt
+  };
+}
+
+function serializeShopSettings(settings) {
+  const shop = settings.shop || {};
+  const warrantyDays =
+    shop.warrantyDays === null || shop.warrantyDays === undefined || shop.warrantyDays === ""
+      ? null
+      : Number(shop.warrantyDays);
+  return {
+    // ?? (not ||): an admin who deliberately clears location/messenger
+    // gets a blank that public pages hide, not a resurrected default.
+    // Missing keys (rows seeded before shop existed) get the defaults.
+    location: shop.location ?? defaultSettings.shop.location,
+    addressLine: shop.addressLine || "",
+    hours: shop.hours || "",
+    contactNumber: shop.contactNumber || "",
+    messengerUrl: shop.messengerUrl ?? defaultSettings.shop.messengerUrl,
+    supportEmail: shop.supportEmail || "",
+    warrantyPolicyText: shop.warrantyPolicyText || "",
+    warrantyDays: Number.isFinite(warrantyDays) ? warrantyDays : null,
+    priceNote: shop.priceNote || "",
+    showGcashPublicly: shop.showGcashPublicly === true
   };
 }
 
@@ -467,8 +532,11 @@ export function serializeStoreSettings(settings) {
       description: settings.seo?.description || defaultSettings.seo.description,
       socialImage: settings.seo?.socialImage || defaultSettings.seo.socialImage
     },
+    shop: serializeShopSettings(settings),
     socialLinks: {
-      facebook: settings.socialLinks?.facebook || defaultSettings.socialLinks.facebook,
+      // Blank stays blank here; getOrCreateStoreSettings() fills the
+      // real Page URL for default-named rows before serialization.
+      facebook: settings.socialLinks?.facebook ?? defaultSettings.socialLinks.facebook,
       instagram: settings.socialLinks?.instagram || defaultSettings.socialLinks.instagram,
       twitter: settings.socialLinks?.twitter || defaultSettings.socialLinks.twitter,
       linkedin: settings.socialLinks?.linkedin || defaultSettings.socialLinks.linkedin
@@ -519,32 +587,58 @@ export function serializeStoreSettings(settings) {
   };
 }
 
-// Public view of store settings: same shape the storefront expects, but
-// without anything private. Promo codes are never listed publicly (the
-// server still validates a code a customer types at checkout), and
-// GCash/bank account details are only given to a logged-in customer at
-// checkout (see GET /api/settings/checkout) or in their order's payment
-// instructions.
+// Public view of store settings: an allowlist, not the admin payload
+// with a few fields blanked. Marketplace config (shipping, payment
+// options/details, order rules, promotions/promo codes, installment,
+// policy links, notifications, metrics) never leaves the server here;
+// routed public pages only read branding, content, SEO, social links,
+// mobile-app update info, maintenance, and shop trust/contact fields.
+// Blank optional shop fields are omitted so pages hide them. GCash is
+// included only when the admin set it AND turned on showGcashPublicly.
 export function serializePublicStoreSettings(settings) {
   const serialized = serializeStoreSettings(settings);
+  const shop = { location: serialized.shop.location };
+  for (const key of [
+    "addressLine",
+    "hours",
+    "contactNumber",
+    "messengerUrl",
+    "supportEmail",
+    "warrantyPolicyText",
+    "priceNote"
+  ]) {
+    if (serialized.shop[key]) shop[key] = serialized.shop[key];
+  }
+  if (serialized.shop.warrantyDays !== null) {
+    shop.warrantyDays = serialized.shop.warrantyDays;
+  }
+  const gcash = serialized.paymentDetails.gcash;
+  if (
+    serialized.shop.showGcashPublicly &&
+    (gcash.number || gcash.accountName)
+  ) {
+    shop.gcash = {
+      accountName: gcash.accountName,
+      number: gcash.number,
+      qrUrl: gcash.qrUrl
+    };
+  }
 
   return {
-    ...serialized,
-    paymentDetails: {
-      gcash: { accountName: "", number: "", qrUrl: "" },
-      bankTransfer: { bankName: "", accountName: "", accountNumber: "", qrUrl: "" },
-      proofOfPaymentRequired: serialized.paymentDetails.proofOfPaymentRequired
-    },
-    promotions: {
-      ...serialized.promotions,
-      promoCodes: []
-    },
-    notifications: { ...defaultSettings.notifications },
-    metrics: {
-      cartAdds: 0,
-      lowStockThreshold: defaultSettings.metrics.lowStockThreshold,
-      salesTrackingStartsAt: null
-    }
+    id: serialized.id,
+    storeName: serialized.storeName,
+    logo: serialized.logo,
+    banner: serialized.banner,
+    heroImage: serialized.heroImage,
+    backgroundImage: serialized.backgroundImage,
+    favicon: serialized.favicon,
+    backgroundOverlay: serialized.backgroundOverlay,
+    content: serialized.content,
+    seo: serialized.seo,
+    shop,
+    socialLinks: serialized.socialLinks,
+    mobileApp: serialized.mobileApp,
+    maintenance: serialized.maintenance
   };
 }
 

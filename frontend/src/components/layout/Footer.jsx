@@ -1,12 +1,14 @@
-import { Facebook, MapPin } from "lucide-react";
+import { Clock, Facebook, Mail, MapPin, MessageCircle, Phone } from "lucide-react";
 import { Link } from "react-router-dom";
 import { useStoreSettings } from "../../context/StoreSettingsContext";
 
-// Phase 2 repair-only footer. Only real links are shown: the Facebook
-// button appears only when MJ sets the actual Page URL in admin settings.
+// Repair-only footer. Shop contact items come from admin settings and
+// blank items are hidden, never replaced with invented details.
 export default function Footer() {
   const { settings } = useStoreSettings();
+  const shop = settings.shop || {};
   const facebookUrl = settings.socialLinks?.facebook || "";
+  const place = shop.addressLine || shop.location || "Aurora, Isabela";
 
   return (
     <footer className="border-t py-6" style={{ borderColor: "var(--fx-line)" }}>
@@ -19,9 +21,28 @@ export default function Footer() {
               Isabela. Phone and laptop parts and upgrades, desktop computer parts and custom PC
               builds, plus Windows/OS and software services.
             </p>
-            <p className="inline-flex items-center gap-1.5">
-              <MapPin size={14} /> Aurora, Isabela
+            <p className="flex items-center gap-1.5">
+              <MapPin size={14} className="shrink-0" /> {place}
             </p>
+            {shop.hours ? (
+              <p className="flex items-center gap-1.5">
+                <Clock size={14} className="shrink-0" /> {shop.hours}
+              </p>
+            ) : null}
+            {shop.contactNumber ? (
+              <p>
+                <a href={`tel:${shop.contactNumber.replace(/[^+0-9]/g, "")}`} className="inline-flex items-center gap-1.5 transition fx-acctext-hover">
+                  <Phone size={14} /> {shop.contactNumber}
+                </a>
+              </p>
+            ) : null}
+            {shop.supportEmail ? (
+              <p>
+                <a href={`mailto:${shop.supportEmail}`} className="inline-flex items-center gap-1.5 break-all transition fx-acctext-hover">
+                  <Mail size={14} className="shrink-0" /> {shop.supportEmail}
+                </a>
+              </p>
+            ) : null}
           </div>
 
           <div className="space-y-2">
@@ -51,8 +72,24 @@ export default function Footer() {
                   <Facebook size={15} /> Facebook Page
                 </a>
               ) : null}
+              {shop.messengerUrl ? (
+                <a
+                  href={shop.messengerUrl}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="inline-flex items-center gap-2 transition fx-acctext-hover"
+                >
+                  <MessageCircle size={15} /> Message us on Messenger
+                </a>
+              ) : null}
             </div>
-            <p>Price is confirmed after check-up, before repair. Warranty details are confirmed before repair.</p>
+            <p>
+              {shop.priceNote || "Price is confirmed after check-up, before repair."}{" "}
+              {shop.warrantyPolicyText ||
+                (shop.warrantyDays
+                  ? `Repairs include a ${shop.warrantyDays}-day warranty. Details are confirmed before repair.`
+                  : "Warranty details are confirmed before repair.")}
+            </p>
           </div>
         </div>
 

@@ -44,6 +44,27 @@ const REPAIR_STATUSES = new Set([
   "cancelled"
 ]);
 
+// Phase 5 transition guard (Dec 31, 2026): completed/cancelled are
+// terminal. The only way out is an admin reopen (to reviewing or
+// in_progress) with a note, so a finished job can never be cancelled
+// or silently resurrected, and history/kita records stay trustworthy.
+export const TERMINAL_REPAIR_STATUSES = new Set(["completed", "cancelled"]);
+export function assertRepairTransition({ previousStatus, nextStatus, role, note }) {
+  if (previousStatus === nextStatus) return;
+  if (!TERMINAL_REPAIR_STATUSES.has(previousStatus)) return;
+  const isAdminReopen =
+    role === "admin" && ["reviewing", "in_progress"].includes(nextStatus);
+  if (!isAdminReopen) {
+    throw new ApiError(
+      400,
+      `This repair is already ${previousStatus.replaceAll("_", " ")} and cannot move to ${nextStatus.replaceAll("_", " ")}.`
+    );
+  }
+  if (!String(note || "").trim()) {
+    throw new ApiError(400, "Add a note explaining why this finished repair is being reopened.");
+  }
+}
+
 const SELLER_WORKFLOW_STATUSES = new Set([
   "reviewing",
   "scheduled",
@@ -678,6 +699,10 @@ export function serializeRepairRequest(repairRequest, currentUser = null) {
       expiresAt: repairRequest.claimOtpExpiresAt || null,
       pickedUpAt: repairRequest.pickedUpAt || null
     },
+    bookingConfirmationStatus: repairRequest.bookingConfirmationStatus || "unconfirmed",
+    depositStatus: repairRequest.depositStatus || "none",
+    depositAmount: repairRequest.depositAmount ?? null,
+    confirmedAt: repairRequest.confirmedAt || null,
     completedAt: repairRequest.completedAt || null,
     cancelledAt: repairRequest.cancelledAt || null,
     timeline: (repairRequest.timeline || []).map((entry) => ({
@@ -1274,6 +1299,12 @@ export const updateRepairStatus = asyncHandler(async (req, res) => {
   }
 
   const previousStatus = repairRequest.status;
+  assertRepairTransition({
+    previousStatus,
+    nextStatus,
+    role: req.user.role,
+    note: req.body.note
+  });
   repairRequest.status = nextStatus;
 
   if (nextStatus === "cancelled") {
@@ -1948,6 +1979,14 @@ export const finalizeRepairRequest = asyncHandler(async (req, res) => {
   if (requestedStatus && !REPAIR_STATUSES.has(requestedStatus)) {
     throw new ApiError(400, "Invalid repair status");
   }
+  if (requestedStatus) {
+    assertRepairTransition({
+      previousStatus: repairRequest.status,
+      nextStatus: requestedStatus,
+      role: req.user.role,
+      note: req.body.note || req.body.warrantyNote
+    });
+  }
   repairRequest.status = requestedStatus || repairRequest.status;
 
   if (repairRequest.status === "ready_for_pickup" && (!repairRequest.claimOtp || (repairRequest.claimOtpExpiresAt && new Date(repairRequest.claimOtpExpiresAt).getTime() < Date.now()))) {
@@ -2003,6 +2042,12 @@ export const submitRepairRating = asyncHandler(async (req, res) => {
 
   if (repairRequest.status !== "completed") {
     throw new ApiError(400, "You can only rate a completed repair request");
+  }
+
+  // One rating per repair, enforced server-side (not just hidden UI):
+  // a submitted rating can never be overwritten or farmed.
+  if (repairRequest.rating?.createdAt) {
+    throw new ApiError(400, "This repair has already been rated. Thank you!");
   }
 
   const rating = Number(req.body.rating || 0);

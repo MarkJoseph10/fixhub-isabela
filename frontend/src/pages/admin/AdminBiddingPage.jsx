@@ -48,7 +48,16 @@ const EMPTY_FORM = {
   startsAt: "",
   endsAt: "",
   winnerReplyHours: "24",
+  requireAccount: false,
   status: "live"
+};
+
+const WINNER_STATUS_LABELS = {
+  pending_contact: "Waiting for winner reply",
+  confirmed: "Winner confirmed",
+  no_reply: "Winner did not reply",
+  declined: "Winner declined",
+  sold: "Sold"
 };
 
 function toLocalInput(value) {
@@ -155,6 +164,7 @@ export default function AdminBiddingPage() {
       startsAt: toLocalInput(auction.startsAt),
       endsAt: toLocalInput(auction.endsAt),
       winnerReplyHours: String(auction.winnerReplyHours || 24),
+      requireAccount: Boolean(auction.requireAccount),
       status: auction.storedStatus === "draft" ? "draft" : "live"
     });
     setEditingId(auction._id);
@@ -218,6 +228,7 @@ export default function AdminBiddingPage() {
       startsAt: form.startsAt ? new Date(form.startsAt).toISOString() : undefined,
       endsAt: form.endsAt ? new Date(form.endsAt).toISOString() : undefined,
       winnerReplyHours: Number(form.winnerReplyHours),
+      requireAccount: Boolean(form.requireAccount),
       status: form.status
     };
     try {
@@ -241,7 +252,15 @@ export default function AdminBiddingPage() {
     try {
       const { data } = await api.post(`/auctions/admin/${auction._id}/action`, { action, ...extra });
       setNotice(data.message || "Done.");
-      if (detail?.auction?._id === auction._id) setDetail(null);
+      if (detail?.auction?._id === auction._id) {
+        // Winner-flow actions return fresh templates (e.g. offer to next
+        // bidder) so admin can copy the message without reopening.
+        if (data.templates) {
+          setDetail((current) => ({ ...current, auction: data.auction, templates: data.templates }));
+        } else {
+          setDetail(null);
+        }
+      }
       await load();
     } catch (err) {
       setError(apiErrorMessage(err, "Action failed."));
@@ -256,8 +275,8 @@ export default function AdminBiddingPage() {
     const days = window.prompt("Relist for how many days from now?", "7");
     if (!days) return;
     const count = Number(days);
-    if (!Number.isFinite(count) || count <= 0) {
-      setError("Relist days must be a positive number.");
+    if (!Number.isFinite(count) || count < 1) {
+      setError("Relist must run at least 1 day. Bidding is long-term (minimum 24 hours).");
       return;
     }
     runAction(auction, "relist", { endsAt: new Date(Date.now() + count * 86400000).toISOString() });
@@ -467,9 +486,32 @@ export default function AdminBiddingPage() {
               <input id="auction-ends" required type="datetime-local" value={form.endsAt} onChange={(e) => update("endsAt", e.target.value)} className={inputClass} />
             </div>
             <div>
-              <label htmlFor="auction-reply" className={labelClass}>Winner reply deadline (hours)</label>
+              <label htmlFor="auction-reply" className={labelClass}>Winner reply deadline (hours, you set this per listing)</label>
               <input id="auction-reply" type="number" min={1} max={168} value={form.winnerReplyHours} onChange={(e) => update("winnerReplyHours", e.target.value)} className={inputClass} />
+              <p className="mt-1 text-xs text-slate-500">
+                Starts when you start winner contact or offer the next bidder. Locked after the first bid.
+              </p>
             </div>
+            <div className="flex items-start gap-3 pt-6">
+              <input
+                id="auction-require-account"
+                type="checkbox"
+                checked={form.requireAccount}
+                onChange={(e) => update("requireAccount", e.target.checked)}
+                className="mt-1 h-4 w-4 shrink-0"
+              />
+              <label htmlFor="auction-require-account" className="text-sm text-slate-200">
+                Require a FixHub account to bid
+                <span className="block text-xs leading-5 text-slate-500">
+                  Off: guests bid with name + contact (flagged unverified for you). On: only signed-in
+                  accounts can bid on this listing. Locked after the first bid.
+                </span>
+              </label>
+            </div>
+            <p className="text-xs leading-5 text-slate-500 sm:col-span-2">
+              Live listings must run at least 24 hours from start (long-term bidding). Shorter
+              listings can be saved as draft only.
+            </p>
           </div>
           <div className="mt-5 flex flex-wrap gap-2">
             <button type="submit" disabled={saving} className="fx-btn-primary !px-5 !py-2.5 text-sm">
@@ -497,6 +539,14 @@ export default function AdminBiddingPage() {
                   <h2 className="font-bold text-white">{auction.title}</h2>
                   <StatusPill status={auction.status} />
                   <span className="text-xs font-semibold uppercase tracking-wide text-slate-500">{CATEGORY_LABELS[auction.category]}</span>
+                  {auction.requireAccount ? (
+                    <span className="rounded-full border border-sky-400/40 bg-sky-400/10 px-2 py-0.5 text-[10px] font-bold uppercase text-sky-100">Account required</span>
+                  ) : null}
+                  {auction.winnerStatus ? (
+                    <span className="rounded-full border border-amber-400/40 bg-amber-400/10 px-2 py-0.5 text-[10px] font-bold uppercase text-amber-100">
+                      {WINNER_STATUS_LABELS[auction.winnerStatus] || auction.winnerStatus}
+                    </span>
+                  ) : null}
                 </div>
                 <p className="mt-1 text-sm text-slate-300">
                   {auction.status === "sold"
@@ -511,9 +561,15 @@ export default function AdminBiddingPage() {
                 </p>
                 {auction.winner ? (
                   <p className="mt-1 text-sm text-slate-200">
-                    Highest bidder: <strong>{auction.winner.name}</strong> · {auction.winner.contact}
+                    {auction.offeredBidId ? "Offered to" : "Highest bidder"}: <strong>{auction.winner.name}</strong> · {auction.winner.contact}
+                    {" · "}{auction.winner.verifiedAccount ? "verified account" : "guest (unverified)"}
                     {auction.winner.messengerName ? ` · Messenger: ${auction.winner.messengerName}` : ""}
-                    {auction.nextBidder ? ` · Next: ${auction.nextBidder.name} (${peso(auction.nextBidder.amount)})` : ""}
+                    {auction.nextBidder ? ` · Next: ${auction.nextBidder.name} (${peso(auction.nextBidder.amount)}, ${auction.nextBidder.verifiedAccount ? "verified" : "guest"})` : ""}
+                  </p>
+                ) : null}
+                {auction.winnerStatus === "pending_contact" && auction.winnerDeadlineAt ? (
+                  <p className="mt-0.5 text-sm text-amber-100">
+                    Reply deadline: {formatDateTime(auction.winnerDeadlineAt)} ({auction.winnerReplyHours}h window)
                   </p>
                 ) : null}
               </div>
@@ -530,6 +586,22 @@ export default function AdminBiddingPage() {
               {auction.storedStatus !== "sold" && auction.storedStatus !== "cancelled" ? (
                 <button type="button" onClick={() => confirmAction(auction, "mark_sold", `Mark "${auction.title}" as sold${auction.winner ? ` to ${auction.winner.name} for ${peso(auction.winner.amount)}` : ""}?`)} className="fx-chip-btn">Mark sold</button>
               ) : null}
+              {auction.status === "ended" && auction.winner && !auction.winnerStatus ? (
+                <button type="button" onClick={() => confirmAction(auction, "contact_winner", `Start winner contact for "${auction.title}"? ${auction.winner.name} gets ${auction.winnerReplyHours} hours to reply. You message them manually.`)} className="fx-chip-btn">Start winner contact</button>
+              ) : null}
+              {auction.winnerStatus === "pending_contact" ? (
+                <>
+                  <button type="button" onClick={() => confirmAction(auction, "confirm_winner", `Mark ${auction.winner?.name || "the winner"} as confirmed?`)} className="fx-chip-btn">Winner confirmed</button>
+                  <button type="button" onClick={() => confirmAction(auction, "mark_winner_no_reply", "Mark the winner as no reply? You can then offer the next bidder.")} className="fx-chip-btn">No reply</button>
+                  <button type="button" onClick={() => confirmAction(auction, "mark_winner_declined", "Mark the winner as declined? You can then offer the next bidder.")} className="fx-chip-btn">Declined</button>
+                </>
+              ) : null}
+              {auction.winnerStatus === "confirmed" ? (
+                <button type="button" onClick={() => confirmAction(auction, "mark_winner_declined", "Winner backed out after confirming? Mark declined, then offer the next bidder.")} className="fx-chip-btn">Backed out</button>
+              ) : null}
+              {["no_reply", "declined"].includes(auction.winnerStatus) && auction.nextBidder ? (
+                <button type="button" onClick={() => confirmAction(auction, "offer_next", `Offer "${auction.title}" to ${auction.nextBidder.name} at ${peso(auction.nextBidder.amount)}? They get ${auction.winnerReplyHours} hours to reply. You message them manually.`)} className="fx-chip-btn">Offer to next bidder</button>
+              ) : null}
               <button type="button" onClick={() => relist(auction)} className="fx-chip-btn">Relist</button>
               {auction.storedStatus !== "cancelled" && auction.storedStatus !== "sold" ? (
                 <button type="button" onClick={() => confirmAction(auction, "cancel", `Cancel "${auction.title}"? It will be hidden from the public page.`)} className="fx-chip-btn"><Trash2 size={13} /> Cancel listing</button>
@@ -545,6 +617,9 @@ export default function AdminBiddingPage() {
                       <li key={bid._id} className="flex flex-wrap items-center gap-2 py-2.5">
                         <span className="min-w-0 flex-1 text-slate-200">
                           <strong>{bid.bidderName}</strong> · {bid.contact}
+                          <span className={`ml-2 rounded-full border px-2 py-0.5 text-[10px] font-bold uppercase ${bid.verifiedAccount ? "border-emerald-400/40 bg-emerald-400/10 text-emerald-100" : "border-white/15 bg-white/5 text-slate-300"}`}>
+                            {bid.verifiedAccount ? "Verified account" : "Guest"}
+                          </span>
                           {bid.messengerName ? ` · ${bid.messengerName}` : ""}
                           <span className="block text-xs text-slate-500">
                             {formatDateTime(bid.createdAt)}{bid.status === "voided" ? ` · voided (${bid.voidReason})` : ""}
@@ -612,8 +687,9 @@ export default function AdminBiddingPage() {
       ) : null}
 
       <p className="inline-flex items-center gap-1.5 text-xs text-slate-500">
-        <Heart size={12} /> Watchlists are saved on each buyer's device. No account, no auto-bid,
-        no alerts, no deposit, no GCash, no delivery in this version.
+        <Heart size={12} /> Watchlists are saved on each buyer's device. Guest bidding by default
+        (account required only per listing), no auto-bid, no alerts, no deposit, no GCash, no
+        delivery in this version.
       </p>
     </main>
   );

@@ -11,20 +11,29 @@ import {
   INVENTORY_CSV_HEADERS,
   REPAIR_CSV_HEADERS,
   buildEstimate,
+  buildJsonBackup,
   buildMessengerTemplates,
   computeRepairCosting,
+  computeWarrantyEnd,
   customersFromRepairs,
   inventoryToCsvRows,
   manilaDateKey,
   messengerUrlFromContact,
   normalizePhone,
+  partCompatibilityWarning,
+  phoneMatches,
+  planStockLink,
+  planStockRestore,
   repairsToCsvRows,
   roundMoney,
   serializeInventoryPart,
   serializeQueueEntryAdmin,
   serializeQueueEntryPublic,
   summarizeCosting,
-  toCsv
+  summarizeRepairStats,
+  toCsv,
+  validateBackupPayload,
+  warrantyStatus
 } from "../services/repairOpsService.js";
 import { ApiError } from "../utils/ApiError.js";
 import { asyncHandler } from "../utils/asyncHandler.js";
@@ -195,6 +204,7 @@ function readPartBody(body, existing = {}) {
   const models = body.compatibleModels ?? existing.compatibleModels ?? [];
   return {
     name,
+    variant: trimText(body.variant ?? existing.variant),
     compatibleModels: (Array.isArray(models) ? models : String(models).split(","))
       .map((model) => trimText(model))
       .filter(Boolean),
@@ -215,6 +225,7 @@ export const listInventory = asyncHandler(async (req, res) => {
     ? parts.filter(
         (part) =>
           part.name.toLowerCase().includes(query) ||
+          (part.variant || "").toLowerCase().includes(query) ||
           (part.compatibleModels || []).some((model) => model.toLowerCase().includes(query))
       )
     : parts;
@@ -249,11 +260,10 @@ export const linkInventoryPartToRepair = withOpsLock(asyncHandler(async (req, re
   const part = await PartInventory.findById(trimText(req.body.inventoryPartId));
   if (!part) throw new ApiError(404, "Inventory part not found");
   const quantity = Math.floor(nonNegative(req.body.quantity ?? 1, "Quantity"));
-  if (quantity < 1) throw new ApiError(400, "Quantity must be at least 1");
-  if (Number(part.stock || 0) < quantity) {
-    throw new ApiError(409, `Not enough stock: ${part.name} has ${Number(part.stock || 0)} left`);
-  }
-  part.stock = Number(part.stock || 0) - quantity;
+  const plan = planStockLink(part, quantity);
+  if (!plan.ok) throw new ApiError(409, plan.error);
+  const compatibilityWarning = partCompatibilityWarning(part, repair.device);
+  part.stock = plan.newStock;
   await part.save();
   repair.partsUsed = [
     ...(repair.partsUsed || []),
@@ -261,7 +271,7 @@ export const linkInventoryPartToRepair = withOpsLock(asyncHandler(async (req, re
       name: part.name,
       quantity,
       cost: roundMoney(part.cost),
-      note: trimText(req.body.note),
+      note: [trimText(req.body.note), part.variant ? `Variant: ${part.variant}` : ""].filter(Boolean).join(" - "),
       linkedProduct: null,
       inventoryPartId: String(part._id),
       stockDeducted: true
@@ -271,6 +281,7 @@ export const linkInventoryPartToRepair = withOpsLock(asyncHandler(async (req, re
   await repair.save();
   res.json({
     message: `${part.name} linked and stock deducted.`,
+    compatibilityWarning,
     repairRequest: serializeRepairRequest(repair, req.user),
     part: serializeInventoryPart(part)
   });
@@ -284,7 +295,7 @@ export const unlinkRepairPart = withOpsLock(asyncHandler(async (req, res) => {
   if (entry.stockDeducted && entry.inventoryPartId) {
     const inventoryPart = await PartInventory.findById(entry.inventoryPartId);
     if (inventoryPart) {
-      inventoryPart.stock = Number(inventoryPart.stock || 0) + Number(entry.quantity || 0);
+      inventoryPart.stock = planStockRestore(inventoryPart, entry).newStock;
       await inventoryPart.save();
     }
   }
@@ -333,8 +344,20 @@ export const updateRepairCosting = asyncHandler(async (req, res) => {
 
 export const getCostingSummary = asyncHandler(async (_req, res) => {
   const repairs = await RepairRequest.find({}).sort({ createdAt: -1 });
+  const activeWarranties = repairs
+    .filter((repair) => warrantyStatus(repair).underWarranty)
+    .map((repair) => ({
+      _id: repair._id,
+      requestNumber: repair.requestNumber,
+      customerName: repair.customerName || repair.customer?.name || "",
+      device: repair.device,
+      warranty: { ...warrantyStatus(repair), durationDays: Number(repair.warranty?.durationDays || 0) }
+    }))
+    .sort((a, b) => new Date(a.warranty.expiresAt) - new Date(b.warranty.expiresAt));
   res.json({
     summary: summarizeCosting(repairs),
+    stats: summarizeRepairStats(repairs),
+    activeWarranties,
     repairs: repairs.map((repair) => ({
       _id: repair._id,
       requestNumber: repair.requestNumber,
@@ -342,6 +365,7 @@ export const getCostingSummary = asyncHandler(async (_req, res) => {
       customerName: repair.customerName || repair.customer?.name || "",
       device: repair.device,
       costing: computeRepairCosting(repair),
+      warranty: { ...warrantyStatus(repair), durationDays: Number(repair.warranty?.durationDays || 0) },
       createdAt: repair.createdAt,
       completedAt: repair.completedAt
     }))
@@ -364,8 +388,13 @@ export const updateRepairWarranty = asyncHandler(async (req, res) => {
       : Math.floor(nonNegative(req.body.durationDays, "Warranty days"));
   if (req.body.startsAt && !startsAt) throw new ApiError(400, "Warranty start must be a valid date");
   if (req.body.expiresAt && !expiresAt) throw new ApiError(400, "Warranty end must be a valid date");
-  if (!expiresAt && startsAt && durationDays > 0) {
-    expiresAt = new Date(startsAt.getTime() + durationDays * 24 * 60 * 60 * 1000);
+  // Recompute the end when admin explicitly sets days (or a new start
+  // with existing days); an explicit expiresAt always wins. Explicit
+  // 0 days with no explicit end clears the warranty window.
+  if (req.body.expiresAt === undefined && (req.body.durationDays !== undefined || req.body.startsAt !== undefined)) {
+    expiresAt = computeWarrantyEnd(startsAt, durationDays);
+  } else if (!expiresAt && startsAt && durationDays > 0) {
+    expiresAt = computeWarrantyEnd(startsAt, durationDays);
   }
   if (startsAt && expiresAt && expiresAt < startsAt) {
     throw new ApiError(400, "Warranty end must not be before warranty start");
@@ -482,11 +511,9 @@ export const searchCustomerByPhone = asyncHandler(async (req, res) => {
   const phone = normalizePhone(req.query.phone);
   if (phone.length < 7) throw new ApiError(400, "Enter at least 7 digits of the phone number");
   const repairs = await RepairRequest.find({}).sort({ createdAt: -1 });
-  const matches = repairs.filter((repair) => {
-    const candidate = normalizePhone(repair.contactNumber);
-    const alternate = normalizePhone(repair.alternateContact);
-    return candidate.includes(phone) || candidate.endsWith(phone) || alternate.includes(phone);
-  });
+  const matches = repairs.filter(
+    (repair) => phoneMatches(repair.contactNumber, phone) || phoneMatches(repair.alternateContact, phone)
+  );
   res.json({
     phone,
     count: matches.length,
@@ -498,6 +525,20 @@ export const searchCustomerByPhone = asyncHandler(async (req, res) => {
 // --- 10. CSV backup export ---
 export const exportCsv = asyncHandler(async (req, res) => {
   const kind = trimText(req.params.kind).toLowerCase();
+  if (kind === "json") {
+    // Full JSON backup through the existing admin export route.
+    // Pickup codes/secrets are stripped in buildJsonBackup.
+    const [repairs, inventory, estimateRates] = await Promise.all([
+      RepairRequest.find({}).sort({ createdAt: -1 }),
+      PartInventory.find({}).sort({ name: 1 }),
+      RepairEstimateRate.find({})
+    ]);
+    const backup = buildJsonBackup({ repairs, inventory, estimateRates });
+    res.setHeader("Content-Type", "application/json; charset=utf-8");
+    res.setHeader("Content-Disposition", `attachment; filename="fixhub-backup-${manilaDateKey()}.json"`);
+    res.send(JSON.stringify(backup, null, 2));
+    return;
+  }
   let csv;
   if (kind === "repairs") {
     const repairs = await RepairRequest.find({}).sort({ createdAt: -1 });
@@ -513,10 +554,150 @@ export const exportCsv = asyncHandler(async (req, res) => {
     const parts = await PartInventory.find({}).sort({ name: 1 });
     csv = toCsv(INVENTORY_CSV_HEADERS, inventoryToCsvRows(parts));
   } else {
-    throw new ApiError(404, "Export must be repairs, customers, or inventory");
+    throw new ApiError(404, "Export must be repairs, customers, inventory, or json");
   }
   const filename = `fixhub-${kind}-${manilaDateKey()}.csv`;
   res.setHeader("Content-Type", "text/csv; charset=utf-8");
   res.setHeader("Content-Disposition", `attachment; filename="${filename}"`);
   res.send(csv);
+});
+
+// --- 11. Backup import dry-run (validate only, never writes) ---
+// Coordinator: wire POST /admin/backup/dry-run (adminOnly) in
+// repairRoutes.js - that file is outside this agent's ownership.
+// A real import is intentionally NOT implemented: restoring repairs
+// must never overwrite/delete live records, so admin reviews this
+// dry-run report first and a create-missing-only import can follow.
+export const dryRunBackupImport = asyncHandler(async (req, res) => {
+  const payload = req.body?.backup ?? req.body;
+  const [repairs, inventory] = await Promise.all([
+    RepairRequest.find({}),
+    PartInventory.find({})
+  ]);
+  const report = validateBackupPayload(payload, {
+    requestNumbers: repairs.map((repair) => repair.requestNumber).filter(Boolean),
+    partKeys: inventory.map((part) => `${part.name || ""}|${part.variant || ""}`)
+  });
+  res.status(report.valid ? 200 : 400).json({
+    message: report.valid
+      ? "Backup file is valid. Dry-run only: nothing was imported, overwritten, or deleted."
+      : "Backup file did not pass validation. Nothing was imported.",
+    report
+  });
+});
+
+// --- Phase 2 booking confirmation (admin-only, marked section) ----------
+// Confirmation / no-show / deposit state for a repair booking. Admin sets
+// these after messaging the customer; nothing is auto-sent and no deposit
+// amount is ever assumed (depositAmount stays null unless admin enters
+// the exact amount agreed). Guest booking itself is untouched.
+export const BOOKING_CONFIRMATION_STATUSES = [
+  "unconfirmed",
+  "confirmed",
+  "no_show",
+  "cancelled_by_customer"
+];
+export const BOOKING_DEPOSIT_STATUSES = ["none", "requested", "received", "refunded"];
+
+// Pure partial-update validation, unit-tested in phase2-anti-bogus.test.js.
+export function validateBookingConfirmation(body = {}, existing = {}, now = new Date()) {
+  const fields = ["bookingConfirmationStatus", "depositStatus", "depositAmount", "confirmedAt"];
+  if (!fields.some((field) => field in body)) {
+    throw new ApiError(
+      400,
+      "Send at least one of bookingConfirmationStatus, depositStatus, depositAmount, confirmedAt"
+    );
+  }
+  const patch = {};
+
+  if ("bookingConfirmationStatus" in body) {
+    const status = trimText(body.bookingConfirmationStatus);
+    if (!BOOKING_CONFIRMATION_STATUSES.includes(status)) {
+      throw new ApiError(
+        400,
+        `bookingConfirmationStatus must be one of: ${BOOKING_CONFIRMATION_STATUSES.join(", ")}`
+      );
+    }
+    patch.bookingConfirmationStatus = status;
+  }
+
+  if ("depositStatus" in body) {
+    const status = trimText(body.depositStatus);
+    if (!BOOKING_DEPOSIT_STATUSES.includes(status)) {
+      throw new ApiError(400, `depositStatus must be one of: ${BOOKING_DEPOSIT_STATUSES.join(", ")}`);
+    }
+    patch.depositStatus = status;
+  }
+
+  if ("depositAmount" in body) {
+    const raw = body.depositAmount;
+    if (raw === null || raw === "") {
+      patch.depositAmount = null;
+    } else {
+      const amount = Number(raw);
+      if (!Number.isFinite(amount) || amount <= 0) {
+        throw new ApiError(400, "depositAmount must be a positive amount, or empty if no amount was agreed");
+      }
+      patch.depositAmount = Math.round(amount * 100) / 100;
+    }
+  }
+
+  if ("confirmedAt" in body) {
+    if (body.confirmedAt === null || body.confirmedAt === "") {
+      patch.confirmedAt = null;
+    } else {
+      const date = toDateOrNull(body.confirmedAt);
+      if (!date) throw new ApiError(400, "confirmedAt must be a valid date");
+      patch.confirmedAt = date;
+    }
+  }
+
+  // Confirming stamps confirmedAt (unless admin sent an explicit time);
+  // resetting to unconfirmed clears it. no_show / cancelled keep the
+  // original confirmedAt as history.
+  if (patch.bookingConfirmationStatus === "confirmed" && !("confirmedAt" in patch)) {
+    patch.confirmedAt = existing.confirmedAt ? new Date(existing.confirmedAt) : now;
+  }
+  if (patch.bookingConfirmationStatus === "unconfirmed" && !("confirmedAt" in patch)) {
+    patch.confirmedAt = null;
+  }
+  // Deposit state "none" with a leftover amount is contradictory.
+  if (patch.depositStatus === "none" && !("depositAmount" in patch)) {
+    patch.depositAmount = null;
+  }
+  return patch;
+}
+
+export function serializeBookingConfirmation(repair) {
+  return {
+    bookingConfirmationStatus: repair.bookingConfirmationStatus || "unconfirmed",
+    depositStatus: repair.depositStatus || "none",
+    depositAmount:
+      repair.depositAmount === null || repair.depositAmount === undefined
+        ? null
+        : Number(repair.depositAmount),
+    confirmedAt: repair.confirmedAt ? new Date(repair.confirmedAt).toISOString() : null
+  };
+}
+
+export const updateRepairBookingConfirmation = asyncHandler(async (req, res) => {
+  const repair = await loadRepair(req.params.id);
+  const patch = validateBookingConfirmation(req.body || {}, repair);
+  Object.assign(repair, patch);
+  appendTimeline(
+    repair,
+    req.user,
+    "Booking confirmation",
+    `Confirmation: ${repair.bookingConfirmationStatus}. Deposit: ${repair.depositStatus}` +
+      `${repair.depositAmount ? ` (${repair.depositAmount})` : ""}.`
+  );
+  await repair.save();
+  res.json({
+    message: "Booking confirmation updated.",
+    // Booking fields ride alongside repairRequest because
+    // serializeRepairRequest (repairController.js, outside this phase's
+    // ownership) does not include them yet.
+    booking: serializeBookingConfirmation(repair),
+    repairRequest: serializeRepairRequest(repair, req.user)
+  });
 });

@@ -62,6 +62,9 @@ export function createApp() {
     res.setHeader("X-Frame-Options", "SAMEORIGIN");
     res.setHeader("Referrer-Policy", "strict-origin-when-cross-origin");
     res.setHeader("Permissions-Policy", "camera=(), microphone=(), geolocation=()");
+    if (env.isProduction) {
+      res.setHeader("Strict-Transport-Security", "max-age=31536000; includeSubDomains");
+    }
     next();
   });
   app.use((req, res, next) => {
@@ -105,7 +108,13 @@ export function createApp() {
   app.use("/downloads", express.static(path.join(__dirname, "../public/downloads")));
 
   app.get("/api/health", (_, res) => {
-    res.json({ status: isRuntimeReady() ? "ok" : "booting" });
+    // 503 while booting so health checks and the client cold-start
+    // retry can tell "waking up" apart from "ready" (audit Dec 31).
+    if (!isRuntimeReady()) {
+      res.status(503).json({ status: "booting" });
+      return;
+    }
+    res.json({ status: "ok" });
   });
 
   app.use("/api", (req, res, next) => {

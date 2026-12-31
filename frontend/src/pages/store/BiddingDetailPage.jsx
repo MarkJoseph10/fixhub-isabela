@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { Link, useParams } from "react-router-dom";
 import {
   ArrowLeft,
@@ -31,8 +31,11 @@ const inputClass =
 const labelClass = "mb-1.5 block text-sm font-medium text-slate-200";
 
 // Bidding detail: photos of the actual unit, specs, repair history, test
-// results, honest defects, masked bid history, and the bid form (name +
-// contact number, no account). Countdown runs on server time.
+// results, honest defects, masked bid history, and the bid form. Guest
+// bidding (name + contact) by default; signed-in bids are flagged
+// verified, and a listing may require an account. The form carries a
+// honeypot field + open timestamp for the server bot checks. Countdown
+// runs on server time.
 export default function BiddingDetailPage() {
   const { id } = useParams();
   const now = useNowTick();
@@ -44,7 +47,8 @@ export default function BiddingDetailPage() {
   const [error, setError] = useState("");
   const [watched, setWatched] = useState(() => loadWatchlist().includes(String(id)));
   const [shareNote, setShareNote] = useState("");
-  const [form, setForm] = useState({ name: "", contact: "", messengerName: "", amount: "" });
+  const [form, setForm] = useState({ name: "", contact: "", messengerName: "", amount: "", website: "" });
+  const formStartedAtRef = useRef(Date.now());
   const [submitting, setSubmitting] = useState(false);
   const [bidError, setBidError] = useState("");
   const [bidSuccess, setBidSuccess] = useState("");
@@ -100,7 +104,9 @@ export default function BiddingDetailPage() {
         name: form.name.trim(),
         contact: form.contact.trim(),
         messengerName: form.messengerName.trim(),
-        amount: Number(form.amount)
+        amount: Number(form.amount),
+        website: form.website,
+        formStartedAt: formStartedAtRef.current
       });
       setAuction(data.auction);
       setOffsetMs(serverOffsetMs(data.serverNow));
@@ -304,12 +310,32 @@ export default function BiddingDetailPage() {
               <form onSubmit={handleBid} className="mt-6 border-t border-white/10 pt-5">
                 <h2 className="font-bold text-white">Place your bid</h2>
                 <p className="mt-1 text-sm leading-6 text-slate-400">
-                  No account needed. Next bid must be at least {peso(auction.minimumNextBid)}
+                  {auction.requireAccount ? (
+                    <>
+                      This listing requires a FixHub account.{" "}
+                      <Link to="/auth" className="font-semibold underline">Sign in</Link> first, then bid
+                      with your verified account.{" "}
+                    </>
+                  ) : (
+                    "No account needed. Signed-in bids are marked verified. "
+                  )}
+                  Next bid must be at least {peso(auction.minimumNextBid)}
                   {auction.currentBid ? ` (current bid + ${peso(auction.bidIncrement)})` : ""}. Bidding is a
                   commitment. Winner replies within {auction.winnerReplyHours} hours, then meetup and test
                   before payment.
                 </p>
                 <div className="mt-4 space-y-3">
+                  {/* Honeypot: hidden from people, bots fill it and get rejected server-side. */}
+                  <div className="hidden" aria-hidden="true">
+                    <label htmlFor="bid-website">Website</label>
+                    <input
+                      id="bid-website"
+                      tabIndex={-1}
+                      autoComplete="off"
+                      value={form.website}
+                      onChange={(event) => setForm({ ...form, website: event.target.value })}
+                    />
+                  </div>
                   <div>
                     <label htmlFor="bid-name" className={labelClass}>Your name</label>
                     <input
@@ -414,6 +440,11 @@ export default function BiddingDetailPage() {
                       {index === 0 ? (
                         <span className="ml-2 rounded-full border border-emerald-400/40 bg-emerald-400/10 px-2 py-0.5 text-[10px] font-bold uppercase text-emerald-100">
                           Highest
+                        </span>
+                      ) : null}
+                      {bid.verifiedAccount ? (
+                        <span className="ml-2 inline-flex items-center gap-1 rounded-full border border-sky-400/40 bg-sky-400/10 px-2 py-0.5 text-[10px] font-bold uppercase text-sky-100">
+                          <BadgeCheck size={11} /> Verified account
                         </span>
                       ) : null}
                       <span className="block text-xs text-slate-500">{formatDateTime(bid.createdAt)}</span>

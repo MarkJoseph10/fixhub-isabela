@@ -1809,16 +1809,8 @@ export default function RepairWorkspacePage({ mode = "customer" }) {
               <Field label="Repair shop">
                 <div className={inputClassName()}>FixHub Isabela - Aurora, Isabela</div>
               </Field>
-              <Field label="Branch or pickup point">
-                <div className="space-y-3">
-                  {bookingServicePoints.length ? (
-                    <select value={bookingServicePoints.includes(bookingForm.branchLabel) ? bookingForm.branchLabel : ""} onChange={(event) => setBookingForm((current) => ({ ...current, branchLabel: event.target.value }))} className={inputClassName()}>
-                      <option value="">Choose a saved service point</option>
-                      {bookingServicePoints.map((servicePoint) => <option key={servicePoint} value={servicePoint}>{servicePoint}</option>)}
-                    </select>
-                  ) : null}
-                  <input value={bookingForm.branchLabel} onChange={(event) => setBookingForm((current) => ({ ...current, branchLabel: event.target.value }))} className={inputClassName()} placeholder={selectedBookingSeller ? "Type a custom service point if needed" : "Main branch, service booth, pickup landmark"} />
-                </div>
+              <Field label="Drop-off / pickup">
+                <div className={inputClassName()}>Aurora, Isabela - exact meetup point confirmed by message</div>
               </Field>
               <Field label="Service method">
                 <select value={bookingForm.pickupMethod} onChange={(event) => setBookingForm((current) => ({ ...current, pickupMethod: event.target.value }))} className={inputClassName()}>
@@ -3099,6 +3091,34 @@ export default function RepairWorkspacePage({ mode = "customer" }) {
                           </div>
                         </form>
                       ) : null}
+                    </SectionCard>
+                  ) : null}
+
+                  {isAdminMode ? (
+                    <SectionCard eyebrow="Booking" title="Confirmation, no-show, and deposit" description="Mark whether the customer confirmed, did not show, or paid a deposit. Deposit amount is only what you enter; nothing is charged automatically.">
+                      <div className="flex flex-wrap items-center gap-2">
+                        {[
+                          ["confirmed", "Confirmed"],
+                          ["unconfirmed", "Unconfirmed"],
+                          ["no_show", "No-show"],
+                          ["cancelled_by_customer", "Cancelled by customer"]
+                        ].map(([value, label]) => (
+                          <button key={value} type="button" disabled={busyKey === "booking-confirmation"}
+                            onClick={() => runAction("booking-confirmation", () => api.patch(`/repairs/${selectedRepair._id}/booking-confirmation`, { bookingConfirmationStatus: value }).then((r) => r.data), "Booking updated.")}
+                            className={selectedRepair.bookingConfirmationStatus === value ? "rounded-full bg-brand-500 px-4 py-2 text-sm font-semibold text-white" : "rounded-full border border-white/10 bg-white/5 px-4 py-2 text-sm text-white"}>
+                            {label}
+                          </button>
+                        ))}
+                        <select aria-label="Deposit status" value={selectedRepair.depositStatus || "none"} disabled={busyKey === "booking-confirmation"}
+                          onChange={(event) => runAction("booking-confirmation", () => api.patch(`/repairs/${selectedRepair._id}/booking-confirmation`, { depositStatus: event.target.value }).then((r) => r.data), "Deposit status updated.")}
+                          className={inputClassName()}>
+                          <option value="none">No deposit</option>
+                          <option value="requested">Deposit requested</option>
+                          <option value="received">Deposit received</option>
+                          <option value="refunded">Deposit refunded</option>
+                        </select>
+                        {selectedRepair.depositAmount ? <span className="text-sm text-slate-300">Deposit: PHP {selectedRepair.depositAmount}</span> : null}
+                      </div>
                     </SectionCard>
                   ) : null}
 

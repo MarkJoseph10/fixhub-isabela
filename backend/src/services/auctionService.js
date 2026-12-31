@@ -8,8 +8,18 @@
 // - Reserve price is optional and hidden: the amount never leaves the
 //   admin API; public responses only carry reserveMet (true/false/null).
 // - Anti-snipe: a bid in the last 2 minutes extends the end by 2 minutes.
-// - No account needed to bid. Name + contact number required; contact
-//   numbers are admin-only and never serialized publicly.
+// - Guest bidding by default (name + contact number; contact numbers are
+//   admin-only and never serialized publicly). Phase 2 anti-bogus, no paid
+//   SMS/OTP: a signed-in bidder is flagged verifiedAccount with identity
+//   from the account, guest bids are flagged unverified for admin, and
+//   admin can set requireAccount per listing (default off). Honeypot +
+//   form-timing checks and stricter rate limits (rateLimit.js) slow bots.
+// - Minimum listing duration is 24 hours (long-term bidding; a 1-minute
+//   listing is rejected). MJ-confirmable floor, see MIN_AUCTION_DURATION_MS.
+// - Winner flow: contact_winner starts the reply deadline
+//   (winnerReplyHours, admin-set per listing), then confirm / no_reply /
+//   declined, then offer_next offers the next distinct bidder with a fresh
+//   deadline. Nothing is auto-sent; admin messages the bidder manually.
 // - Countdowns use server time: every public response carries serverNow
 //   and the client offsets its clock by it.
 // Future items are deliberately NOT built here: auto-bid, bid alerts,
@@ -25,6 +35,13 @@ export const ANTI_SNIPE_EXTENSION_MS = 2 * 60 * 1000;
 // Long-term listings: "ending soon" means the final day.
 export const ENDING_SOON_MS = 24 * 60 * 60 * 1000;
 export const MAX_BID_AMOUNT = 10000000;
+// Long-term bidding floor: a live listing must run at least 24 hours from
+// its start. Drafts may be shorter while admin prepares them; publishing
+// (status live) enforces the floor. Flagged for MJ to confirm.
+export const MIN_AUCTION_DURATION_MS = 24 * 60 * 60 * 1000;
+export const WINNER_STATUSES = ["", "pending_contact", "confirmed", "no_reply", "declined", "sold"];
+// A bid submitted faster than a human can read + type the form is a bot.
+export const MIN_BID_FORM_MS = 1500;
 
 export const AUCTION_CATEGORIES = [
   { key: "phone", label: "Phones" },
@@ -176,6 +193,16 @@ export function validateAuctionInput(body = {}, { existing = null, hasBids = fal
   if (!Number.isFinite(winnerReplyHours) || winnerReplyHours < 1 || winnerReplyHours > 168) {
     throw new ApiError(400, "Winner reply deadline must be between 1 and 168 hours");
   }
+  if (hasBids && existing && winnerReplyHours !== Number(existing.winnerReplyHours || 24)) {
+    throw new ApiError(409, "Winner reply deadline cannot change after the first bid. Bidders bid under the shown deadline.");
+  }
+
+  const requireAccountRaw = pick("requireAccount", false);
+  const requireAccount =
+    requireAccountRaw === true || requireAccountRaw === "true" || requireAccountRaw === 1;
+  if (hasBids && existing && requireAccount !== Boolean(existing.requireAccount)) {
+    throw new ApiError(409, "Account requirement cannot change after the first bid");
+  }
 
   const status = trimText(pick("status", existing ? existing.status : "live"));
   if (hasBids && existing?.status === "live" && status === "draft") {
@@ -183,6 +210,15 @@ export function validateAuctionInput(body = {}, { existing = null, hasBids = fal
   }
   if (!["draft", "live"].includes(status) && !(existing && status === existing.status)) {
     throw new ApiError(400, "Status must be draft or live. Use cancel / mark sold for the rest.");
+  }
+  // Long-term floor, live listings only. An already-live listing being
+  // edited after bids keeps its original start, so extending the end
+  // still passes; shortening below the floor does not.
+  if (status === "live" && endsAt.getTime() - startsAt.getTime() < MIN_AUCTION_DURATION_MS) {
+    throw new ApiError(
+      400,
+      "Bidding is long-term: a live listing must run at least 24 hours from its start. Move the end date later, or save it as a draft."
+    );
   }
 
   const videoUrl = trimText(pick("videoUrl"));
@@ -210,11 +246,23 @@ export function validateAuctionInput(body = {}, { existing = null, hasBids = fal
     startsAt,
     endsAt,
     winnerReplyHours,
+    requireAccount,
     status
   };
 }
 
-export function validateBidInput(body = {}) {
+export function validateBidInput(body = {}, now = new Date()) {
+  // Honeypot: the real form renders this field hidden and empty; only a
+  // bot filling every field sends a value. Generic message on purpose.
+  if (trimText(body.website || body.companyWebsite || body.hpWebsite)) {
+    throw new ApiError(400, "Your bid was not accepted. Please check the form and try again.");
+  }
+  // Timing: the form sends when it was opened. Missing value is allowed
+  // (older clients / API), an impossibly fast submit is not.
+  const formStartedAt = Number(body.formStartedAt || 0);
+  if (formStartedAt > 0 && now.getTime() - formStartedAt < MIN_BID_FORM_MS) {
+    throw new ApiError(429, "Please take a moment to check your bid, then try again.");
+  }
   const bidderName = trimText(body.name || body.bidderName).slice(0, 80);
   if (bidderName.length < 2) throw new ApiError(400, "Your name is required to bid");
   const contact = normalizePhone(body.contact || body.contactNumber);
@@ -231,6 +279,201 @@ export function validateBidInput(body = {}) {
     messengerName: trimText(body.messengerName).slice(0, 80),
     amount
   };
+}
+
+// Who is bidding, anti-bogus edition. Signed-in: identity from the
+// account (typed name is ignored so it cannot be spoofed), contact from
+// the profile when it holds a valid mobile, otherwise the typed number
+// (contactSource says which). Guest: typed name + number, unverified.
+// The shop admin account can never bid on its own listings (shill guard);
+// MJ tests bidding signed out or as a customer account.
+export function resolveBidderIdentity(input, user = null) {
+  if (!user) {
+    return { ...input, userId: "", verifiedAccount: false, contactSource: "entered" };
+  }
+  if (user.role === "admin") {
+    throw new ApiError(403, "The FixHub admin account cannot bid on its own listings. Sign out or use a customer account to test bidding.");
+  }
+  const accountName =
+    trimText(user.name) ||
+    trimText(`${trimText(user.firstName)} ${trimText(user.lastName)}`) ||
+    input.bidderName;
+  const profileContact = normalizePhone(user.phone || user.contactNumber || "");
+  const useProfile = /^09\d{9}$/.test(profileContact);
+  return {
+    ...input,
+    bidderName: accountName.slice(0, 80),
+    contact: useProfile ? profileContact : input.contact,
+    userId: String(user._id || ""),
+    verifiedAccount: true,
+    contactSource: useProfile ? "account_profile" : "entered"
+  };
+}
+
+export function assertBidderAllowed(auction, user = null) {
+  if (auction?.requireAccount && !user) {
+    throw new ApiError(401, "This listing requires a FixHub account to bid. Please sign in, then place your bid.");
+  }
+}
+
+// Anti-snipe as a pure step so it is unit-testable without a live listing
+// that ends in a minute (the 24h floor forbids creating one).
+export function antiSnipeEndsAt(endsAt, now = new Date()) {
+  const end = toDate(endsAt);
+  if (!end) return { endsAt: end, extended: false };
+  if (end.getTime() - now.getTime() <= ANTI_SNIPE_WINDOW_MS) {
+    return { endsAt: new Date(end.getTime() + ANTI_SNIPE_EXTENSION_MS), extended: true };
+  }
+  return { endsAt: end, extended: false };
+}
+
+// --- Winner contact flow (pure transitions, controller persists) --------
+export function sortedValidBids(bids = []) {
+  return bids
+    .filter((bid) => bid.status === "valid")
+    .sort((a, b) => Number(b.amount) - Number(a.amount) || new Date(a.createdAt) - new Date(b.createdAt));
+}
+
+function offerHistory(auction) {
+  return Array.isArray(auction.winnerOfferHistory) ? auction.winnerOfferHistory : [];
+}
+
+// Next bidder to offer: highest valid bid from someone who has not
+// already been offered the unit (by bid id or contact number).
+export function nextOfferCandidate(auction, bids = []) {
+  const history = offerHistory(auction);
+  const offeredBidIds = new Set(history.map((entry) => String(entry.bidId || "")));
+  if (auction.offeredBidId) offeredBidIds.add(String(auction.offeredBidId));
+  const offeredContacts = new Set(history.map((entry) => String(entry.contact || "")).filter(Boolean));
+  const offeredBid = bids.find((bid) => String(bid._id) === String(auction.offeredBidId || ""));
+  if (offeredBid?.contact) offeredContacts.add(String(offeredBid.contact));
+  return (
+    sortedValidBids(bids).find(
+      (bid) => !offeredBidIds.has(String(bid._id)) && !offeredContacts.has(String(bid.contact || ""))
+    ) || null
+  );
+}
+
+function offerPatch(auction, bid, now, history) {
+  const hours = Number(auction.winnerReplyHours || 24);
+  return {
+    winnerStatus: "pending_contact",
+    offeredBidId: String(bid._id),
+    winnerBidId: String(bid._id),
+    winnerOfferedAt: now,
+    winnerDeadlineAt: new Date(now.getTime() + hours * 60 * 60 * 1000),
+    winnerConfirmedAt: null,
+    winnerOfferHistory: [
+      ...history,
+      {
+        bidId: String(bid._id),
+        contact: bid.contact || "",
+        name: bid.bidderName || "",
+        amount: Number(bid.amount),
+        status: "pending_contact",
+        offeredAt: now.toISOString(),
+        deadlineAt: new Date(now.getTime() + hours * 60 * 60 * 1000).toISOString()
+      }
+    ]
+  };
+}
+
+function resolveCurrentOffer(auction, status, now) {
+  const history = offerHistory(auction).map((entry) =>
+    String(entry.bidId) === String(auction.offeredBidId || "") && entry.status === "pending_contact"
+      ? { ...entry, status, resolvedAt: now.toISOString() }
+      : entry
+  );
+  return history;
+}
+
+// action: contact_winner | confirm_winner | mark_winner_no_reply |
+//         mark_winner_declined | offer_next
+// Returns { patch, offeredBid, message }. Deadline starts when admin
+// starts contact (or offers the next bidder), not at the end time, so
+// the bidder always gets the full reply window MJ set on the listing.
+export function planWinnerTransition(auction, bids = [], action, now = new Date()) {
+  const status = effectiveStatus(auction, now);
+  if (auction.status === "sold" || auction.winnerStatus === "sold") {
+    throw new ApiError(409, "This listing is already sold");
+  }
+  if (status !== "ended") {
+    throw new ApiError(409, "Winner contact starts after bidding ends. End the listing first if needed.");
+  }
+  const current = auction.winnerStatus || "";
+  const offeredBid = bids.find((bid) => String(bid._id) === String(auction.offeredBidId || "")) || null;
+
+  if (action === "contact_winner") {
+    if (current) throw new ApiError(409, `Winner contact already started (${current}). Use offer to next bidder if they do not reply.`);
+    const winner = sortedValidBids(bids)[0] || null;
+    if (!winner) throw new ApiError(409, "No valid bids yet, so there is no winner to contact. Relist instead.");
+    return {
+      patch: offerPatch(auction, winner, now, offerHistory(auction)),
+      offeredBid: winner,
+      message: `Winner contact started. ${winner.bidderName} has ${Number(auction.winnerReplyHours || 24)} hours to reply. Message them manually, nothing was auto-sent.`
+    };
+  }
+
+  if (action === "confirm_winner") {
+    if (current !== "pending_contact" || !offeredBid) {
+      throw new ApiError(409, "Only a bidder waiting on contact can be confirmed");
+    }
+    return {
+      patch: {
+        winnerStatus: "confirmed",
+        winnerConfirmedAt: now,
+        winnerOfferHistory: resolveCurrentOffer(auction, "confirmed", now)
+      },
+      offeredBid,
+      message: `${offeredBid.bidderName} confirmed. Mark the listing sold after meetup and payment.`
+    };
+  }
+
+  if (action === "mark_winner_no_reply" || action === "mark_winner_declined") {
+    const nextStatus = action === "mark_winner_no_reply" ? "no_reply" : "declined";
+    const allowed = nextStatus === "no_reply" ? ["pending_contact"] : ["pending_contact", "confirmed"];
+    if (!allowed.includes(current) || !offeredBid) {
+      throw new ApiError(409, `Cannot mark ${nextStatus} from the current winner state (${current || "not started"})`);
+    }
+    return {
+      patch: {
+        winnerStatus: nextStatus,
+        winnerOfferHistory: resolveCurrentOffer(auction, nextStatus, now)
+      },
+      offeredBid,
+      message:
+        nextStatus === "no_reply"
+          ? "Marked as no reply. You can now offer the unit to the next bidder, or relist."
+          : "Marked as declined. You can now offer the unit to the next bidder, or relist."
+    };
+  }
+
+  if (action === "offer_next") {
+    const deadlinePassed =
+      current === "pending_contact" &&
+      auction.winnerDeadlineAt &&
+      new Date(auction.winnerDeadlineAt).getTime() <= now.getTime();
+    if (!["no_reply", "declined"].includes(current) && !deadlinePassed) {
+      throw new ApiError(
+        409,
+        current === "pending_contact"
+          ? "The current bidder still has time to reply. Wait for the deadline, or mark no reply / declined first."
+          : "Start winner contact first, then offer to the next bidder if they do not reply."
+      );
+    }
+    const history = deadlinePassed ? resolveCurrentOffer(auction, "no_reply", now) : offerHistory(auction);
+    const candidate = nextOfferCandidate({ ...auction, winnerOfferHistory: history }, bids);
+    if (!candidate) {
+      throw new ApiError(409, "No next bidder left to offer. Relist the unit instead.");
+    }
+    return {
+      patch: offerPatch(auction, candidate, now, history),
+      offeredBid: candidate,
+      message: `Offered to the next bidder, ${candidate.bidderName}, at ${pesoText(candidate.amount)}. They have ${Number(auction.winnerReplyHours || 24)} hours to reply. Message them manually, nothing was auto-sent.`
+    };
+  }
+
+  throw new ApiError(400, "Unknown winner action. Use contact_winner, confirm_winner, mark_winner_no_reply, mark_winner_declined, or offer_next.");
 }
 
 // Public shape: no reserve amount, no contact data, no internal ids
@@ -263,6 +506,7 @@ export function serializeAuctionPublic(auction, now = new Date()) {
     startsAt: toDate(auction.startsAt)?.toISOString() || null,
     endsAt: toDate(auction.endsAt)?.toISOString() || null,
     winnerReplyHours: Number(auction.winnerReplyHours || 24),
+    requireAccount: Boolean(auction.requireAccount),
     viewCount: Number(auction.viewCount || 0),
     watchCount: Number(auction.watchCount || 0),
     soldPrice: auction.soldPrice ? Number(auction.soldPrice) : null,
@@ -276,6 +520,8 @@ export function serializeBidPublic(bid) {
   return {
     _id: String(bid._id),
     bidder: maskBidderName(bid.bidderName),
+    // Trust signal only; no account id, name, or contact ever goes public.
+    verifiedAccount: Boolean(bid.verifiedAccount),
     amount: Number(bid.amount),
     status: bid.status,
     createdAt: toDate(bid.createdAt)?.toISOString() || null
@@ -284,11 +530,14 @@ export function serializeBidPublic(bid) {
 
 // Admin shape: everything, including reserve and winner contact.
 export function serializeAuctionAdmin(auction, bids = [], now = new Date()) {
-  const valid = bids
-    .filter((bid) => bid.status === "valid")
-    .sort((a, b) => Number(b.amount) - Number(a.amount));
-  const winner = valid[0] || null;
-  const nextBidder = valid.find((bid) => winner && bid.contact !== winner.contact) || null;
+  const valid = sortedValidBids(bids);
+  const highest = valid[0] || null;
+  // Once the winner flow starts, "winner" is who the unit is offered to
+  // (may be the next bidder after offer_next), not the original highest.
+  const offered =
+    bids.find((bid) => String(bid._id) === String(auction.offeredBidId || "")) || null;
+  const winner = offered || highest;
+  const nextBidder = nextOfferCandidate(auction, bids);
   const contactOf = (bid) =>
     bid
       ? {
@@ -297,6 +546,9 @@ export function serializeAuctionAdmin(auction, bids = [], now = new Date()) {
           contact: bid.contact,
           messengerName: bid.messengerName || "",
           amount: Number(bid.amount),
+          verifiedAccount: Boolean(bid.verifiedAccount),
+          userId: bid.userId || "",
+          contactSource: bid.contactSource || "entered",
           createdAt: toDate(bid.createdAt)?.toISOString() || null
         }
       : null;
@@ -307,6 +559,12 @@ export function serializeAuctionAdmin(auction, bids = [], now = new Date()) {
     highestBidId: auction.highestBidId || "",
     winnerBidId: auction.winnerBidId || "",
     relistedFromId: auction.relistedFromId || "",
+    winnerStatus: auction.winnerStatus || "",
+    winnerDeadlineAt: toDate(auction.winnerDeadlineAt)?.toISOString() || null,
+    winnerOfferedAt: toDate(auction.winnerOfferedAt)?.toISOString() || null,
+    winnerConfirmedAt: toDate(auction.winnerConfirmedAt)?.toISOString() || null,
+    offeredBidId: auction.offeredBidId || "",
+    winnerOfferHistory: offerHistory(auction),
     winner: contactOf(winner),
     nextBidder: contactOf(nextBidder)
   };
@@ -319,6 +577,9 @@ export function serializeBidAdmin(bid) {
     bidderName: bid.bidderName,
     contact: bid.contact,
     messengerName: bid.messengerName || "",
+    userId: bid.userId || "",
+    verifiedAccount: Boolean(bid.verifiedAccount),
+    contactSource: bid.contactSource || "entered",
     amount: Number(bid.amount),
     status: bid.status,
     voidReason: bid.voidReason || "",
@@ -328,11 +589,11 @@ export function serializeBidAdmin(bid) {
 
 // Copy-only Messenger/SMS templates. Nothing is auto-sent.
 export function buildAuctionTemplates(auction, bids = []) {
-  const valid = bids
-    .filter((bid) => bid.status === "valid")
-    .sort((a, b) => Number(b.amount) - Number(a.amount));
-  const winner = valid[0] || null;
-  const next = valid.find((bid) => winner && bid.contact !== winner.contact) || null;
+  const valid = sortedValidBids(bids);
+  const offered =
+    bids.find((bid) => String(bid._id) === String(auction.offeredBidId || "")) || null;
+  const winner = offered || valid[0] || null;
+  const next = nextOfferCandidate(auction, bids);
   const hours = Number(auction.winnerReplyHours || 24);
   const templates = [];
   if (winner) {
@@ -341,7 +602,8 @@ export function buildAuctionTemplates(auction, bids = []) {
       label: "Message the winner",
       text:
         `Hi ${winner.bidderName}! You won the FixHub Isabela bidding for ${auction.title} ` +
-        `with a bid of ${pesoText(winner.amount)}. Please reply within ${hours} hours to set the meetup. ` +
+        `with a bid of ${pesoText(winner.amount)}. Please reply within ${hours} hours` +
+        `${auction.winnerDeadlineAt ? ` (until ${new Date(auction.winnerDeadlineAt).toLocaleString("en-PH", { timeZone: "Asia/Manila" })})` : ""} to set the meetup. ` +
         `Pickup is in Aurora, Isabela. You can test the unit first before payment. Thank you!`
     });
   }
@@ -362,7 +624,7 @@ export function buildAuctionTemplates(auction, bids = []) {
       `Bidding open: ${auction.title} at FixHub Isabela. ` +
       `Starting bid ${pesoText(auction.startingBid)}, current bid ` +
       `${auction.currentBid ? pesoText(auction.currentBid) : "none yet"}. ` +
-      `No account needed to bid. Meetup in Aurora, Isabela, test the unit before payment.`
+      `${auction.requireAccount ? "Sign in to your FixHub account to bid." : "No account needed to bid."} Meetup in Aurora, Isabela, test the unit before payment.`
   });
   return templates;
 }
@@ -392,6 +654,10 @@ export function summarizeAuctions(auctions = [], bids = [], now = new Date()) {
     }
   }
   const validBids = bids.filter((bid) => bid.status === "valid");
+  const verifiedBids = validBids.filter((bid) => bid.verifiedAccount).length;
+  const pendingWinnerContacts = auctions.filter(
+    (auction) => auction.winnerStatus === "pending_contact"
+  ).length;
   const bestCategory =
     Object.entries(byCategory).sort((a, b) => b[1].bids - a[1].bids)[0]?.[0] || null;
   return {
@@ -400,6 +666,9 @@ export function summarizeAuctions(auctions = [], bids = [], now = new Date()) {
     byCategory,
     bestCategory,
     totalBids: validBids.length,
+    verifiedBids,
+    unverifiedBids: validBids.length - verifiedBids,
+    pendingWinnerContacts,
     totalViews,
     totalWatchers,
     soldCount,
