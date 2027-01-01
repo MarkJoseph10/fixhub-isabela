@@ -12,6 +12,7 @@ import { useAuth } from "../../context/AuthContext";
 export function roleLabel(user) {
   if (!user) return "";
   if (user.role === "admin") return "Admin";
+  if (user.role === "technician") return "Technician";
   if (user.role === "seller") return "Seller";
   return "Customer";
 }
@@ -25,7 +26,7 @@ export default function AccountCard({ user: userProp = null, onNavigate = null, 
 
   if (!user) return null;
 
-  const settingsTo = isAdmin || user.role === "admin" ? "/admin/settings" : "/profile#account-settings";
+  const settingsTo = isAdmin || user.role === "admin" ? "/admin/settings" : user.role === "technician" ? "/technician/profile" : "/profile#account-settings";
   const settingsLabel = isAdmin || user.role === "admin" ? "Shop settings" : "Account settings";
 
   async function handleLogout() {
@@ -50,7 +51,7 @@ export default function AccountCard({ user: userProp = null, onNavigate = null, 
       <div className="mt-3 grid gap-2">
         {showProfileLink ? (
           <Link
-            to="/profile"
+            to={user.role === "technician" ? "/technician/profile" : "/profile"}
             onClick={onNavigate || undefined}
             className="inline-flex min-h-[48px] items-center justify-center gap-2 rounded-full border border-white/15 bg-white/5 px-4 py-2.5 text-sm font-semibold text-white transition hover:bg-white/10"
           >

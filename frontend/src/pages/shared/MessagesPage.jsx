@@ -201,7 +201,8 @@ export default function MessagesPage() {
 
   const copy = useMemo(() => getPageCopy(user, location.pathname), [location.pathname, user]);
   const isAdminRoute = location.pathname.startsWith("/admin");
-  const inboxBase = isAdminRoute ? "/admin/messages" : "/messages";
+  const isTechnicianRoute = location.pathname.startsWith("/technician");
+  const inboxBase = isAdminRoute ? "/admin/messages" : isTechnicianRoute ? "/technician/messages" : "/messages";
   const selectedConversationId = routeParams.conversationId || "";
   const isThreadPage = Boolean(selectedConversationId);
   const legacyConversationId = searchParams.get("conversation") || "";
@@ -213,7 +214,9 @@ export default function MessagesPage() {
   const contextActionTo = activeConversation?.contextType === "repair"
     ? location.pathname.startsWith("/admin")
       ? `/admin/repairs/${activeConversation.repairRequest?._id || ""}/messages`
-      : `/repairs?repair=${activeConversation.repairRequest?._id || ""}`
+      : location.pathname.startsWith("/technician")
+        ? `/technician/jobs/${activeConversation.repairRequest?._id || ""}`
+        : `/repairs?repair=${activeConversation.repairRequest?._id || ""}`
     : "";
 
   useEffect(() => {
@@ -507,7 +510,7 @@ export default function MessagesPage() {
                 const isActive = selectedConversationId === conversation._id;
                 const peer = peerOf(conversation, user);
                 const unit = conversation.repairRequest?.title || conversation.repairRequest?.requestNumber || conversation.subject || "Repair conversation";
-                const needsReply = conversation.status === "waiting_seller" || conversation.status === "waiting_admin";
+                const needsReply = conversation.status === "waiting_seller" || conversation.status === "waiting_admin" || conversation.status === "waiting_technician";
                 return (
                   <button
                     key={conversation._id}

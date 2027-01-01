@@ -10,6 +10,7 @@ export const REPAIR_STATUS_OPTIONS = [
   { value: "in_progress", label: "In progress" },
   { value: "waiting_parts", label: "Waiting parts" },
   { value: "ready_for_pickup", label: "Ready for pickup" },
+  { value: "for_approval", label: "For Admin approval" },
   { value: "completed", label: "Completed" },
   { value: "cancelled", label: "Cancelled" }
 ];
@@ -23,7 +24,7 @@ export const REPAIR_ARCHIVE_GROUPS = {
   pending: {
     key: "pending",
     label: "Pending",
-    statuses: ["pending", "reviewing", "quoted", "approved", "scheduled", "in_progress", "waiting_parts", "ready_for_pickup"]
+    statuses: ["pending", "reviewing", "quoted", "approved", "scheduled", "in_progress", "waiting_parts", "ready_for_pickup", "for_approval"]
   },
   completed: { key: "completed", label: "Completed archive", statuses: ["completed"] },
   cancelled: { key: "cancelled", label: "Cancelled archive", statuses: ["cancelled", "rejected"] }

@@ -601,7 +601,7 @@ export default function AdminEstimatePage({ view = "list" }) {
                 return (
                   <details key={group.key} open={groupIndex === 0} className="rounded-2xl border p-3" style={{ borderColor: "var(--fx-line)" }}>
                     <summary className="cursor-pointer text-sm font-bold" style={{ color: "var(--fx-text)" }}>
-                      {group.label} · {groupCovered}/{group.services.length} covered
+                      {group.label} · {groupCovered}/{group.services.length}
                     </summary>
                     <div className="mt-3 space-y-2">
                       {group.services.map((service) => {
@@ -661,7 +661,7 @@ export default function AdminEstimatePage({ view = "list" }) {
           <section className={opsCardClass}>
             <details>
               <summary className="cursor-pointer text-lg font-semibold" style={{ color: "var(--fx-text)" }}>
-                Starter template: price many services at once
+                Starter template
               </summary>
               <p className="mt-2 text-sm leading-6" style={{ color: "var(--fx-dim)" }}>
                 One “All issues” rate per service, device set from its category. Fill only the rows

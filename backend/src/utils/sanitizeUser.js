@@ -58,6 +58,9 @@ export function sanitizeUserForResponse(user) {
   if (plain.sellerApplication) {
     plain.sellerApplication = sanitizeSellerApplication(plain.sellerApplication);
   }
+  if (plain.technicianProfile) {
+    delete plain.technicianProfile.inviteTokenHash;
+  }
   return plain;
 }
 
@@ -70,6 +73,9 @@ export function stripPrivateUserFields(_doc, ret) {
   }
   if (ret.sellerProfile) {
     delete ret.sellerProfile.payoutDetails;
+  }
+  if (ret.technicianProfile) {
+    delete ret.technicianProfile.inviteTokenHash;
   }
   if (ret.sellerApplication) {
     for (const field of PRIVATE_PAYOUT_FIELDS) {

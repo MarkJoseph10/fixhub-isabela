@@ -45,7 +45,7 @@ export default function TermsPage() {
           <p>Track your repair anytime with your request number and contact number. Bring the claim code given to you when picking up, if one was issued.</p>
           <p>
             Questions about a repair? Message us through the{" "}
-            <Link to="/contact" className="text-slate-100 hover:text-white">contact page</Link>
+            <Link to="/contact" className="whitespace-nowrap text-slate-100 hover:text-white">contact page</Link>
             {shop.messengerUrl ? (
               <>
                 {", "}

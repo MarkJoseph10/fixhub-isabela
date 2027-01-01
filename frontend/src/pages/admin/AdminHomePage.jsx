@@ -35,10 +35,11 @@ const GROUPS = [
   {
     title: "Work today",
     items: [
-      { to: "/admin/repairs", label: "Pending bookings", caption: "Hindi pa tapos: new to ready pickup", icon: Wrench },
+      { to: "/admin/repairs", label: "Pending", caption: "Hindi pa tapos: new to ready pickup", icon: Wrench },
       { to: "/admin/queue", label: "Walk-in queue", caption: "Issue and serve numbers", icon: Ticket },
       { to: "/admin/bidding", label: "Bidding", caption: "Listings, bids, winner", icon: Gavel },
       { to: "/admin/messages", label: "Messages", caption: "Customer repair chats", icon: MessageSquare },
+      { to: "/admin/technicians", label: "Technicians", caption: "Assign jobs, approval, payout", icon: Wrench },
       { to: "/admin/users", label: "Users", caption: "New and active users", icon: Users },
       { to: "/admin/customers", label: "Customers", caption: "List and phone history", icon: Users }
     ]
@@ -72,7 +73,7 @@ const GROUPS = [
   }
 ];
 
-const OPEN_STATUSES = new Set(["pending", "reviewing", "quoted", "approved", "scheduled", "in_progress", "waiting_parts", "ready_for_pickup"]);
+const OPEN_STATUSES = new Set(["pending", "reviewing", "quoted", "approved", "scheduled", "in_progress", "waiting_parts", "ready_for_pickup", "for_approval"]);
 
 export default function AdminHomePage() {
   const { unreadChatCount } = useChat();
@@ -324,7 +325,7 @@ export default function AdminHomePage() {
                   <Link
                     key={to}
                     to={to}
-                    className="fx-card flex min-h-[64px] items-center gap-3 rounded-[24px] p-3 transition hover:bg-white/10 sm:min-h-[76px] sm:gap-4 sm:p-4"
+                    className="fx-card fx-admin-tile flex min-h-[64px] items-center gap-3 rounded-[24px] p-3 transition hover:bg-white/10 sm:min-h-[76px] sm:gap-4 sm:p-4"
                   >
                     <span className="relative flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl border border-white/10 bg-brand-500/15 text-white">
                       <Icon size={20} />
@@ -333,7 +334,7 @@ export default function AdminHomePage() {
                       ) : null}
                     </span>
                     <span className="min-w-0">
-                      <span className="block font-bold text-white">{label}</span>
+                      <span className="fx-admin-tile-label block font-bold text-white">{label}</span>
                       <span className="mt-0.5 hidden text-sm text-slate-400 sm:block">{caption}</span>
                     </span>
                   </Link>

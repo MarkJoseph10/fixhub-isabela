@@ -86,7 +86,7 @@ export default function NotificationBell() {
         aria-haspopup="true"
         aria-expanded={open}
       >
-        <Bell size={16} />
+        <Bell size={16} /> <span className="text-xs font-semibold sm:text-sm">Alerts</span>
         {unreadCount > 0 ? (
           <span className="absolute -right-1 -top-1 inline-flex min-h-5 min-w-5 items-center justify-center rounded-full bg-rose-500 px-1 text-[10px] font-semibold text-white">
             {unreadCount > 9 ? "9+" : unreadCount}
@@ -95,7 +95,7 @@ export default function NotificationBell() {
       </button>
 
       {open ? (
-        <div className="absolute right-0 top-[calc(100%+0.75rem)] z-50 flex max-h-[calc(100dvh-6rem)] w-[min(24rem,calc(100vw-1.25rem))] flex-col overflow-hidden rounded-[28px] border border-white/10 bg-slate-950/95 shadow-2xl backdrop-blur-xl">
+        <div className="fixed inset-x-2.5 top-[calc(env(safe-area-inset-top,0px)+4.25rem)] z-50 flex max-h-[calc(100dvh-6rem)] flex-col overflow-hidden rounded-[28px] border border-white/10 bg-slate-950/95 shadow-2xl backdrop-blur-xl sm:absolute sm:inset-x-auto sm:right-0 sm:top-[calc(100%+0.75rem)] sm:w-[min(24rem,calc(100vw-1.25rem))]">
           <div className="flex items-center justify-between gap-3 border-b border-white/10 px-4 py-3">
             <div>
               <p className="text-sm font-semibold text-white">Notifications</p>

@@ -41,14 +41,16 @@ const conversationPopulate = [
   },
   {
     path: "repairRequest",
-    select: "requestNumber status branchLabel pickupMethod scheduledAt preferredScheduleAt issueDescription device quote reportedIssueAttachments seller customer customerName contactNumber",
+    select: "requestNumber status branchLabel pickupMethod scheduledAt preferredScheduleAt issueDescription device quote reportedIssueAttachments seller customer customerName contactNumber assignment",
     populate: [
       { path: "customer", select: "name email" },
-      { path: "seller", select: CHAT_USER_SELECT }
+      { path: "seller", select: CHAT_USER_SELECT },
+      { path: "assignment.technician", select: "name avatar role" }
     ]
   },
   { path: "customer", select: CHAT_USER_SELECT },
   { path: "seller", select: CHAT_USER_SELECT },
+  { path: "technician", select: CHAT_USER_SELECT },
   { path: "messages.sender", select: CHAT_USER_SELECT },
   { path: "escalation.createdBy", select: CHAT_USER_SELECT },
   { path: "escalation.resolvedBy", select: CHAT_USER_SELECT },
@@ -186,6 +188,8 @@ function serializeRepairRequest(repairRequest, viewer = null) {
     },
     title,
     sellerName: repairRequest.seller?.sellerProfile?.storeName || repairRequest.seller?.name || "",
+    technicianName: repairRequest.assignment?.assigneeType === "technician" ? repairRequest.assignment?.technician?.name || "" : "",
+    assigneeType: repairRequest.assignment?.assigneeType || "unassigned",
     customerName: repairRequest.customer?.name || repairRequest.customer?.email || repairRequest.customerName || "",
     isGuest: !repairRequest.customer,
     // Contact number is admin-only; it never reaches the customer or
@@ -197,7 +201,7 @@ function serializeRepairRequest(repairRequest, viewer = null) {
   };
 }
 
-function serializeParticipant(user) {
+function serializeParticipant(user, viewer = null) {
   if (!user) {
     return null;
   }
@@ -205,7 +209,8 @@ function serializeParticipant(user) {
   return {
     _id: user._id,
     name: user.name || "",
-    email: user.email || "",
+    // Emails are admin/self only in chat (technician privacy).
+    email: !viewer || viewer.role === "admin" || String(viewer._id || "") === String(user._id || "") ? user.email || "" : "",
     role: user.role || "",
     avatar: user.avatar || user.sellerProfile?.avatar || "",
     storeName: user.sellerProfile?.storeName || "",
@@ -225,6 +230,10 @@ function getRoleUnreadCount(conversation, user) {
 
   if (user.role === "seller") {
     return Number(conversation.unread?.seller || 0);
+  }
+
+  if (user.role === "technician") {
+    return Number(conversation.unread?.technician || 0);
   }
 
   return Number(conversation.unread?.customer || 0);
@@ -279,6 +288,10 @@ function getWaitingOnRole(conversation) {
     return "seller";
   }
 
+  if (conversation.status === "waiting_technician") {
+    return "technician";
+  }
+
   if (conversation.status === "waiting_admin") {
     return "admin";
   }
@@ -288,10 +301,10 @@ function getWaitingOnRole(conversation) {
   }
 
   if (conversation.lastMessageSenderRole === "customer") {
-    return conversation.seller ? "seller" : "admin";
+    return conversation.technician ? "technician" : conversation.seller ? "seller" : "admin";
   }
 
-  if (["seller", "admin"].includes(conversation.lastMessageSenderRole)) {
+  if (["seller", "admin", "technician"].includes(conversation.lastMessageSenderRole)) {
     return "customer";
   }
 
@@ -319,7 +332,7 @@ function serializeTypingState(conversation, user) {
       role,
       userId: slot.user || null,
       updatedAt: slot.updatedAt,
-      label: role === "seller" ? "Seller is typing..." : role === "admin" ? "Admin is typing..." : "Customer is typing..."
+      label: role === "technician" ? "Technician is typing..." : role === "seller" ? "Seller is typing..." : role === "admin" ? "Admin is typing..." : "Customer is typing..."
     }));
 }
 
@@ -337,7 +350,7 @@ function hasOtherPartySeenMessage(message, conversation) {
   const readAt = conversation.lastReadAt || {};
 
   if (message.senderRole === "customer") {
-    return [readAt.seller, readAt.admin].some((value) => value && new Date(value).getTime() >= createdAt);
+    return [readAt.seller, readAt.technician, readAt.admin].some((value) => value && new Date(value).getTime() >= createdAt);
   }
 
   return Boolean(readAt.customer && new Date(readAt.customer).getTime() >= createdAt);
@@ -404,7 +417,7 @@ function serializeConversation(conversation, user, { includeMessages = false } =
     product: serializeProduct(conversation.product),
     order: serializeOrder(conversation.order),
     repairRequest: serializeRepairRequest(conversation.repairRequest, user),
-    customer: serializeParticipant(conversation.customer) || (conversation.repairRequest || conversation.contextType === "contact" ? {
+    customer: serializeParticipant(conversation.customer, user) || (conversation.repairRequest || conversation.contextType === "contact" ? {
       _id: null,
       name: conversation.guestName || conversation.repairRequest?.customerName || "Guest customer",
       // Contact reply details are admin-only.
@@ -428,7 +441,8 @@ function serializeConversation(conversation, user, { includeMessages = false } =
           revokedAt: conversation.guestAccessTokenRevokedAt || null
         }
       : undefined,
-    seller: serializeParticipant(conversation.seller),
+    seller: serializeParticipant(conversation.seller, user),
+    technician: serializeParticipant(conversation.technician, user),
     lastMessageAt: conversation.lastMessageAt,
     lastMessagePreview: conversation.lastMessagePreview || "",
     lastMessageSenderRole: conversation.lastMessageSenderRole || "",
@@ -492,6 +506,13 @@ function buildRealtimeRecipients(conversation) {
     });
   }
 
+  if (conversation.technician) {
+    recipients.push({
+      userId: conversation.technician._id || conversation.technician,
+      role: "technician"
+    });
+  }
+
   recipients.push({ role: "admin" });
 
   return recipients;
@@ -504,6 +525,10 @@ function getRealtimeUserContext(conversation, recipient) {
 
   if (recipient.role === "seller") {
     return conversation.seller || { _id: recipient.userId, role: "seller" };
+  }
+
+  if (recipient.role === "technician") {
+    return conversation.technician || { _id: recipient.userId, role: "technician" };
   }
 
   return {
@@ -550,7 +575,12 @@ function canAccessConversation(conversation, user) {
   }
 
   if (user.role === "seller") {
-    return false; // Phase 2: seller accounts disabled
+    return false;
+  }
+
+  if (user.role === "technician") {
+    // Assigned repair thread only; contact/other threads invisible.
+    return Boolean(conversation.technician) && String(conversation.technician._id || conversation.technician) === String(user._id);
   }
 
   return Boolean(conversation.customer) && String(conversation.customer._id || conversation.customer) === String(user._id);
@@ -566,7 +596,12 @@ function canAccessRepairRequest(user, repairRequest) {
   }
 
   if (user.role === "seller") {
-    return false; // Phase 2: seller accounts disabled
+    return false;
+  }
+
+  if (user.role === "technician") {
+    const techId = repairRequest.assignment?.technician?._id || repairRequest.assignment?.technician;
+    return Boolean(techId) && String(techId) === String(user._id) && ["pending", "accepted"].includes(repairRequest.assignment?.responseStatus);
   }
 
   return Boolean(repairRequest.customer) && String(repairRequest.customer._id || repairRequest.customer) === String(user._id);
@@ -579,6 +614,8 @@ function buildAccessFilter(user, query = {}) {
 
   if (user.role === "seller") {
     filter.seller = user._id;
+  } else if (user.role === "technician") {
+    filter.technician = user._id;
   } else if (user.role !== "admin") {
     filter.customer = user._id;
   }
@@ -589,7 +626,7 @@ function buildAccessFilter(user, query = {}) {
   }
 
   const status = String(query.status || "").trim().toLowerCase();
-  if (["open", "waiting_customer", "waiting_seller", "waiting_admin", "resolved", "blocked"].includes(status)) {
+  if (["open", "waiting_customer", "waiting_seller", "waiting_technician", "waiting_admin", "resolved", "blocked"].includes(status)) {
     filter.status = status;
   }
 
@@ -606,7 +643,7 @@ function buildAccessFilter(user, query = {}) {
   }
 
   if (String(query.unreadOnly || "false").toLowerCase() === "true") {
-    const unreadKey = user.role === "admin" ? "unread.admin" : user.role === "seller" ? "unread.seller" : "unread.customer";
+    const unreadKey = user.role === "admin" ? "unread.admin" : user.role === "technician" ? "unread.technician" : user.role === "seller" ? "unread.seller" : "unread.customer";
     filter[unreadKey] = { $gt: 0 };
   }
 
@@ -623,7 +660,7 @@ function buildAccessFilter(user, query = {}) {
   }
 
   if (String(query.needsReply || "false").toLowerCase() === "true") {
-    filter.status = user.role === "admin" ? "waiting_admin" : user.role === "seller" ? "waiting_seller" : "waiting_customer";
+    filter.status = user.role === "admin" ? "waiting_admin" : user.role === "technician" ? "waiting_technician" : user.role === "seller" ? "waiting_seller" : "waiting_customer";
   }
 
   const search = String(query.q || "").trim();
@@ -643,6 +680,10 @@ function buildConversationLink(role, conversationId) {
 
   if (role === "seller") {
     return `/seller/messages?conversation=${conversationId}`;
+  }
+
+  if (role === "technician") {
+    return `/technician/messages/${conversationId}`;
   }
 
   return `/messages/${conversationId}`;
@@ -678,11 +719,13 @@ function applyUnreadUpdate(conversation, senderRole, timestamp) {
   const nextUnread = {
     customer: Number(conversation.unread?.customer || 0),
     seller: Number(conversation.unread?.seller || 0),
+    technician: Number(conversation.unread?.technician || 0),
     admin: Number(conversation.unread?.admin || 0)
   };
   const nextReadAt = {
     customer: conversation.lastReadAt?.customer || null,
     seller: conversation.lastReadAt?.seller || null,
+    technician: conversation.lastReadAt?.technician || null,
     admin: conversation.lastReadAt?.admin || null
   };
 
@@ -694,6 +737,14 @@ function applyUnreadUpdate(conversation, senderRole, timestamp) {
     if (conversation.seller) {
       nextUnread.seller += 1;
     }
+    if (conversation.technician) {
+      nextUnread.technician += 1;
+    }
+  } else if (senderRole === "technician") {
+    nextUnread.technician = 0;
+    nextUnread.admin += 1;
+    nextUnread.customer += 1;
+    nextReadAt.technician = at;
   } else if (senderRole === "seller") {
     nextUnread.seller = 0;
     nextUnread.admin += 1;
@@ -706,6 +757,9 @@ function applyUnreadUpdate(conversation, senderRole, timestamp) {
 
     if (conversation.seller) {
       nextUnread.seller += 1;
+    }
+    if (conversation.technician) {
+      nextUnread.technician += 1;
     }
   }
 
@@ -725,7 +779,7 @@ function updateConversationStatusAfterMessage(conversation, senderRole) {
   }
 
   if (senderRole === "customer") {
-    conversation.status = conversation.seller ? "waiting_seller" : "waiting_admin";
+    conversation.status = conversation.technician ? "waiting_technician" : conversation.seller ? "waiting_seller" : "waiting_admin";
     return;
   }
 
@@ -733,7 +787,7 @@ function updateConversationStatusAfterMessage(conversation, senderRole) {
 }
 
 function setTypingState(conversation, user, isTyping) {
-  const slotKey = user.role === "admin" ? "admin" : user.role === "seller" ? "seller" : "customer";
+  const slotKey = user.role === "admin" ? "admin" : user.role === "technician" ? "technician" : user.role === "seller" ? "seller" : "customer";
   conversation.typing = conversation.typing || {};
   conversation.typing[slotKey] = {
     isTyping: Boolean(isTyping),
@@ -764,9 +818,9 @@ async function emitPresenceRealtimeUpdate(user) {
   }
 
   const linkedConversations = await Conversation.find({
-    $or: [{ customer: user._id }, { seller: user._id }]
+    $or: [{ customer: user._id }, { seller: user._id }, { technician: user._id }]
   })
-    .select("customer seller")
+    .select("customer seller technician")
     .limit(80)
     .lean();
 
@@ -784,6 +838,13 @@ async function emitPresenceRealtimeUpdate(user) {
       recipients.push({
         userId: conversation.seller,
         role: "seller"
+      });
+    }
+
+    if (conversation.technician && String(conversation.technician) !== String(user._id)) {
+      recipients.push({
+        userId: conversation.technician,
+        role: "technician"
       });
     }
   });
@@ -940,6 +1001,16 @@ async function sendConversationNotifications({ conversation, sender }) {
     });
   }
 
+  if (senderRole !== "technician" && conversation.technician) {
+    recipients.push({
+      userId: conversation.technician._id || conversation.technician,
+      title: `Repair chat updated for ${contextSummary}`,
+      message: `${senderName} sent a new message about ${contextSummary}.`,
+      link: buildConversationLink("technician", conversation._id),
+      data: baseData
+    });
+  }
+
   if (senderRole !== "seller" && conversation.seller) {
     recipients.push({
       userId: conversation.seller._id || conversation.seller,
@@ -1031,6 +1102,8 @@ export function buildOpenConversationFilter({ productId, orderId, repairRequestI
     filter.customer = user._id;
   } else if (user.role === "seller") {
     filter.seller = user._id;
+  } else if (user.role === "technician") {
+    filter.technician = user._id;
   }
 
   return filter;
@@ -1136,11 +1209,14 @@ export const createOrOpenConversation = asyncHandler(async (req, res) => {
     // Admin may start the thread too (e.g. message a new booking
     // first); before this only the customer could, so admin chat to a
     // customer who had not messaged yet silently went nowhere.
-    if (!["customer", "admin"].includes(req.user.role)) {
+    if (!["customer", "admin", "technician"].includes(req.user.role)) {
       throw new ApiError(403, "You cannot start a chat thread");
     }
 
     const resolvedProductId = product?._id || order?.items?.find((item) => item.product)?.product || null;
+    const technicianId = repairRequest && ["pending", "accepted"].includes(repairRequest.assignment?.responseStatus)
+      ? (repairRequest.assignment?.technician?._id || repairRequest.assignment?.technician || null)
+      : null;
     const sellerId = repairRequest
       ? (repairRequest.seller?._id || repairRequest.seller || null)
       : order
@@ -1155,6 +1231,7 @@ export const createOrOpenConversation = asyncHandler(async (req, res) => {
       customer: repairRequest?.customer?._id || repairRequest?.customer || (req.user.role === "customer" ? req.user._id : null),
       guestName: repairRequest && !repairRequest.customer ? repairRequest.customerName || "" : "",
       seller: sellerId || null,
+      technician: technicianId || null,
       subject: repairRequest
         ? `Repair ${repairRequest.requestNumber || repairRequest._id.toString()}`
         : order
@@ -1245,6 +1322,9 @@ export const markConversationRead = asyncHandler(async (req, res) => {
   if (req.user.role === "admin") {
     conversation.unread.admin = 0;
     conversation.lastReadAt.admin = at;
+  } else if (req.user.role === "technician") {
+    conversation.unread.technician = 0;
+    conversation.lastReadAt.technician = at;
   } else if (req.user.role === "seller") {
     conversation.unread.seller = 0;
     conversation.lastReadAt.seller = at;

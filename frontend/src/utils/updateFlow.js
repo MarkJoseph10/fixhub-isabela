@@ -120,16 +120,16 @@ export function isUpdateBusy(phase) {
 }
 
 // What the hardware Back button does while the update popup is up.
-// Force gate: Back exits only before the update starts (idle/cancelled/
-// error). During download it asks to confirm cancel, never exits. Once
-// downloaded it is Install only (Back is ignored with a hint).
-export function backActionForUpdate({ forceUpdate, phase }) {
+// There is no Later/dismiss path (MJ Jan 1 force policy): Back exits
+// only before the update starts (idle/cancelled/error). During
+// download it asks to confirm cancel, never exits. Once downloaded it
+// is Install only (Back is ignored).
+export function backActionForUpdate({ phase }) {
   if (phase === "downloading") return "confirm-cancel";
   if (phase === "confirmCancel") return "keep-downloading";
-  if (["verifying", "installing"].includes(phase)) return "ignore";
-  if (["ready", "permission"].includes(phase)) return forceUpdate ? "ignore" : "dismiss";
-  // idle / cancelled / error: nothing in flight.
-  return forceUpdate ? "exit" : "dismiss";
+  if (["verifying", "installing", "ready", "permission"].includes(phase)) return "ignore";
+  // idle / cancelled / error: nothing in flight, Back exits the app.
+  return "exit";
 }
 
 export function updateErrorHint(errorCode, message) {

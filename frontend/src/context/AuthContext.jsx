@@ -120,12 +120,14 @@ export function AuthProvider({ children }) {
       sessionCheckFailed,
       isAuthenticated: Boolean(user),
       isAdmin: user?.role === "admin",
+      isTechnician: user?.role === "technician",
       isSellerAccount: user?.role === "seller",
       isSeller: user?.role === "seller" && user?.sellerProfile?.isActive !== false,
       isRepairTechnician:
-        user?.role === "seller" &&
+        user?.role === "technician" ||
+        (user?.role === "seller" &&
         user?.sellerProfile?.isActive !== false &&
-        user?.technicianApplication?.status === "approved",
+        user?.technicianApplication?.status === "approved"),
       async login(credentials) {
         const { data } = await api.post("/auth/login", { ...credentials, email: String(credentials?.email || "").trim() });
         return applySession(data);

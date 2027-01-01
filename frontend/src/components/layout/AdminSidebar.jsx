@@ -21,6 +21,7 @@ const groups = [
       { to: "/admin/queue", label: "Walk-in queue", icon: Ticket },
       { to: "/admin/bidding", label: "Bidding", icon: Gavel },
       { to: "/admin/messages", label: "Messages", icon: MessageSquare },
+      { to: "/admin/technicians", label: "Technicians", icon: Wrench },
       { to: "/admin/users", label: "Users", icon: Users },
       { to: "/admin/customers", label: "Customers", icon: Users }
     ]

@@ -112,11 +112,50 @@ export default function SettingsPage({ section = "menu" }) {
   }, []);
 
   function update(field, value) {
-    setForm((current) => ({ ...current, [field]: value }));
+    setForm((current) => {
+      // Force policy: minimum defaults to and follows the latest
+      // version, so below-latest phones are always blocked (no Later).
+      if (field === "androidLatestVersion") {
+        return { ...current, androidLatestVersion: value, androidMinimumVersion: value };
+      }
+      return { ...current, [field]: value };
+    });
   }
+
+  const versionPattern = /^\d+(\.\d+){0,3}$/;
+  const latestTrimmed = form.androidLatestVersion.trim();
+  const minimumTrimmed = form.androidMinimumVersion.trim();
+  const compareVersionText = (a, b) => {
+    const pa = a.split(".").map(Number);
+    const pb = b.split(".").map(Number);
+    for (let i = 0; i < 4; i += 1) {
+      if ((pa[i] || 0) !== (pb[i] || 0)) return (pa[i] || 0) - (pb[i] || 0);
+    }
+    return 0;
+  };
+  const minimumBelowLatest =
+    versionPattern.test(latestTrimmed) &&
+    versionPattern.test(minimumTrimmed) &&
+    compareVersionText(minimumTrimmed, latestTrimmed) < 0;
+  const minimumAboveLatest =
+    versionPattern.test(latestTrimmed) &&
+    versionPattern.test(minimumTrimmed) &&
+    compareVersionText(minimumTrimmed, latestTrimmed) > 0;
 
   async function handleSubmit(event) {
     event.preventDefault();
+    if (latestTrimmed && !versionPattern.test(latestTrimmed)) {
+      setError("Latest version must look like 1.2.7");
+      return;
+    }
+    if (minimumTrimmed && !versionPattern.test(minimumTrimmed)) {
+      setError("Minimum supported version must look like 1.2.7");
+      return;
+    }
+    if (minimumAboveLatest) {
+      setError("Minimum supported version cannot be higher than the latest version");
+      return;
+    }
     setSaving(true);
     setError("");
     setMessage("");
@@ -146,8 +185,10 @@ export default function SettingsPage({ section = "menu" }) {
         },
         seo: { title: form.seoTitle, description: form.seoDescription },
         mobileApp: {
-          androidLatestVersion: form.androidLatestVersion.trim(),
-          androidMinimumVersion: form.androidMinimumVersion.trim(),
+          androidLatestVersion: latestTrimmed,
+          // Minimum always equals latest on save (force policy); the
+          // server enforces the same, this just keeps the form honest.
+          androidMinimumVersion: latestTrimmed || minimumTrimmed,
           androidUpdateMessage: form.androidUpdateMessage.trim()
         },
         ...(shopMedia
@@ -377,7 +418,7 @@ export default function SettingsPage({ section = "menu" }) {
         ) : null}
         {section === "app" && shopMedia ? (
         <details className="rounded-2xl border border-white/10 bg-white/5 p-4">
-          <summary className="cursor-pointer text-sm font-semibold text-white">Shop pictures (logo, banner, background)</summary>
+          <summary className="cursor-pointer text-sm font-semibold text-white">Shop pictures</summary>
           <p className="mt-2 text-xs leading-5 text-slate-500">
             Tap Add picture or Take photo, then Save settings. Remove a picture to go back to the default look.
           </p>
@@ -413,25 +454,37 @@ export default function SettingsPage({ section = "menu" }) {
           <div className="grid gap-4 md:grid-cols-2">
             <div>
               <label htmlFor="settings-android-latest" className={labelClass}>Latest version</label>
-              <input id="settings-android-latest" value={form.androidLatestVersion} onChange={(e) => update("androidLatestVersion", e.target.value)} className={inputClass} placeholder="e.g. 1.2.0" inputMode="decimal" autoComplete="off" />
+              <input id="settings-android-latest" value={form.androidLatestVersion} onChange={(e) => update("androidLatestVersion", e.target.value)} className={inputClass} placeholder="e.g. 1.2.7" inputMode="decimal" autoComplete="off" />
             </div>
             <div>
               <label htmlFor="settings-android-minimum" className={labelClass}>Minimum supported version</label>
-              <input id="settings-android-minimum" value={form.androidMinimumVersion} onChange={(e) => update("androidMinimumVersion", e.target.value)} className={inputClass} placeholder="e.g. 1.2.0" inputMode="decimal" autoComplete="off" />
+              <input id="settings-android-minimum" value={form.androidMinimumVersion} onChange={(e) => update("androidMinimumVersion", e.target.value)} className={inputClass} placeholder="Same as latest" inputMode="decimal" autoComplete="off" />
             </div>
           </div>
           <div className="mt-4">
             <label htmlFor="settings-android-message" className={labelClass}>Update message (optional)</label>
             <input id="settings-android-message" value={form.androidUpdateMessage} onChange={(e) => update("androidUpdateMessage", e.target.value)} className={inputClass} placeholder="Shown on the update popup" />
           </div>
+          {minimumBelowLatest ? (
+            <p className="mt-3 text-xs font-semibold leading-5 text-amber-200">
+              Minimum is below the latest version. It will be raised to {latestTrimmed} on
+              save: below-latest phones are always force-updated, there is no Later option.
+            </p>
+          ) : null}
+          {minimumAboveLatest ? (
+            <p className="mt-3 text-xs font-semibold leading-5 text-rose-200">
+              Minimum cannot be higher than the latest version. Fix it before saving.
+            </p>
+          ) : null}
           <p className="mt-3 text-xs leading-5 text-amber-100/90">
-            Warning: phones with an app version below the minimum get a blocking
-            “Update required” popup. Update downloads inside the app with progress,
-            then Install opens the Android installer. Back exits only before the
-            download starts; older builds with the broken external-browser Update
-            button need one manual download first.
-            Set the minimum only after the new APK is ready to download, and never
-            higher than the latest version.
+            Warning: EVERY phone below the latest version gets a blocking
+            “Update required” popup - Update only, or Back to exit. There is no
+            Later button. The minimum always equals the latest version. Update
+            downloads inside the app with progress, then Install opens the Android
+            installer. Back exits only before the download starts; older builds
+            with the broken external-browser Update button need one manual
+            download first. Raise the latest version only after the new APK is
+            ready to download.
           </p>
         </fieldset>
         ) : null}

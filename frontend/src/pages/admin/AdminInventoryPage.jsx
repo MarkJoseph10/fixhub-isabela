@@ -132,7 +132,7 @@ export default function AdminInventoryPage({ view = "list" }) {
             <input id="inv-name" required value={form.name} onChange={(e) => setForm((c) => ({ ...c, name: e.target.value }))} className={opsInputClass} placeholder="e.g. LCD Smart 8" />
           </div>
           <details className="rounded-2xl border border-white/10 bg-white/5 p-4 sm:col-span-2">
-            <summary className="cursor-pointer text-sm font-semibold text-white">More options (variant, compatible models, supplier, low-stock flag)</summary>
+            <summary className="cursor-pointer text-sm font-semibold text-white">More options</summary>
             <div className="mt-4 grid gap-4 sm:grid-cols-2">
           <div>
             <label className={opsLabelClass} htmlFor="inv-variant">Exact variant (optional)</label>
@@ -153,7 +153,7 @@ export default function AdminInventoryPage({ view = "list" }) {
             <input id="inv-cost" type="number" min="0" value={form.cost} onChange={(e) => setForm((c) => ({ ...c, cost: e.target.value }))} className={opsInputClass} />
           </div>
           <details className="rounded-2xl border border-white/10 bg-white/5 p-4 sm:col-span-2">
-            <summary className="cursor-pointer text-sm font-semibold text-white">More options (low-stock flag, supplier)</summary>
+            <summary className="cursor-pointer text-sm font-semibold text-white">More options</summary>
             <div className="mt-4 grid gap-4 sm:grid-cols-2">
           <div>
             <label className={opsLabelClass} htmlFor="inv-threshold">Flag as low stock at or below (pcs)</label>

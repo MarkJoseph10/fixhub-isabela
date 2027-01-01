@@ -12,7 +12,7 @@ export const THEMES = [
     desc: "Dark blue, default",
     dark: true,
     meta: "#0b0f17",
-    swatch: "linear-gradient(135deg,#38bdf8,#1d4ed8 55%,#0a1a38)"
+    swatch: "linear-gradient(135deg,#38bdf8,#1d4ed8 55%,#0b0f17)"
   },
   {
     id: "light",
@@ -20,7 +20,7 @@ export const THEMES = [
     desc: "Clean light mode",
     dark: false,
     meta: "#e8edf4",
-    swatch: "linear-gradient(135deg,#ffffff,#bfdbfe 55%,#2563eb)"
+    swatch: "linear-gradient(135deg,#ffffff,#dbe4f0 55%,#2563eb)"
   },
   {
     id: "pink",

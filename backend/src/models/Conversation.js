@@ -56,7 +56,7 @@ const conversationTypingStateSchema = new Schema(
     },
     role: {
       type: String,
-      enum: ["admin", "customer", "seller", null],
+      enum: ["admin", "customer", "seller", "technician", null],
       default: null
     },
     updatedAt: {
@@ -76,7 +76,7 @@ const conversationReportSchema = new Schema(
     },
     reporterRole: {
       type: String,
-      enum: ["admin", "customer", "seller"],
+      enum: ["admin", "customer", "seller", "technician"],
       required: true
     },
     reason: {
@@ -127,7 +127,7 @@ const conversationMessageSchema = new Schema(
     },
     senderRole: {
       type: String,
-      enum: ["admin", "customer", "seller"],
+      enum: ["admin", "customer", "seller", "technician"],
       required: true
     },
     text: {
@@ -226,13 +226,21 @@ const conversationSchema = new Schema(
       ref: "User",
       default: null
     },
+    // Assigned technician for a repair thread. Set/cleared by admin
+    // assignment only; a technician can open exactly this thread
+    // while they are the current assignee.
+    technician: {
+      type: ObjectId,
+      ref: "User",
+      default: null
+    },
     subject: {
       type: String,
       default: ""
     },
     status: {
       type: String,
-      enum: ["open", "waiting_customer", "waiting_seller", "waiting_admin", "resolved", "blocked"],
+      enum: ["open", "waiting_customer", "waiting_seller", "waiting_technician", "waiting_admin", "resolved", "blocked"],
       default: "open"
     },
     lastMessageAt: {
@@ -241,7 +249,7 @@ const conversationSchema = new Schema(
     },
     lastMessageSenderRole: {
       type: String,
-      enum: ["", "admin", "customer", "seller"],
+      enum: ["", "admin", "customer", "seller", "technician"],
       default: ""
     },
     lastMessagePreview: {
@@ -261,6 +269,10 @@ const conversationSchema = new Schema(
         type: Number,
         default: 0
       },
+      technician: {
+        type: Number,
+        default: 0
+      },
       admin: {
         type: Number,
         default: 0
@@ -275,6 +287,10 @@ const conversationSchema = new Schema(
         type: Date,
         default: null
       },
+      technician: {
+        type: Date,
+        default: null
+      },
       admin: {
         type: Date,
         default: null
@@ -286,6 +302,10 @@ const conversationSchema = new Schema(
         default: () => ({})
       },
       seller: {
+        type: conversationTypingStateSchema,
+        default: () => ({})
+      },
+      technician: {
         type: conversationTypingStateSchema,
         default: () => ({})
       },
@@ -315,7 +335,7 @@ const conversationSchema = new Schema(
       },
       createdByRole: {
         type: String,
-        enum: ["admin", "customer", "seller", null],
+        enum: ["admin", "customer", "seller", "technician", null],
         default: null
       },
       resolvedAt: {
@@ -340,7 +360,7 @@ const conversationSchema = new Schema(
       },
       blockedByRole: {
         type: String,
-        enum: ["admin", "customer", "seller", null],
+        enum: ["admin", "customer", "seller", "technician", null],
         default: null
       },
       blockReason: {
@@ -363,6 +383,7 @@ const conversationSchema = new Schema(
 
 conversationSchema.index({ customer: 1, lastMessageAt: -1 });
 conversationSchema.index({ seller: 1, lastMessageAt: -1 });
+conversationSchema.index({ technician: 1, lastMessageAt: -1 });
 conversationSchema.index({ product: 1, customer: 1, lastMessageAt: -1 });
 conversationSchema.index({ order: 1, customer: 1, lastMessageAt: -1 });
 conversationSchema.index({ repairRequest: 1, customer: 1, lastMessageAt: -1 });

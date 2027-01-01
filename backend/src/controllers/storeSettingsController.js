@@ -1,6 +1,7 @@
 import { asyncHandler } from "../utils/asyncHandler.js";
 import { ApiError } from "../utils/ApiError.js";
 import {
+  effectiveMobileAppVersions,
   getOrCreateStoreSettings,
   serializeCheckoutPaymentDetails,
   serializePublicStoreSettings,
@@ -340,12 +341,16 @@ export const updateStoreSettings = asyncHandler(async (req, res) => {
     if (minimumAboveLatest) {
       throw new ApiError(400, "Minimum supported version cannot be higher than the latest version");
     }
+    // Force policy (MJ Jan 1): minimum defaults to and always follows
+    // the latest release. A lower minimum sent by an old admin form
+    // (or left in the DB) is raised to the latest on save, so it can
+    // never re-open a Later path for below-latest builds. A minimum
+    // above the latest is still rejected above.
+    const effective = effectiveMobileAppVersions({ androidLatestVersion: nextLatest });
     settings.mobileApp = {
       ...settings.mobileApp,
-      androidLatestVersion:
-        mobileApp.androidLatestVersion ?? settings.mobileApp.androidLatestVersion,
-      androidMinimumVersion:
-        mobileApp.androidMinimumVersion ?? settings.mobileApp.androidMinimumVersion,
+      androidLatestVersion: effective.androidLatestVersion,
+      androidMinimumVersion: effective.androidMinimumVersion,
       androidUpdateUrl: mobileApp.androidUpdateUrl ?? settings.mobileApp.androidUpdateUrl,
       androidUpdateMessage:
         mobileApp.androidUpdateMessage ?? settings.mobileApp.androidUpdateMessage

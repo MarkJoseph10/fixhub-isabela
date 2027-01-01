@@ -21,6 +21,8 @@ const REPAIR_POPULATE = [
   { path: "customer", select: "name email avatar phone role" },
   { path: "seller", select: "name email avatar role sellerProfile.storeName sellerProfile.displayName sellerProfile.avatar sellerProfile.servicePoints" },
   { path: "assignedBy", select: "name email role" },
+  { path: "assignment.technician", select: "name email avatar phone role technicianProfile" },
+  { path: "assignment.assignedBy", select: "name email role" },
   { path: "timeline.actorUser", select: "name email role" },
   { path: "auditTrail.actorUser", select: "name email role" },
   { path: "quote.preparedBy", select: "name email role" },
@@ -41,6 +43,7 @@ const REPAIR_STATUSES = new Set([
   "in_progress",
   "waiting_parts",
   "ready_for_pickup",
+  "for_approval",
   "completed",
   "cancelled"
 ]);
@@ -65,6 +68,14 @@ export function assertRepairTransition({ previousStatus, nextStatus, role, note 
     throw new ApiError(400, "Add a note explaining why this finished repair is being reopened.");
   }
 }
+
+const TECHNICIAN_WORKFLOW_STATUSES = new Set([
+  "reviewing",
+  "scheduled",
+  "in_progress",
+  "waiting_parts",
+  "ready_for_pickup"
+]);
 
 const SELLER_WORKFLOW_STATUSES = new Set([
   "reviewing",
@@ -228,6 +239,10 @@ async function registerSellerServicePoint(sellerId, branchLabel) {
 function buildRepairLink(role, repairId) {
   if (role === "admin") {
     return `/admin/repairs/${repairId}/overview`;
+  }
+
+  if (role === "technician") {
+    return `/technician/jobs/${repairId}`;
   }
 
   if (role === "seller") {
@@ -461,6 +476,7 @@ async function notifyRepairParticipants({
   includeCustomer = true,
   includeSeller = true,
   includeAdmin = true,
+  includeTechnician = true,
   data = {}
 }) {
   const recipients = [];
@@ -493,6 +509,17 @@ async function notifyRepairParticipants({
       title,
       message,
       link: buildRepairLink("seller", repairRequest._id),
+      data: { repairId: repairRequest._id, requestNumber: repairRequest.requestNumber, ...data }
+    });
+  }
+
+  const assignedTechId = repairRequest.assignment?.technician?._id || repairRequest.assignment?.technician;
+  if (includeTechnician && assignedTechId && ["pending", "accepted"].includes(repairRequest.assignment?.responseStatus) && String(assignedTechId) !== String(actor?._id || "")) {
+    recipients.push({
+      userId: assignedTechId,
+      title,
+      message,
+      link: buildRepairLink("technician", repairRequest._id),
       data: { repairId: repairRequest._id, requestNumber: repairRequest.requestNumber, ...data }
     });
   }
@@ -532,10 +559,20 @@ function canAccessRepair(user, repairRequest) {
   }
 
   if (user.role === "seller") {
-    // Phase 2: seller/technician accounts are disabled. Only the admin
-    // (MJ) works the repair queue; old seller assignments stay on the
-    // record for history but grant no access.
+    // Old seller assignments grant no access.
     return false;
+  }
+
+  if (user.role === "technician") {
+    // Assigned jobs only (IDOR guard). Declined/reassigned jobs and
+    // other technicians' jobs are invisible.
+    const techId = repairRequest.assignment?.technician?._id || repairRequest.assignment?.technician;
+    return (
+      user.technicianProfile?.isActive !== false &&
+      Boolean(techId) &&
+      String(techId) === String(user._id) &&
+      ["pending", "accepted"].includes(repairRequest.assignment?.responseStatus)
+    );
   }
 
   return Boolean(repairRequest.customer) && String(repairRequest.customer._id || repairRequest.customer) === String(user._id);
@@ -575,21 +612,83 @@ export function serializeRepairRequest(repairRequest, currentUser = null) {
   const canRate = currentUser?.role === "customer" && repairRequest.status === "completed" && !repairRequest.rating?.createdAt;
   const canSubmitDispute = currentUser?.role === "customer" && repairRequest.dispute?.status !== "open";
   const queueFlags = getRepairQueueFlags(repairRequest);
-  const isShopSide = ["admin", "seller"].includes(currentUser?.role);
+  const isShopSide = ["admin", "seller", "technician"].includes(currentUser?.role);
+  const isTechnicianViewer = currentUser?.role === "technician";
+  const assignment = repairRequest.assignment || {};
+  const assignedTech = assignment.technician;
+  const shareContact = currentUser?.role === "admin" || isCustomerOwner || assignment.shareCustomerContact === true;
+  const safeCustomer = isTechnicianViewer && !assignment.shareCustomerContact
+    ? (repairRequest.customer ? { _id: repairRequest.customer._id || repairRequest.customer, name: repairRequest.customer.name || repairRequest.customerName || "Customer", role: "customer", avatar: repairRequest.customer.avatar || "" } : null)
+    : serializeParticipant(repairRequest.customer);
 
   return {
     _id: repairRequest._id,
     requestNumber: repairRequest.requestNumber,
     serviceType: repairRequest.serviceType,
     status: repairRequest.status,
-    customer: serializeParticipant(repairRequest.customer),
+    customer: safeCustomer,
     customerName: repairRequest.customerName || repairRequest.customer?.name || "",
     seller: serializeParticipant(repairRequest.seller),
     assignedBy: serializeParticipant(repairRequest.assignedBy),
     branchLabel: repairRequest.branchLabel || "",
     pickupMethod: repairRequest.pickupMethod || "drop_off",
-    contactNumber: repairRequest.contactNumber || "",
-    alternateContact: repairRequest.alternateContact || "",
+    contactNumber: shareContact ? repairRequest.contactNumber || "" : "",
+    alternateContact: shareContact ? repairRequest.alternateContact || "" : "",
+    assignment: {
+      assigneeType: assignment.assigneeType || "unassigned",
+      // Customer sees who is handling the job (name only). Declines
+      // are never exposed: a declined job reads as Unassigned.
+      technician: assignment.assigneeType === "technician" && assignedTech
+        ? {
+            _id: assignedTech._id || assignedTech,
+            name: assignedTech.name || "",
+            role: "technician",
+            avatar: assignedTech.avatar || "",
+            skills: assignedTech.technicianProfile?.skills || [],
+            ...(currentUser?.role === "admin" ? { email: assignedTech.email || "", phone: assignedTech.phone || "" } : {})
+          }
+        : null,
+      assignedBy: currentUser?.role === "admin" ? serializeParticipant(assignment.assignedBy) : null,
+      assignedAt: assignment.assignedAt || null,
+      responseStatus: isTechnicianViewer || currentUser?.role === "admin"
+        ? assignment.responseStatus || "none"
+        : assignment.responseStatus === "accepted" ? "accepted" : assignment.assigneeType === "technician" ? "pending" : assignment.responseStatus || "none",
+      responseDeadlineAt: currentUser?.role === "admin" || isTechnicianViewer ? assignment.responseDeadlineAt || null : null,
+      deadlineAt: assignment.deadlineAt || null,
+      shareCustomerContact: currentUser?.role === "admin" ? Boolean(assignment.shareCustomerContact) : undefined,
+      history: currentUser?.role === "admin" ? (assignment.history || []) : []
+    },
+    finalApproval: {
+      status: repairRequest.finalApproval?.status || "none",
+      submittedAt: repairRequest.finalApproval?.submittedAt || null,
+      workNotes: isShopSide ? repairRequest.finalApproval?.workNotes || "" : "",
+      reviewedAt: repairRequest.finalApproval?.reviewedAt || null,
+      reviewNote: isShopSide ? repairRequest.finalApproval?.reviewNote || "" : "",
+      // Money split: admin sees all; technician sees only own share
+      // after approval; customer sees none of the split.
+      ...(currentUser?.role === "admin"
+        ? {
+            amountCollected: repairRequest.finalApproval?.amountCollected ?? null,
+            partsCost: repairRequest.finalApproval?.partsCost ?? null,
+            netAmount: repairRequest.finalApproval?.netAmount ?? null,
+            technicianShare: repairRequest.finalApproval?.technicianShare ?? null,
+            fixhubShare: repairRequest.finalApproval?.fixhubShare ?? null,
+            commissionType: repairRequest.finalApproval?.commissionType || "",
+            commissionValue: repairRequest.finalApproval?.commissionValue ?? null,
+            payoutStatus: repairRequest.finalApproval?.payoutStatus || "not_applicable",
+            payoutPaidAt: repairRequest.finalApproval?.payoutPaidAt || null,
+            payoutReference: repairRequest.finalApproval?.payoutReference || ""
+          }
+        : isTechnicianViewer && repairRequest.finalApproval?.status === "approved"
+          ? {
+              technicianShare: repairRequest.finalApproval?.technicianShare ?? null,
+              commissionType: repairRequest.finalApproval?.commissionType || "",
+              commissionValue: repairRequest.finalApproval?.commissionValue ?? null,
+              payoutStatus: repairRequest.finalApproval?.payoutStatus || "not_applicable",
+              payoutPaidAt: repairRequest.finalApproval?.payoutPaidAt || null
+            }
+          : {})
+    },
     device: {
       type: repairRequest.device?.type || "",
       brand: repairRequest.device?.brand || "",
@@ -633,7 +732,7 @@ export function serializeRepairRequest(repairRequest, currentUser = null) {
       notes: repairRequest.quote?.notes || "",
       paymentStatus: repairRequest.quote?.paymentStatus || "unpaid",
       paymentMethod: repairRequest.quote?.paymentMethod || "",
-      paymentReference: repairRequest.quote?.paymentReference || "",
+      paymentReference: isTechnicianViewer ? "" : repairRequest.quote?.paymentReference || "",
       paidAt: repairRequest.quote?.paidAt || null,
       preparedBy: serializeParticipant(repairRequest.quote?.preparedBy),
       preparedAt: repairRequest.quote?.preparedAt || null,
@@ -714,7 +813,7 @@ export function serializeRepairRequest(repairRequest, currentUser = null) {
     },
     bookingConfirmationStatus: repairRequest.bookingConfirmationStatus || "unconfirmed",
     depositStatus: repairRequest.depositStatus || "none",
-    depositAmount: repairRequest.depositAmount ?? null,
+    depositAmount: isTechnicianViewer ? null : repairRequest.depositAmount ?? null,
     confirmedAt: repairRequest.confirmedAt || null,
     completedAt: repairRequest.completedAt || null,
     cancelledAt: repairRequest.cancelledAt || null,
@@ -761,8 +860,11 @@ export function serializeRepairRequest(repairRequest, currentUser = null) {
       canSubmitDispute,
       canOpenChat: true,
       canAssign: currentUser?.role === "admin",
+      canRespondAssignment: isTechnicianViewer && assignment.responseStatus === "pending",
+      canSubmitForApproval: isTechnicianViewer && assignment.responseStatus === "accepted" && !["completed", "cancelled", "for_approval"].includes(repairRequest.status),
+      canFinalApprove: currentUser?.role === "admin" && repairRequest.status === "for_approval",
       canOverrideStatus: currentUser?.role === "admin",
-      canManageWorkflowStatus: currentUser?.role === "admin",
+      canManageWorkflowStatus: currentUser?.role === "admin" || (isTechnicianViewer && assignment.responseStatus === "accepted"),
       canManageQuote: currentUser?.role === "admin",
       canManageSlots: currentUser?.role === "admin",
       canManageCompletion: currentUser?.role === "admin",
@@ -1149,9 +1251,13 @@ export function buildRepairAccessFilter(user, query = {}) {
   const filter = {};
 
   if (user.role === "seller") {
-    // Disabled in Phase 2: match nothing instead of a seller queue.
     filter.customer = user._id;
     filter.seller = user._id;
+  } else if (user.role === "technician") {
+    filter["assignment.technician"] = user._id;
+    filter["assignment.responseStatus"] = { $in: ["pending", "accepted"] };
+    // Technician search never matches customer contact numbers.
+    query = { ...query };
   } else if (user.role === "customer") {
     filter.customer = user._id;
   }
@@ -1171,7 +1277,7 @@ export function buildRepairAccessFilter(user, query = {}) {
       { "device.model": pattern },
       { issueDescription: pattern },
       { branchLabel: pattern },
-      { contactNumber: pattern }
+      ...(user.role === "technician" ? [] : [{ contactNumber: pattern }])
     ];
   }
 
@@ -1313,6 +1419,15 @@ export const updateRepairStatus = asyncHandler(async (req, res) => {
 
   if (req.user.role === "customer" && !["cancelled"].includes(nextStatus)) {
     throw new ApiError(403, "Customers can only cancel their repair request from this action");
+  }
+
+  if (req.user.role === "technician") {
+    if (repairRequest.assignment?.responseStatus !== "accepted") {
+      throw new ApiError(403, "Accept the job first before updating its status.");
+    }
+    if (!TECHNICIAN_WORKFLOW_STATUSES.has(nextStatus)) {
+      throw new ApiError(403, "Technicians update work status only. Completion needs Admin final approval.");
+    }
   }
 
   if (req.user.role === "seller" && !SELLER_WORKFLOW_STATUSES.has(nextStatus)) {
@@ -1868,6 +1983,12 @@ export const uploadRepairAttachments = asyncHandler(async (req, res) => {
   const category = trimText(req.params.category).toLowerCase();
   if (req.user.role === "customer" && category !== "reported_issue") {
     throw new ApiError(403, "Customers can only upload issue photos or videos");
+  }
+  if (req.user.role === "technician") {
+    if (repairRequest.assignment?.responseStatus !== "accepted") throw new ApiError(403, "Accept the job first before uploading proof.");
+    if (!["diagnosis", "after_repair", "proof_of_completion", "before_repair"].includes(category)) {
+      throw new ApiError(403, "Technicians upload diagnosis, before/after, or proof photos only.");
+    }
   }
   const fieldName = CATEGORY_FIELD_MAP[category];
   if (!fieldName) {

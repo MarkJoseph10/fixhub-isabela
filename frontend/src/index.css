@@ -1594,3 +1594,165 @@ html.fx-keyboard-open .fx-theme-panel {
 @media (prefers-reduced-motion: reduce) {
   .fx-bottomnav { transition: none; }
 }
+
+/* ============================================================
+   Clean design — TECHNICIAN SCOPE ONLY (MJ scope correction,
+   Jan 1, 2027). Customer/admin non-technician pages keep the
+   previous (live v1.2.6 / v1.2.7) gradient-glass design above.
+   Clean applies only inside .fx-clean-scope: TechnicianLayout
+   (jobs/messages/earnings/profile), technician invite, the
+   technician chat thread, Admin -> Technicians management, and
+   the Admin assign-technician panel. Spacious off-white / white
+   cards / navy headings / teal ONE main action in light mode;
+   same clean layout in navy dark when a dark theme is saved.
+   ============================================================ */
+.fx-clean-scope{
+  --fx-win:#F6F7F9; --fx-card:#FFFFFF; --fx-card2:#FFFFFF; --fx-rail:#EEF2F6;
+  --fx-text:#0F2340; --fx-dim:#52657C; --fx-faint:#71859E;
+  --fx-line:#E3E9F0; --fx-chip:#F0F4F8; --fx-track:#E7EEF4; --fx-input:#FFFFFF;
+  --fx-nav:rgba(255,255,255,.96);
+  --fx-acc1:#0B9484; --fx-acc2:#0B9484; --fx-acc3:#087A6D; --fx-acctext:#087A6D;
+  --fx-accsoft:#E2F3F0; --fx-onacc:#FFFFFF;
+  --fx-ok:#087A6D; --fx-bad:#C0392B; --fx-warn:#9A6B12; --fx-info:#0F4C81;
+  --fx-gold:#B98A1C; --fx-goldsoft:#FBF3DE;
+  --fx-shadow:0 8px 24px -18px rgba(15,35,64,.28);
+  --fx-bg:#F6F7F9; color-scheme:light;
+  background:var(--fx-bg); color:var(--fx-text);
+}
+html[data-mode="dark"] .fx-clean-scope{
+  --fx-win:#0B1A30; --fx-card:#12263F; --fx-card2:#12263F; --fx-rail:#0E2038;
+  --fx-text:#F2F6FB; --fx-dim:#B7C6D8; --fx-faint:#93A9C0;
+  --fx-line:rgba(183,198,216,.20); --fx-chip:rgba(183,198,216,.10);
+  --fx-track:rgba(183,198,216,.16); --fx-input:#0E2038;
+  --fx-nav:rgba(11,26,48,.96);
+  --fx-acc1:#12B5A0; --fx-acc2:#0B9484; --fx-acc3:#087A6D; --fx-acctext:#3ED3BE;
+  --fx-accsoft:rgba(18,181,160,.14); --fx-onacc:#FFFFFF;
+  --fx-ok:#3ED3BE; --fx-bad:#FDA4AF; --fx-warn:#FCD34D; --fx-info:#7DD3FC;
+  --fx-gold:#D9A93B; --fx-goldsoft:rgba(217,169,59,.14);
+  --fx-shadow:0 8px 24px -18px rgba(0,0,0,.55);
+  --fx-bg:#0B1A30; color-scheme:dark;
+}
+.fx-clean-scope .glass-panel,.fx-clean-scope .fx-card,.fx-clean-scope .fx-stat,
+.fx-clean-scope .fx-sidebar,.fx-clean-scope .fx-hero,.fx-clean-scope .fx-theme-panel,
+.fx-clean-scope.fx-card{
+  background:var(--fx-card);border:1px solid var(--fx-line);
+  box-shadow:var(--fx-shadow);border-radius:20px;color:var(--fx-text)}
+.fx-clean-scope h1,.fx-clean-scope h2,.fx-clean-scope h3{color:var(--fx-text);letter-spacing:-.02em}
+.fx-clean-scope .fx-eyebrow{color:var(--fx-acctext);letter-spacing:.14em}
+.fx-clean-scope .fx-btn-primary,.fx-clean-scope .bg-brand-500,.fx-clean-scope .bg-brand-400{
+  background:var(--fx-acc2)!important;color:#fff!important;border-radius:14px;
+  min-height:48px;padding:.8rem 1.4rem;font-weight:800;box-shadow:none}
+.fx-clean-scope .fx-btn-primary:hover,.fx-clean-scope .hover\:bg-brand-600:hover,
+.fx-clean-scope .hover\:bg-brand-500:hover{background:var(--fx-acc3)!important;filter:none;transform:none}
+.fx-clean-scope .fx-btn-ghost{background:var(--fx-card);border:1.5px solid var(--fx-line);border-radius:14px;min-height:48px;color:var(--fx-text);box-shadow:none}
+.fx-clean-scope .fx-btn-ghost:hover{background:var(--fx-chip);transform:none}
+.fx-clean-scope .fx-icon-btn{border-radius:12px;background:var(--fx-card);min-width:44px;min-height:44px}
+.fx-clean-scope .fx-chip-btn{border-radius:999px;background:var(--fx-chip)}
+.fx-clean-scope .fx-topbar{background:var(--fx-nav);backdrop-filter:none;-webkit-backdrop-filter:none}
+.fx-clean-scope .fx-nav-pill{border-radius:12px;min-height:44px;display:inline-flex;align-items:center}
+.fx-clean-scope .fx-nav-pill.is-active,.fx-clean-scope .fx-side-link.is-active{background:var(--fx-accsoft);color:var(--fx-acctext);box-shadow:none}
+.fx-clean-scope .fx-side-link{border-radius:12px;min-height:48px}
+.fx-clean-scope .fx-side-link .fx-side-ic{border-radius:10px}
+.fx-clean-scope .fx-bottomnav{background:var(--fx-nav);border-top:1px solid var(--fx-line);backdrop-filter:none;-webkit-backdrop-filter:none}
+.fx-clean-scope .fx-bottom-tab{font-weight:700}
+.fx-clean-scope .fx-bottom-tab .fx-bottom-pill{border-radius:12px}
+.fx-clean-scope .fx-bottom-tab.is-active{color:var(--fx-acctext)}
+.fx-clean-scope .fx-bottom-tab.is-active .fx-bottom-pill{background:var(--fx-accsoft);color:var(--fx-acctext);box-shadow:none}
+.fx-clean-scope input,.fx-clean-scope select,.fx-clean-scope textarea{border-radius:12px!important;background:var(--fx-input);color:var(--fx-text);border-color:var(--fx-line)}
+.fx-clean-scope input:focus,.fx-clean-scope select:focus,.fx-clean-scope textarea:focus{border-color:var(--fx-acc1)!important;outline:2px solid var(--fx-accsoft)}
+.fx-clean-scope .page-shell{max-width:1120px}
+.fx-clean-scope .fx-more{border-radius:16px}
+.fx-clean-scope .fx-more>summary{min-height:52px;display:flex;align-items:center;cursor:pointer;font-weight:800}
+/* Role clarity bars/chips: technician + admin-technician surfaces
+   only (removed from customer Home and Admin Home in this scope
+   correction; the assigned-technician chip in the repair
+   workspace is a status label, not a page redesign). */
+.fx-rolebar{display:flex;align-items:center;gap:.5rem;border-radius:12px;padding:.55rem .9rem;font-size:.78rem;font-weight:900;letter-spacing:.08em;text-transform:uppercase;color:#fff}
+.fx-rolebar-admin{background:#0F2340}.fx-rolebar-technician{background:#C75B12}
+.fx-rolechip{display:inline-flex;align-items:center;border-radius:999px;padding:.25rem .7rem;font-size:.72rem;font-weight:900;letter-spacing:.06em;text-transform:uppercase;color:#fff}
+.fx-rolechip-admin{background:#0F2340}.fx-rolechip-technician{background:#C75B12}
+.fx-clean-list>*{border-bottom:1px solid var(--fx-line)}
+.fx-clean-list>*:last-child{border-bottom:0}
+@media (max-width:767px){
+  .fx-clean-scope .glass-panel,.fx-clean-scope .fx-card,.fx-clean-scope .fx-stat,
+  .fx-clean-scope .fx-sidebar,.fx-clean-scope .fx-hero{box-shadow:0 6px 18px -14px rgba(15,35,64,.30)}
+  .fx-clean-scope .fx-btn-primary,.fx-clean-scope .fx-btn-ghost{min-height:50px}
+}
+
+@media (max-width:1400px){.fx-logo-sub{display:none}}
+.fx-nav-pill{white-space:nowrap}
+
+/* ============================================================
+   One-line button labels (MJ, Jan 1, 2027): button text must
+   never wrap to a second line on phone or desktop, in any role
+   (customer / admin / technician, clean scope or previous
+   design). The button row wraps or the label is shortened
+   instead; nothing is removed or clipped.
+   Card-style buttons (chat rows, theme options, choice cards
+   with a description) keep their stacked title + description:
+   only their inner description text may wrap, the title stays
+   one line. Bottom-nav tabs keep icon over a one-line label.
+   ============================================================ */
+button:not(.fx-chat-row):not(.fx-theme-option),
+summary,
+[role="button"],
+.fx-btn-primary, .fx-btn-ghost, .fx-chip-btn, .fx-nav-pill,
+.fx-side-link, .fx-chat-filter, .fx-chat-quick, .fx-watch-btn,
+a[class*="rounded-full"] {
+  white-space: nowrap;
+}
+/* Descriptions inside card buttons still wrap normally. */
+button p, summary p,
+button .block:not(.truncate), summary .block:not(.truncate),
+a .block:not(.truncate) {
+  white-space: normal;
+}
+/* Icons never shrink or push the label onto a second line. */
+button > svg, summary > svg, a > svg,
+.fx-btn-primary > svg, .fx-btn-ghost > svg, .fx-chip-btn > svg,
+.fx-nav-pill > svg, .fx-side-link > svg {
+  flex: 0 0 auto;
+}
+.fx-bottom-tab > span:last-child { white-space: nowrap; }
+/* A button never exceeds its container; its row wraps instead. */
+button, summary, .fx-btn-primary, .fx-btn-ghost, .fx-chip-btn {
+  max-width: 100%;
+}
+@media (max-width: 767px) {
+  /* Rows of buttons wrap to the next row rather than squeezing
+     a label into two lines. Explicit nowrap / scroll rows keep
+     their horizontal slide behavior. */
+  .flex:has(> button):not(.overflow-x-auto):not(.fx-scroll-row):not(.no-scrollbar),
+  .flex:has(> a.fx-btn-primary):not(.overflow-x-auto):not(.fx-scroll-row):not(.no-scrollbar),
+  .flex:has(> a.fx-btn-ghost):not(.overflow-x-auto):not(.fx-scroll-row):not(.no-scrollbar),
+  .flex:has(> a.fx-chip-btn):not(.overflow-x-auto):not(.fx-scroll-row):not(.no-scrollbar) {
+    flex-wrap: wrap;
+  }
+  /* Slimmer phone buttons: label + icon fit one line at 320px. */
+  .fx-btn-primary, .fx-btn-ghost {
+    padding-left: 1rem; padding-right: 1rem;
+    font-size: 0.8125rem; gap: 0.375rem;
+  }
+  .fx-clean-scope .fx-btn-primary, .fx-clean-scope .fx-btn-ghost {
+    padding-left: 1rem; padding-right: 1rem;
+  }
+  .fx-chip-btn { padding-left: 0.7rem; padding-right: 0.7rem; }
+  /* Admin home tiles: smaller icon/padding/font so the tile
+     label stays one line in the 2-column phone grid. */
+  .fx-admin-tile { padding: 0.625rem; gap: 0.5rem; }
+  .fx-admin-tile > span:first-child { width: 2.25rem; height: 2.25rem; }
+  .fx-admin-tile .fx-admin-tile-label {
+    font-size: 0.75rem; white-space: nowrap;
+  }
+}
+/* Brand wordmark: "Isabela" drops only on very narrow phones so
+   "FixHub" is never clipped by Alerts/Menu (aria-label keeps
+   the full "FixHub Isabela home" name). */
+@media (max-width: 420px) {
+  .fx-wordmark-place { display: none; }
+}
+@media (max-width: 420px) {
+  .fx-logo { gap: 0.5rem; }
+  .fx-logo > svg { width: 34px; height: 34px; }
+  .fx-wordmark { font-size: 1rem; }
+}

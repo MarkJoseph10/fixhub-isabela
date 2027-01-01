@@ -141,8 +141,10 @@ const defaultSettings = {
     appealResolved: true
   },
   mobileApp: {
-    androidLatestVersion: "1.2.6",
-    androidMinimumVersion: "1.2.0",
+    // Force policy (MJ Jan 1): minimum always equals latest, so any
+    // build below the latest release is blocked, never "Later".
+    androidLatestVersion: "1.2.8",
+    androidMinimumVersion: "1.2.8",
     androidUpdateUrl: "",
     androidUpdateMessage: ""
   },
@@ -430,6 +432,32 @@ function serializeShopSettings(settings) {
   };
 }
 
+// Force-update gate (MJ Jan 1, "dapat ma-force update sila"): the
+// effective minimum IS the latest release. An existing DB row with an
+// old lower minimum (live row: latest 1.2.6 / minimum 1.2.0, which gave
+// 1.2.0-1.2.5 a Later button) must not keep that path open, so the
+// stored minimum is never served below the latest. Installed old
+// builds gate on this minimum; new builds also gate on latest itself.
+// Invalid stored values fall back to the shipped defaults, so a bad
+// row can never false-lock the current build.
+const VERSION_PATTERN = /^\d+(\.\d+){0,3}$/;
+export function effectiveMobileAppVersions(mobileApp = {}) {
+  const candidates = [mobileApp.androidLatestVersion, defaultSettings.mobileApp.androidLatestVersion]
+    .map((value) => String(value || "").trim())
+    .filter((value) => VERSION_PATTERN.test(value));
+  const latest = candidates
+    .sort((a, b) => {
+      const pa = a.split(".").map(Number);
+      const pb = b.split(".").map(Number);
+      for (let i = 0; i < 4; i += 1) {
+        if ((pa[i] || 0) !== (pb[i] || 0)) return (pa[i] || 0) - (pb[i] || 0);
+      }
+      return 0;
+    })
+    .at(-1);
+  return { androidLatestVersion: latest, androidMinimumVersion: latest };
+}
+
 export function serializeStoreSettings(settings) {
   return {
     id: settings._id,
@@ -550,21 +578,10 @@ export function serializeStoreSettings(settings) {
       appealResolved: settings.notifications?.appealResolved ?? defaultSettings.notifications.appealResolved
     },
     mobileApp: {
-      // Never report an older APK than this build ships: a saved
-      // 1.1.6 in the DB must not hide the 1.2.6 release.
-      androidLatestVersion: [settings.mobileApp?.androidLatestVersion, defaultSettings.mobileApp.androidLatestVersion]
-        .filter(Boolean)
-        .sort((a, b) => {
-          const pa = String(a).split(".").map(Number);
-          const pb = String(b).split(".").map(Number);
-          for (let i = 0; i < 3; i += 1) {
-            if ((pa[i] || 0) !== (pb[i] || 0)) return (pa[i] || 0) - (pb[i] || 0);
-          }
-          return 0;
-        })
-        .at(-1),
-      androidMinimumVersion:
-        settings.mobileApp?.androidMinimumVersion || defaultSettings.mobileApp.androidMinimumVersion,
+      // Never report an older APK than this build ships, and the
+      // effective minimum always equals the latest (force policy):
+      // a saved lower minimum cannot keep a Later path open.
+      ...effectiveMobileAppVersions(settings.mobileApp),
       androidUpdateUrl: settings.mobileApp?.androidUpdateUrl || defaultSettings.mobileApp.androidUpdateUrl,
       androidUpdateMessage:
         settings.mobileApp?.androidUpdateMessage || defaultSettings.mobileApp.androidUpdateMessage

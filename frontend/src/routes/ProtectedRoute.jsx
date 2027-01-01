@@ -2,8 +2,8 @@ import { Navigate, useLocation } from "react-router-dom";
 import LoadingScreen from "../components/common/LoadingScreen";
 import { useAuth } from "../context/AuthContext";
 
-export default function ProtectedRoute({ children, adminOnly = false, sellerOnly = false, sellerAccountOnly = false, redirectTo = "/auth", message = "" }) {
-  const { loading, isAuthenticated, isAdmin, isSeller, isSellerAccount, sessionCheckFailed, refreshUser } = useAuth();
+export default function ProtectedRoute({ children, adminOnly = false, technicianOnly = false, sellerOnly = false, sellerAccountOnly = false, redirectTo = "/auth", message = "" }) {
+  const { loading, isAuthenticated, isAdmin, isTechnician, isSeller, isSellerAccount, sessionCheckFailed, refreshUser } = useAuth();
   const location = useLocation();
 
   if (loading) {
@@ -31,7 +31,11 @@ export default function ProtectedRoute({ children, adminOnly = false, sellerOnly
   }
 
   if (adminOnly && !isAdmin) {
-    return <Navigate to="/" replace state={{ message: "Admin access only." }} />;
+    return <Navigate to={isTechnician ? "/technician" : "/"} replace state={{ message: "Admin access only." }} />;
+  }
+
+  if (technicianOnly && !isTechnician) {
+    return <Navigate to={isAdmin ? "/admin" : "/"} replace state={{ message: "Technician access only." }} />;
   }
 
   if (sellerOnly && !isSeller) {

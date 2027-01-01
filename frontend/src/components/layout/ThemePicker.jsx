@@ -70,9 +70,9 @@ export default function ThemePicker() {
         aria-expanded={open}
         aria-label={`Theme: ${theme.name}. Change theme`}
         title={`Theme: ${theme.name}`}
-        className="fx-icon-btn"
+        className="fx-btn-ghost inline-flex min-h-[44px] !px-3 !py-2 text-sm"
       >
-        <Palette size={18} />
+        <Palette size={16} /> <span>Theme</span>
       </button>
       {open ? (
         <div className="fx-theme-panel" role="dialog" aria-label="Choose a theme">

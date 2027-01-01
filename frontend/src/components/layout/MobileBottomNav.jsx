@@ -8,13 +8,19 @@ import useGuestContactUnread from "../../hooks/useGuestContactUnread";
 
 // Phase 2 repair-only bottom nav. Every tab opens a real page.
 export default function MobileBottomNav() {
-  const { user, isAdmin } = useAuth();
+  const { user, isAdmin, isTechnician } = useAuth();
   const { unreadCount } = useNotifications();
   const { unreadChatCount } = useChat();
   const { unread: guestContactUnread, hasThreads: hasGuestContactThreads } = useGuestContactUnread();
   const location = useLocation();
 
-  const tabs = isAdmin
+  const tabs = isTechnician
+    ? [
+        { label: "My jobs", to: "/technician", icon: Wrench },
+        { label: "Messages", to: "/technician/messages", icon: MessageSquare, badge: unreadChatCount },
+        { label: "Profile", to: "/technician/profile", icon: UserRound }
+      ]
+    : isAdmin
     ? [
         { label: "Home", to: "/admin", icon: Home },
         { label: "Repairs", to: "/admin/repairs", icon: Wrench },

@@ -17,7 +17,7 @@ function navPillClass({ isActive }) {
 }
 
 export default function Navbar() {
-  const { user, isAdmin, logout } = useAuth();
+  const { user, isAdmin, isTechnician, logout } = useAuth();
   const { settings } = useStoreSettings();
   const { unreadChatCount } = useChat();
   const { unread: guestContactUnread } = useGuestContactUnread();
@@ -31,9 +31,9 @@ export default function Navbar() {
     { to: "/estimate", label: "Estimate" },
     { to: "/queue", label: "Queue" },
     { to: "/bidding", label: "Bidding" },
-    ...(user && !isAdmin ? [{ to: "/repairs", label: "My repairs" }] : []),
+    ...(isTechnician ? [{ to: "/technician", label: "My jobs" }] : user && !isAdmin ? [{ to: "/repairs", label: "My repairs" }] : []),
     ...(isAdmin ? [{ to: "/admin/repairs", label: "Admin" }] : []),
-    ...(user ? [{ to: isAdmin ? "/admin/messages" : "/messages", label: "Messages" }] : []),
+    ...(user ? [{ to: isAdmin ? "/admin/messages" : isTechnician ? "/technician/messages" : "/messages", label: "Messages" }] : []),
     { to: "/contact", label: "Contact" },
     ...(!isNativeApp ? [{ to: "/download", label: "App" }] : [])
   ];
@@ -48,7 +48,7 @@ export default function Navbar() {
     <header className="fx-topbar">
       <div className="page-shell py-2">
         <div className="flex items-center gap-3">
-          <Link to="/" className="flex min-w-0 flex-1 items-center lg:flex-none" aria-label="FixHub Isabela home">
+          <Link to="/" className="flex min-w-0 flex-1 shrink-0 items-center lg:flex-none" aria-label="FixHub Isabela home">
             {settings.logo?.url ? (
               <span className="flex items-center gap-2.5">
                 <img src={resolveMediaUrl(settings.logo.url)} alt={settings.logo.alt || settings.storeName} className="h-9 w-9 shrink-0 rounded-xl object-cover" />
@@ -62,7 +62,7 @@ export default function Navbar() {
             )}
           </Link>
 
-          <nav className="hidden min-w-0 flex-1 items-center justify-center gap-0.5 lg:flex xl:gap-1" aria-label="Main">
+          <nav className="no-scrollbar hidden min-w-0 flex-1 items-center justify-start gap-0 overflow-x-auto lg:flex [&_.fx-nav-pill]:px-1.5 [&_.fx-nav-pill]:text-xs 2xl:[&_.fx-nav-pill]:px-3.5 2xl:[&_.fx-nav-pill]:text-sm" aria-label="Main">
             {links.map((link) => (
               <NavLink key={link.to + link.label} to={link.to} end={link.end} className={navPillClass}>
                 {link.label}
@@ -84,7 +84,7 @@ export default function Navbar() {
             {user ? (
               <>
                 <Link
-                  to="/profile"
+                  to={isTechnician ? "/technician/profile" : "/profile"}
                   aria-label={`Profile, ${user.name || "your account"}${isAdmin ? ", admin" : ""}`}
                   className="fx-btn-ghost hidden min-h-[44px] !px-3.5 !py-2 lg:inline-flex"
                 >
@@ -125,8 +125,8 @@ export default function Navbar() {
           {user ? (
             <>
               <Link
-                to="/profile"
-                aria-label={`Profile, ${user.name || "your account"}${isAdmin ? ", admin" : ""}`}
+                to={isTechnician ? "/technician/profile" : "/profile"}
+                aria-label={`Profile, ${user.name || "your account"}${isAdmin ? ", admin" : isTechnician ? ", technician" : ""}`}
                 className="fx-btn-ghost inline-flex min-h-[48px] flex-1 !py-2.5"
               >
                 <UserRound size={15} /> Profile
@@ -165,11 +165,15 @@ export default function Navbar() {
             <NavLink to="/terms" onClick={() => setMenuOpen(false)} className={navPillClass}>
               Terms
             </NavLink>
+            <div className="flex items-center justify-between gap-2 px-3 py-1">
+              <span className="whitespace-nowrap text-sm font-semibold">Light / dark / colors</span>
+              <ThemePicker />
+            </div>
             {user ? (
               <>
                 <p className="px-3 pb-1 pt-2 text-xs text-slate-400">
                   Signed in as <span className="font-semibold text-white">{user.name || "FixHub user"}</span>
-                  {isAdmin ? " · Admin" : " · Customer"}
+                  {isAdmin ? " · Admin" : isTechnician ? " · Technician" : " · Customer"}
                 </p>
                 <NavLink to="/profile" onClick={() => setMenuOpen(false)} className={navPillClass}>
                   Profile

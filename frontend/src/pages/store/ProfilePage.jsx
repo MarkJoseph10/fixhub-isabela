@@ -329,7 +329,7 @@ export default function ProfilePage() {
                   </>
                 ) : (
                   <>
-                    <Link to="/repairs" className="fx-btn-ghost w-full !py-2.5">My pending bookings</Link>
+                    <Link to="/repairs" className="fx-btn-ghost w-full !py-2.5">Pending bookings</Link>
                     <Link to="/repairs/completed" className="fx-btn-ghost w-full !py-2.5">Completed archive</Link>
                     <Link to="/repairs/cancelled" className="fx-btn-ghost w-full !py-2.5">Cancelled archive</Link>
                   </>

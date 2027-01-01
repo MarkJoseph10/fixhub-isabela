@@ -51,6 +51,11 @@ export async function protect(req, _, next) {
       await user.save();
     }
 
+    if (user.role === "technician" && user.technicianProfile?.isActive === false) {
+      next(new ApiError(403, "This technician account is deactivated. Contact Admin."));
+      return;
+    }
+
     // Last-activity for the Admin Users counts: one quiet write at
     // most every 15 minutes per signed-in user, never blocking.
     const lastActive = user.presence?.lastActiveAt || user.lastLoginAt;
@@ -94,6 +99,11 @@ export function authorize(...roles) {
   return (req, _, next) => {
     if (!req.user || !roles.includes(req.user.role)) {
       next(new ApiError(403, "You do not have permission to perform this action"));
+      return;
+    }
+
+    if (req.user.role === "technician" && req.user.technicianProfile?.isActive === false) {
+      next(new ApiError(403, "This technician account is deactivated. Contact Admin."));
       return;
     }
 

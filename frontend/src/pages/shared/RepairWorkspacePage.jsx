@@ -41,6 +41,7 @@ import LoadingScreen from "../../components/common/LoadingScreen";
 // Admin-only costing/warranty/photo panel: lazy so customer repairs
 // page does not download it.
 const Phase3RepairPanel = lazy(() => import("../../components/repair/Phase3RepairPanel"));
+const AssignTechnicianPanel = lazy(() => import("../../components/technician/AssignTechnicianPanel"));
 import { useAuth } from "../../context/AuthContext";
 import { useChat } from "../../context/ChatContext";
 import { Capacitor } from "@capacitor/core";
@@ -687,7 +688,7 @@ function getCustomerPrimaryAction(repairRequest) {
   if (["pending", "reviewing", "scheduled", "in_progress", "waiting_parts", "rejected"].includes(status)) {
     return {
       key: "open_chat",
-      label: status === "rejected" ? "Ask for a revised estimate" : "Message your repair desk",
+      label: status === "rejected" ? "Request new estimate" : "Message FixHub",
       description: status === "rejected"
         ? "Use chat if you want the estimate updated before moving forward."
         : "Send a message if you need clarification or a status update."
@@ -708,11 +709,11 @@ function getCustomerActionCopy(action = {}) {
       description: "Pick the repair time that works best for you."
     },
     upload_proof: {
-      label: "Add more photos or videos",
+      label: "Add photos or videos",
       description: "Upload clearer damage photos or follow-up proof for the repair desk."
     },
     open_chat: {
-      label: "Message your repair desk",
+      label: "Message FixHub",
       description: "Ask questions about the estimate, schedule, progress, or release."
     },
     claim_with_otp: {
@@ -1260,7 +1261,7 @@ function PartEditor({ value, onChange, productOptions = [] }) {
             </div>
           ) : null}
           <details className="mt-3 rounded-2xl border border-white/10 bg-white/5 p-3">
-            <summary className="cursor-pointer text-sm font-semibold text-white">More options (part note)</summary>
+            <summary className="cursor-pointer text-sm font-semibold text-white">More options</summary>
             <div className="mt-3">
               <Field label="Part note (optional)">
                 <input value={row.note} onChange={(event) => updateRow(index, "note", event.target.value)} className={inputClassName()} placeholder="Supplier, replacement version, compatibility note" />
@@ -2438,11 +2439,32 @@ export default function RepairWorkspacePage({ mode = "customer", adminView = "",
                         <Phone size={17} /> Call
                       </a>
                     ) : null}
+                    {!selectedIsArchived ? (
+                      <button
+                        type="button"
+                        onClick={() => document.getElementById("assign-technician-panel")?.scrollIntoView({ behavior: "smooth", block: "start" })}
+                        className="inline-flex min-h-[52px] items-center justify-center gap-1.5 rounded-full border border-orange-300/30 bg-orange-400/10 px-4 py-3 text-sm font-semibold text-orange-100"
+                      >
+                        <Wrench size={15} /> Assign technician
+                      </button>
+                    ) : null}
                   </div>
                   <p className="mt-2 text-xs text-slate-400">
                     {getRepairTitle(selectedRepair)} • {selectedRepair.requestNumber} • {selectedRepair.customerName || selectedRepair.customer?.name || "Customer"}
                     {selectedRepair.attachments?.reportedIssue?.length ? ` • ${selectedRepair.attachments.reportedIssue.length} customer picture(s) in Customer / unit` : ""}
                   </p>
+                </section>
+              ) : null}
+              {isAdminDetail && detailTab === "overview" && !selectedIsArchived ? (
+                <Suspense fallback={null}>
+                  <AssignTechnicianPanel repair={selectedRepair} onChanged={(updated) => { if (updated) setRepairRequests((current) => upsertRepair(current, updated)); loadWorkspaceData({ silent: true }).catch(() => {}); }} />
+                </Suspense>
+              ) : null}
+              {isCustomerMode && selectedRepair.assignment?.assigneeType === "technician" && selectedRepair.assignment?.technician ? (
+                <section className="fx-card p-4" aria-label="Assigned technician">
+                  <span className="fx-rolechip fx-rolechip-technician">Technician assigned</span>
+                  <p className="mt-2 font-extrabold">{selectedRepair.assignment.technician.name} is handling your repair.</p>
+                  <p className="text-sm fx-dim">Chat with FixHub here about your booking. Admin approves the finished work.</p>
                 </section>
               ) : null}
               {showTab("overview") && !isAdminDetail ? (
@@ -2518,7 +2540,7 @@ export default function RepairWorkspacePage({ mode = "customer", adminView = "",
                         className="inline-flex min-h-[72px] items-center justify-center gap-3 rounded-[24px] bg-brand-500 px-6 py-4 text-base font-semibold text-white transition hover:bg-brand-600"
                       >
                         <ArrowUpRight size={18} />
-                        {customerPrimaryAction?.label || "Message your repair desk"}
+                        {customerPrimaryAction?.label || "Message FixHub"}
                       </button>
                       <button
                         type="button"

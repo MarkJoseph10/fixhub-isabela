@@ -47,7 +47,10 @@ function formatUser(user) {
     chatPreferences: user.chatPreferences || null,
     sellerProfile: sanitizeSellerProfile(user.sellerProfile),
     sellerApplication: sanitizeSellerApplication(user.sellerApplication),
-    technicianApplication: user.technicianApplication || null
+    technicianApplication: user.technicianApplication || null,
+    technicianProfile: user.technicianProfile
+      ? { ...user.technicianProfile, inviteTokenHash: undefined }
+      : null
   };
 }
 

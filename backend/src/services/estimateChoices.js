@@ -798,10 +798,10 @@ export const ESTIMATE_CHOICES = {
     "software_troubleshooting": "Software troubleshooting"
   },
   "notePresets": [
-    "Depends on the exact model",
-    "Final price is confirmed after check-up",
-    "Bring the unit in for the exact quote",
-    "Price may change if other parts are damaged"
+    "Depends on exact model",
+    "Final price after check-up",
+    "Bring unit for exact quote",
+    "May change if other parts damaged"
   ]
 };
 

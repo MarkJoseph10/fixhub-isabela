@@ -1,10 +1,10 @@
 import { App as CapacitorApp } from "@capacitor/app";
 import { Capacitor } from "@capacitor/core";
-import { Download, LoaderCircle, Settings, ShieldCheck, Sparkles, TriangleAlert, X } from "lucide-react";
+import { Download, LoaderCircle, Settings, ShieldCheck, Sparkles, TriangleAlert } from "lucide-react";
 import { useCallback, useEffect, useMemo, useReducer, useRef, useState } from "react";
 import { useStoreSettings } from "../../context/StoreSettingsContext";
 import { resolveAndroidDownloadUrl } from "../../utils/androidDownload";
-import { isForceUpdateRequired, isUpdateAvailable } from "../../utils/appVersion";
+import { effectiveMinimumVersion, isForceUpdateRequired } from "../../utils/appVersion";
 import {
   cancelUpdateDownload,
   checkDownloadedUpdate,
@@ -18,18 +18,23 @@ import {
   backActionForUpdate,
   createUpdateState,
   formatBytes,
-  isUpdateBusy,
   reduceUpdateState,
   updateErrorHint
 } from "../../utils/updateFlow";
 
-// In-app update flow (MJ Jan 1 fix). Tapping Update stays in the app:
+// Force update, no Later (MJ Jan 1: "bakit may Later, dapat ma-force
+// update sila"). Any installed version below the latest release gets
+// this blocking popup: Update only, or Back to exit. No Later, no
+// close X, no Escape, no recommend mode. Browser/PWA never sees it
+// (native only, plus the admin preview param), and it only gates on
+// verified live server settings, so API-down/offline never false-locks
+// the current build. Tapping Update stays in the app:
 // blocking "Updating..." popup with percent/size while the native
 // plugin downloads (resumable) and verifies the APK, then an Install
 // button opens the Android system installer. The old external-browser
 // Custom Tab could not download/install and Back just exited.
 export default function NativeAppUpdatePrompt() {
-  const { settings } = useStoreSettings();
+  const { settings, settingsVerified } = useStoreSettings();
   // Admin preview: /?previewForceUpdate=1.1.4 shows exactly what an old
   // app build sees. &previewUpdateState=downloading|ready|permission|
   // error|cancelled renders that phase for screenshots. Visual only;
@@ -39,8 +44,7 @@ export default function NativeAppUpdatePrompt() {
   const previewVersion = previewParams?.get("previewForceUpdate") || "";
   const previewState = previewParams?.get("previewUpdateState") || "";
   const [currentVersion, setCurrentVersion] = useState(previewVersion);
-  const [dismissedVersion, setDismissedVersion] = useState("");
-  const [update, dispatch] = useReducer(reduceUpdateState, undefined, () => {
+    const [update, dispatch] = useReducer(reduceUpdateState, undefined, () => {
     const initial = createUpdateState();
     if (!previewVersion) return initial;
     if (previewState === "downloading") {
@@ -54,7 +58,7 @@ export default function NativeAppUpdatePrompt() {
         totalBytes: 11_200_000,
         percent: 100,
         filePath: "/preview/fixhub.apk",
-        versionName: "1.2.6"
+        versionName: "1.2.8"
       };
     }
     if (previewState === "error") {
@@ -74,11 +78,6 @@ export default function NativeAppUpdatePrompt() {
     CapacitorApp.getInfo()
       .then((info) => setCurrentVersion(String(info.version || "")))
       .catch(() => {});
-    try {
-      setDismissedVersion(window.localStorage.getItem("fixhub-dismissed-update-version") || "");
-    } catch {
-      // Ignore local storage failures.
-    }
     return undefined;
   }, []);
 
@@ -87,23 +86,14 @@ export default function NativeAppUpdatePrompt() {
   const minimumVersion = String(config.androidMinimumVersion || "").trim();
   const updateUrl = resolveAndroidDownloadUrl(settings);
   const updateMessage = String(config.androidUpdateMessage || "").trim();
-  const forceUpdate = isForceUpdateRequired(currentVersion, minimumVersion);
-  const shouldRecommendUpdate = Boolean(
-    isUpdateAvailable(currentVersion, latestVersion) && dismissedVersion !== latestVersion
-  );
+  // Effective minimum = latest (force policy). A stored minimum below
+  // the latest can never bring back a Later path for old builds.
+  const gateVersion = effectiveMinimumVersion(latestVersion, minimumVersion);
+  const forceUpdate = isForceUpdateRequired(currentVersion, latestVersion, minimumVersion);
   const shouldShow =
     (Capacitor.isNativePlatform() || Boolean(previewVersion)) &&
-    (forceUpdate || shouldRecommendUpdate);
-  const busy = isUpdateBusy(update.phase);
-
-  const dismissRecommend = useCallback(() => {
-    try {
-      window.localStorage.setItem("fixhub-dismissed-update-version", latestVersion);
-    } catch {
-      // Ignore local storage failures.
-    }
-    setDismissedVersion(latestVersion);
-  }, [latestVersion]);
+    (settingsVerified || Boolean(previewVersion)) &&
+    forceUpdate;
 
   // Reopen/resume: if a verified APK was already downloaded in an
   // earlier session, go straight to Install instead of re-downloading.
@@ -159,7 +149,7 @@ export default function NativeAppUpdatePrompt() {
         done += 1_400_000;
         if (done >= 11_200_000) {
           window.clearInterval(previewTimerRef.current);
-          dispatch({ type: "downloaded", path: "/preview/fixhub.apk", bytes: 11_200_000, versionName: latestVersion || "1.2.6" });
+          dispatch({ type: "downloaded", path: "/preview/fixhub.apk", bytes: 11_200_000, versionName: latestVersion || "1.2.8" });
         } else {
           dispatch({ type: "progress", bytesDownloaded: done, totalBytes: 11_200_000 });
         }
@@ -247,8 +237,6 @@ export default function NativeAppUpdatePrompt() {
         dispatch({ type: "requestCancel" });
       } else if (action === "keep-downloading") {
         dispatch({ type: "keepDownloading" });
-      } else if (action === "dismiss") {
-        dismissRecommend();
       }
       // "ignore": verifying / installing / Install-ready force gate.
     }).then((handle) => {
@@ -259,7 +247,20 @@ export default function NativeAppUpdatePrompt() {
       window.__fixhubUpdatePopup = false;
       removeListener();
     };
-  }, [shouldShow, forceUpdate, dismissRecommend]);
+  }, [shouldShow, forceUpdate]);
+
+  // Escape never dismisses the gate, wherever focus sits.
+  useEffect(() => {
+    if (!shouldShow) return undefined;
+    const blockEscape = (event) => {
+      if (event.key === "Escape") {
+        event.preventDefault();
+        event.stopPropagation();
+      }
+    };
+    window.addEventListener("keydown", blockEscape, true);
+    return () => window.removeEventListener("keydown", blockEscape, true);
+  }, [shouldShow]);
 
   const title = useMemo(() => {
     if (update.phase === "downloading" || update.phase === "confirmCancel") return "Updating...";
@@ -269,7 +270,7 @@ export default function NativeAppUpdatePrompt() {
     if (update.phase === "installing") return "Installing...";
     if (update.phase === "cancelled") return "Update paused";
     if (update.phase === "error") return "Update did not finish";
-    return forceUpdate ? "Update required" : "A newer app build is ready";
+    return "Update required";
   }, [forceUpdate, update.phase]);
 
   if (!shouldShow) return null;
@@ -305,35 +306,21 @@ export default function NativeAppUpdatePrompt() {
               </p>
             </div>
           </div>
-          {!forceUpdate && !busy && update.phase === "idle" ? (
-            <button
-              type="button"
-              onClick={dismissRecommend}
-              className="rounded-full border border-white/10 bg-white/5 p-2 text-slate-300 transition hover:bg-white/10"
-              title="Maybe later"
-            >
-              <X size={14} />
-            </button>
-          ) : null}
         </div>
 
         <div className="px-5 py-5">
           {update.phase === "idle" ? (
             <>
               <p className="text-sm leading-6 text-slate-200">
-                {forceUpdate
-                  ? updateMessage || "This version of the FixHub app is no longer supported. Please update to continue using FixHub."
-                  : updateMessage || "Install the latest Android build to keep login, uploads, and notifications working smoothly."}
+                {updateMessage || "This version of the FixHub app is no longer supported. Please update to continue using FixHub."}
               </p>
               <p className="mt-3 text-xs leading-5 text-slate-400">
                 Tap Update and stay in the app. The download shows its progress here, then Install opens the Android installer.
               </p>
-              {minimumVersion ? (
-                <p className="mt-2 text-xs text-slate-400">Minimum supported version: {minimumVersion}</p>
+              {gateVersion ? (
+                <p className="mt-2 text-xs text-slate-400">Minimum supported version: {gateVersion}</p>
               ) : null}
-              {forceUpdate ? (
-                <p className="mt-2 text-xs text-slate-400">Press Back to exit the app.</p>
-              ) : null}
+              <p className="mt-2 text-xs text-slate-400">Press Back to exit the app.</p>
             </>
           ) : null}
 
@@ -381,9 +368,7 @@ export default function NativeAppUpdatePrompt() {
                 FixHub {update.versionName || latestVersion} is downloaded and verified
                 {update.totalBytes ? ` (${formatBytes(update.totalBytes)})` : ""}. Tap Install, then confirm in the Android installer.
               </p>
-              {forceUpdate ? (
-                <p className="mt-2 text-xs text-slate-400">Install is required to continue using FixHub.</p>
-              ) : null}
+              <p className="mt-2 text-xs text-slate-400">Install is required to continue using FixHub.</p>
             </>
           ) : null}
 
@@ -408,7 +393,7 @@ export default function NativeAppUpdatePrompt() {
           {update.phase === "cancelled" ? (
             <p className="text-sm leading-6 text-slate-200">
               Download paused. Resume continues from {update.percent}% instead of starting over.
-              {forceUpdate ? " Press Back to exit the app." : ""}
+              {" Press Back to exit the app."}
             </p>
           ) : null}
 
@@ -420,7 +405,7 @@ export default function NativeAppUpdatePrompt() {
               </p>
               <p className="mt-1.5 text-xs leading-5 text-red-100/85">
                 {updateErrorHint(update.errorCode, update.error)}
-                {forceUpdate ? " Press Back to exit the app." : ""}
+                {" Press Back to exit the app."}
               </p>
             </div>
           ) : null}
@@ -428,14 +413,9 @@ export default function NativeAppUpdatePrompt() {
           <div className="mt-5 flex gap-3">
             {update.phase === "idle" ? (
               <>
-                {!forceUpdate ? (
-                  <button type="button" onClick={dismissRecommend} className={secondaryClass}>
-                    Later
-                  </button>
-                ) : null}
                 <button type="button" onClick={startUpdate} className={primaryClass}>
                   <Download size={15} />
-                  {forceUpdate ? "Update" : "Update now"}
+                  Update
                 </button>
               </>
             ) : null}
@@ -474,11 +454,6 @@ export default function NativeAppUpdatePrompt() {
 
             {update.phase === "ready" ? (
               <>
-                {!forceUpdate ? (
-                  <button type="button" onClick={dismissRecommend} className={secondaryClass}>
-                    Later
-                  </button>
-                ) : null}
                 <button type="button" onClick={startInstall} className={primaryClass}>
                   <ShieldCheck size={15} />
                   Install
@@ -505,11 +480,6 @@ export default function NativeAppUpdatePrompt() {
 
             {update.phase === "cancelled" || update.phase === "error" ? (
               <>
-                {!forceUpdate ? (
-                  <button type="button" onClick={dismissRecommend} className={secondaryClass}>
-                    Later
-                  </button>
-                ) : null}
                 <button type="button" onClick={startUpdate} className={primaryClass}>
                   <Download size={15} />
                   {update.phase === "cancelled" ? "Resume update" : "Retry"}

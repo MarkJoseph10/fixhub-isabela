@@ -124,7 +124,7 @@ export default function AdminQueuePage({ view = "list" }) {
             </div>
           </div>
           <details className="rounded-2xl border border-white/10 bg-white/5 p-4 sm:col-span-2">
-            <summary className="cursor-pointer text-sm font-semibold text-white">More options (optional note)</summary>
+            <summary className="cursor-pointer text-sm font-semibold text-white">More options</summary>
             <div className="mt-3">
               <label className={opsLabelClass} htmlFor="q-note">Note (admin only)</label>
               <input id="q-note" value={form.note} onChange={(e) => setForm((c) => ({ ...c, note: e.target.value }))} className={opsInputClass} />

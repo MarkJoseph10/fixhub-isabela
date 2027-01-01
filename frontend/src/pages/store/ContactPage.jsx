@@ -371,7 +371,7 @@ export default function ContactPage() {
             disabled={recovering}
             className="mt-4 min-h-[48px] rounded-2xl bg-brand-500 px-5 py-3 font-semibold text-white transition hover:bg-brand-600 disabled:opacity-60"
           >
-            {recovering ? "Opening..." : "Continue conversation"}
+            {recovering ? "Opening..." : "Continue chat"}
           </button>
         </form>
       </div>

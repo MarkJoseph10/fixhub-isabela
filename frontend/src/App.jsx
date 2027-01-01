@@ -21,6 +21,7 @@ import BrandingBackground from "./components/layout/BrandingBackground";
 // old app builds land somewhere useful instead of a blank screen. The page
 // components stay on disk for now (see docs/phase2-repair-only.md).
 const AdminLayout = lazy(() => import("./layouts/AdminLayout"));
+const TechnicianLayout = lazy(() => import("./layouts/TechnicianLayout"));
 const StoreLayout = lazy(() => import("./layouts/StoreLayout"));
 const WebDownloadLayout = lazy(() => import("./layouts/WebDownloadLayout"));
 const AdminRepairsPage = lazy(() => import("./pages/admin/AdminRepairsPage"));
@@ -36,6 +37,12 @@ const AdminBackupPage = lazy(() => import("./pages/admin/AdminBackupPage"));
 const AdminBiddingPage = lazy(() => import("./pages/admin/AdminBiddingPage"));
 const DashboardPage = lazy(() => import("./pages/admin/DashboardPage"));
 const AdminHomePage = lazy(() => import("./pages/admin/AdminHomePage"));
+const AdminTechniciansPage = lazy(() => import("./pages/admin/AdminTechniciansPage"));
+const TechnicianDashboardPage = lazy(() => import("./pages/technician/TechnicianPages").then((m) => ({ default: m.TechnicianDashboardPage })));
+const TechnicianJobPage = lazy(() => import("./pages/technician/TechnicianPages").then((m) => ({ default: m.TechnicianJobPage })));
+const TechnicianEarningsPage = lazy(() => import("./pages/technician/TechnicianPages").then((m) => ({ default: m.TechnicianEarningsPage })));
+const TechnicianProfilePage = lazy(() => import("./pages/technician/TechnicianPages").then((m) => ({ default: m.TechnicianProfilePage })));
+const TechnicianInvitePage = lazy(() => import("./pages/technician/TechnicianPages").then((m) => ({ default: m.TechnicianInvitePage })));
 const AuthPage = lazy(() => import("./pages/store/AuthPage"));
 const FacebookAuthCallbackPage = lazy(() => import("./pages/store/FacebookAuthCallbackPage"));
 const GoogleAuthCallbackPage = lazy(() => import("./pages/store/GoogleAuthCallbackPage"));
@@ -147,6 +154,28 @@ export default function App() {
                 </ProtectedRoute>
               }
             />
+            <Route
+              path="/technician/messages/:conversationId"
+              element={
+                <ProtectedRoute technicianOnly>
+                  <div className="fx-clean-scope"><LazyBoundary label="Loading chat..."><MessagesPage /></LazyBoundary></div>
+                </ProtectedRoute>
+              }
+            />
+            <Route path="/technician-invite" element={<LazyBoundary label="Loading technician invite..."><TechnicianInvitePage /></LazyBoundary>} />
+            <Route
+              element={
+                <ProtectedRoute technicianOnly>
+                  <LazyBoundary label="Loading technician area..."><TechnicianLayout /></LazyBoundary>
+                </ProtectedRoute>
+              }
+            >
+              <Route path="/technician" element={<LazyBoundary label="Loading my jobs..."><TechnicianDashboardPage /></LazyBoundary>} />
+              <Route path="/technician/jobs/:id" element={<LazyBoundary label="Loading assigned job..."><TechnicianJobPage /></LazyBoundary>} />
+              <Route path="/technician/messages" element={<LazyBoundary label="Loading messages..."><MessagesPage /></LazyBoundary>} />
+              <Route path="/technician/earnings" element={<LazyBoundary label="Loading earnings..."><TechnicianEarningsPage /></LazyBoundary>} />
+              <Route path="/technician/profile" element={<LazyBoundary label="Loading profile..."><TechnicianProfilePage /></LazyBoundary>} />
+            </Route>
             <Route element={<LazyBoundary label="Loading FixHub Isabela..."><StoreLayout /></LazyBoundary>}>
               <Route path="/" element={<LazyBoundary label="Loading repair page..."><HomePage /></LazyBoundary>} />
               <Route path="/book-repair" element={redirect("/?book=1")} />
@@ -287,7 +316,7 @@ export default function App() {
               <Route path="/admin/products" element={redirect("/admin/repairs")} />
               <Route path="/admin/orders" element={redirect("/admin/repairs")} />
               <Route path="/admin/installments" element={redirect("/admin/repairs")} />
-              <Route path="/admin/technicians" element={redirect("/admin/repairs")} />
+              <Route path="/admin/technicians" element={<LazyBoundary label="Loading technicians..."><AdminTechniciansPage /></LazyBoundary>} />
               <Route path="/admin/dropshipping" element={redirect("/admin/repairs")} />
             </Route>
 

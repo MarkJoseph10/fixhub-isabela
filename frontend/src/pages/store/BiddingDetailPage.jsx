@@ -379,7 +379,7 @@ export default function BiddingDetailPage() {
 
   const biddable = auction.status === "live" || auction.status === "ending_soon";
   const quickChoices = [
-    { label: "Minimum", amount: auction.minimumNextBid },
+    { label: "Min", amount: auction.minimumNextBid },
     { label: "+₱100", amount: auction.minimumNextBid + 100 },
     { label: "+₱200", amount: auction.minimumNextBid + 200 },
     { label: "+₱500", amount: auction.minimumNextBid + 500 }
@@ -573,10 +573,10 @@ export default function BiddingDetailPage() {
                               : "border-white/10 bg-white/5 text-slate-200"
                           }`}
                         >
-                          <span className="block text-[11px] font-bold uppercase tracking-wide opacity-75">
+                          <span className="block whitespace-nowrap text-[11px] font-bold uppercase opacity-75">
                             {choice.label}
                           </span>
-                          <span className="block text-sm font-extrabold tabular-nums">{peso(choice.amount)}</span>
+                          <span className="block whitespace-nowrap text-[13px] font-extrabold tabular-nums">{peso(choice.amount)}</span>
                         </button>
                       ))}
                     </div>
@@ -666,7 +666,7 @@ export default function BiddingDetailPage() {
                 <p className="mt-3 text-xs leading-5 text-slate-500">
                   No buy now and no online payment. A bid in the last 2 minutes extends bidding by
                   2 minutes. Bogus bidders are banned.{" "}
-                  <Link to="/bidding-rules" className="underline">Full rules</Link>
+                  <Link to="/bidding-rules" className="whitespace-nowrap underline">Full rules</Link>
                 </p>
               </form>
             ) : (

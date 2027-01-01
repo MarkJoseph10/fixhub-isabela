@@ -442,7 +442,7 @@ export default function AdminBiddingPage({ view = "list" }) {
               />
             </div>
             <details className="rounded-2xl border border-white/10 bg-white/5 p-4 sm:col-span-2">
-              <summary className="cursor-pointer text-sm font-semibold text-white">Unit details (optional, but honest details help bidding)</summary>
+              <summary className="cursor-pointer text-sm font-semibold text-white">Unit details</summary>
               <div className="mt-4 grid gap-4 sm:grid-cols-2">
             <div>
               <label htmlFor="auction-brand" className={labelClass}>Brand</label>
@@ -495,7 +495,7 @@ export default function AdminBiddingPage({ view = "list" }) {
               <input id="auction-ends" required type="datetime-local" value={form.endsAt} onChange={(e) => update("endsAt", e.target.value)} className={inputClass} />
             </div>
             <details className="rounded-2xl border border-white/10 bg-white/5 p-4 sm:col-span-2">
-              <summary className="cursor-pointer text-sm font-semibold text-white">Advanced options (reserve, start time, winner reply, account rule)</summary>
+              <summary className="cursor-pointer text-sm font-semibold text-white">Advanced options</summary>
               <div className="mt-4 grid gap-4 sm:grid-cols-2">
             <div>
               <label htmlFor="auction-reserve" className={labelClass}>Reserve price (₱, hidden, optional)</label>

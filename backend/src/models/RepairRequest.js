@@ -116,7 +116,7 @@ const repairTimelineEntrySchema = new Schema(
     },
     actorRole: {
       type: String,
-      enum: ["admin", "customer", "seller", "system"],
+      enum: ["admin", "customer", "seller", "technician", "system"],
       default: "system"
     },
     createdAt: {
@@ -156,7 +156,7 @@ const repairAuditEntrySchema = new Schema(
     },
     actorRole: {
       type: String,
-      enum: ["admin", "customer", "seller", "system"],
+      enum: ["admin", "customer", "seller", "technician", "system"],
       default: "system"
     },
     metadata: {
@@ -210,7 +210,7 @@ const repairQuoteSchema = new Schema(
     },
     preparedByRole: {
       type: String,
-      enum: ["admin", "seller", null],
+      enum: ["admin", "seller", "technician", null],
       default: null
     },
     preparedAt: {
@@ -281,7 +281,7 @@ const repairSlotSchema = new Schema(
     },
     createdByRole: {
       type: String,
-      enum: ["admin", "seller", null],
+      enum: ["admin", "seller", "technician", null],
       default: null
     },
     bookedBy: {
@@ -449,7 +449,7 @@ const repairDisputeSchema = new Schema(
     },
     openedByRole: {
       type: String,
-      enum: ["admin", "customer", "seller", null],
+      enum: ["admin", "customer", "seller", "technician", null],
       default: null
     },
     openedAt: {
@@ -470,6 +470,64 @@ const repairDisputeSchema = new Schema(
       default: "",
       trim: true
     }
+  },
+  { _id: false }
+);
+
+const repairAssignmentSchema = new Schema(
+  {
+    // Phase 1 technician assignment (Jan 1, 2027): admin assigns to
+    // Me (admin), a Technician, or leaves Unassigned. No technician is
+    // required; unassigned/admin jobs keep the solo workflow.
+    assigneeType: { type: String, enum: ["unassigned", "admin", "technician"], default: "unassigned" },
+    technician: { type: ObjectId, ref: "User", default: null },
+    assignedBy: { type: ObjectId, ref: "User", default: null },
+    assignedAt: { type: Date, default: null },
+    responseStatus: { type: String, enum: ["none", "pending", "accepted", "declined", "not_required"], default: "none" },
+    respondedAt: { type: Date, default: null },
+    declineReason: { type: String, default: "", trim: true },
+    responseDeadlineAt: { type: Date, default: null },
+    deadlineAt: { type: Date, default: null },
+    // Customer contact stays hidden from the technician unless admin
+    // explicitly shares it for this job.
+    shareCustomerContact: { type: Boolean, default: false },
+    history: {
+      type: [new Schema({
+        action: { type: String, default: "", trim: true },
+        assigneeType: { type: String, default: "unassigned" },
+        technician: { type: ObjectId, ref: "User", default: null },
+        technicianName: { type: String, default: "", trim: true },
+        actorUser: { type: ObjectId, ref: "User", default: null },
+        actorName: { type: String, default: "", trim: true },
+        actorRole: { type: String, default: "system" },
+        note: { type: String, default: "", trim: true },
+        createdAt: { type: Date, default: Date.now }
+      }, { _id: true })],
+      default: []
+    }
+  },
+  { _id: false }
+);
+
+const repairFinalApprovalSchema = new Schema(
+  {
+    status: { type: String, enum: ["none", "pending", "approved", "sent_back"], default: "none" },
+    submittedBy: { type: ObjectId, ref: "User", default: null },
+    submittedAt: { type: Date, default: null },
+    workNotes: { type: String, default: "", trim: true },
+    reviewedBy: { type: ObjectId, ref: "User", default: null },
+    reviewedAt: { type: Date, default: null },
+    reviewNote: { type: String, default: "", trim: true },
+    amountCollected: { type: Number, default: null },
+    partsCost: { type: Number, default: null },
+    netAmount: { type: Number, default: null },
+    technicianShare: { type: Number, default: null },
+    fixhubShare: { type: Number, default: null },
+    commissionType: { type: String, enum: ["percent", "fixed", ""], default: "" },
+    commissionValue: { type: Number, default: null },
+    payoutStatus: { type: String, enum: ["not_applicable", "unpaid", "paid"], default: "not_applicable" },
+    payoutPaidAt: { type: Date, default: null },
+    payoutReference: { type: String, default: "", trim: true }
   },
   { _id: false }
 );
@@ -504,6 +562,14 @@ const repairRequestSchema = new Schema(
       ref: "User",
       default: null
     },
+    assignment: {
+      type: repairAssignmentSchema,
+      default: () => ({})
+    },
+    finalApproval: {
+      type: repairFinalApprovalSchema,
+      default: () => ({})
+    },
     serviceType: {
       type: String,
       enum: ["repair"],
@@ -521,6 +587,7 @@ const repairRequestSchema = new Schema(
         "in_progress",
         "waiting_parts",
         "ready_for_pickup",
+        "for_approval",
         "completed",
         "cancelled"
       ],

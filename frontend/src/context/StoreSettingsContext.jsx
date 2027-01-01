@@ -67,8 +67,8 @@ const fallbackSettings = {
     linkedin: ""
   },
   mobileApp: {
-    androidLatestVersion: "1.2.6",
-    androidMinimumVersion: "1.2.0",
+    androidLatestVersion: "1.2.8",
+    androidMinimumVersion: "1.2.8",
     androidUpdateUrl: "",
     androidUpdateMessage: ""
   },
@@ -100,6 +100,11 @@ export function StoreSettingsProvider({ children }) {
     snapshot ? { ...fallbackSettings, ...snapshot } : fallbackSettings
   );
   const [loading, setLoading] = useState(!snapshot);
+  // True only after a live /settings/public fetch succeeds this session.
+  // The native force-update gate reads this: fallback/cached settings
+  // (API down, offline) must never lock the app, only verified server
+  // settings may block a below-latest build.
+  const [settingsVerified, setSettingsVerified] = useState(false);
 
   useEffect(() => {
     const rawFaviconUrl = settings.favicon?.url || fallbackSettings.favicon.url;
@@ -131,6 +136,7 @@ export function StoreSettingsProvider({ children }) {
     try {
       const { data } = await api.get("/settings/public");
       setSettings(data);
+      setSettingsVerified(true);
       try {
         window.localStorage.setItem(STORE_SETTINGS_CACHE_KEY, JSON.stringify({ savedAt: Date.now(), data }));
       } catch {
@@ -146,16 +152,23 @@ export function StoreSettingsProvider({ children }) {
     refreshSettings().catch(() => {
       setLoading(false);
     });
+    // Back online after an offline/API-down start: re-verify so the
+    // force-update gate can apply to a below-latest build.
+    const onOnline = () => refreshSettings().catch(() => {});
+    window.addEventListener("online", onOnline);
+    return () => window.removeEventListener("online", onOnline);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   const value = useMemo(
     () => ({
       settings,
+      settingsVerified,
       loading,
       setSettings,
       refreshSettings
     }),
-    [loading, settings]
+    [loading, settings, settingsVerified]
   );
 
   return <StoreSettingsContext.Provider value={value}>{children}</StoreSettingsContext.Provider>;

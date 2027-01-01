@@ -20,6 +20,7 @@ import uploadRoutes from "./routes/uploadRoutes.js";
 import { serveMediaAsset } from "./controllers/uploadController.js";
 import auctionRoutes from "./routes/auctionRoutes.js";
 import userRoutes from "./routes/userRoutes.js";
+import technicianRoutes from "./routes/technicianRoutes.js";
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -242,6 +243,7 @@ export function createApp() {
   app.use("/api/repairs", repairRoutes);
   app.use("/api/realtime", realtimeRoutes);
   app.use("/api/users", userRoutes);
+  app.use("/api/technicians", technicianRoutes);
   app.use("/api/settings", storeSettingsRoutes);
   app.use("/api/uploads", uploadRoutes);
   app.get("/api/media/:id", serveMediaAsset);

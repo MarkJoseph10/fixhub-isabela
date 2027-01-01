@@ -159,6 +159,28 @@ const technicianApplicationSchema = new Schema(
   { _id: false }
 );
 
+const technicianProfileSchema = new Schema(
+  {
+    skills: { type: [String], default: [] },
+    availability: { type: String, enum: ["available", "busy", "off"], default: "off" },
+    // Admin-set workload cap. Null = admin has not set a cap yet;
+    // assignment still works (no technician is required to run FixHub).
+    maxActiveJobs: { type: Number, default: null },
+    // Admin-set commission rule. No rate is invented: value stays 0
+    // until admin enters the real percent or fixed amount.
+    commissionType: { type: String, enum: ["percent", "fixed"], default: "percent" },
+    commissionValue: { type: Number, default: 0 },
+    isActive: { type: Boolean, default: true },
+    inviteTokenHash: { type: String, default: "" },
+    inviteExpiresAt: { type: Date, default: null },
+    invitedAt: { type: Date, default: null },
+    inviteAcceptedAt: { type: Date, default: null },
+    deactivatedAt: { type: Date, default: null },
+    deactivationReason: { type: String, default: "", trim: true }
+  },
+  { _id: false }
+);
+
 const userPresenceSchema = new Schema(
   {
     lastActiveAt: {
@@ -245,7 +267,7 @@ const userSchema = new Schema(
     },
     role: {
       type: String,
-      enum: ["admin", "customer", "seller"],
+      enum: ["admin", "customer", "seller", "technician"],
       default: "customer"
     },
     avatar: String,
@@ -338,6 +360,10 @@ const userSchema = new Schema(
     },
     technicianApplication: {
       type: technicianApplicationSchema,
+      default: () => ({})
+    },
+    technicianProfile: {
+      type: technicianProfileSchema,
       default: () => ({})
     },
     presence: {

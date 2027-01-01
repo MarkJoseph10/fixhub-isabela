@@ -23,6 +23,9 @@ function getRouteMeta(pathname, storeName) {
   if (pathname === "/download") return { title: "Download app", subtitle: "FixHub Android app" };
   if (pathname === "/privacy-policy") return { title: "Privacy policy", subtitle: "How your data is handled" };
   if (pathname === "/terms") return { title: "Terms", subtitle: "Shop terms" };
+  if (pathname === "/admin/technicians") return { title: "Technicians", subtitle: "Create, invite, assign, payout" };
+  if (pathname === "/technician") return { title: "My assigned jobs", subtitle: "Jobs Admin assigned to you" };
+  if (pathname.startsWith("/technician/")) return { title: "Technician", subtitle: "Assigned jobs only" };
   if (pathname === "/admin") return { title: "Admin home", subtitle: "What needs doing" };
   if (pathname === "/admin/repairs/completed") return { title: "Completed archive", subtitle: "Finished jobs, read-only" };
   if (pathname === "/admin/repairs/cancelled") return { title: "Cancelled archive", subtitle: "Cancelled jobs, read-only" };
@@ -40,7 +43,7 @@ function getRouteMeta(pathname, storeName) {
 const TAB_ROOTS = new Set(["/", "/track-repair", "/repairs", "/bidding", "/admin/repairs", "/admin/bidding", "/admin/messages", "/admin", "/profile", "/auth", "/notifications"]);
 
 export default function NativeAppHeader() {
-  const { user, isAdmin } = useAuth();
+  const { user, isAdmin, isTechnician } = useAuth();
   const { settings } = useStoreSettings();
   const { unreadChatCount } = useChat();
   const { unreadCount } = useNotifications();
@@ -48,7 +51,7 @@ export default function NativeAppHeader() {
   const navigate = useNavigate();
   const meta = getRouteMeta(location.pathname, settings.storeName);
   const showBack = !TAB_ROOTS.has(location.pathname);
-  const messagesRoute = isAdmin ? "/admin/messages" : "/messages";
+  const messagesRoute = isAdmin ? "/admin/messages" : isTechnician ? "/technician/messages" : "/messages";
 
   return (
     <header className="fx-topbar">
@@ -58,9 +61,9 @@ export default function NativeAppHeader() {
             type="button"
             onClick={() => navigate(-1)}
             aria-label="Go back"
-            className="fx-icon-btn shrink-0"
+            className="fx-btn-ghost inline-flex min-h-[44px] shrink-0 !px-3 !py-2 text-sm"
           >
-            <ArrowLeft size={18} />
+            <ArrowLeft size={16} /> Back
           </button>
         ) : null}
         {!showBack ? <FixHubMark size={34} /> : null}
@@ -73,22 +76,22 @@ export default function NativeAppHeader() {
             <Link
               to={messagesRoute}
               aria-label={unreadChatCount ? `Messages, ${unreadChatCount} unread` : "Messages"}
-              className="fx-icon-btn relative shrink-0"
+              className="fx-btn-ghost relative inline-flex min-h-[44px] shrink-0 !px-3 !py-2 text-sm"
             >
-              <MessageSquare size={18} />
+              <MessageSquare size={16} /> Messages
               {unreadChatCount ? <span className="fx-icon-badge">{unreadChatCount > 9 ? "9+" : unreadChatCount}</span> : null}
             </Link>
             <Link
               to="/notifications"
               aria-label={unreadCount ? `Notifications, ${unreadCount} unread` : "Notifications"}
-              className="fx-icon-btn relative shrink-0"
+              className="fx-btn-ghost relative inline-flex min-h-[44px] shrink-0 !px-3 !py-2 text-sm"
             >
-              <Bell size={18} />
+              <Bell size={16} /> Alerts
               {unreadCount ? <span className="fx-icon-badge">{unreadCount > 9 ? "9+" : unreadCount}</span> : null}
             </Link>
             <Link
-              to="/profile"
-              aria-label={`Profile, ${user.name || "your account"}${isAdmin ? ", admin" : ""}`}
+              to={isTechnician ? "/technician/profile" : "/profile"}
+              aria-label={`Profile, ${user.name || "your account"}${isAdmin ? ", admin" : isTechnician ? ", technician" : ""}`}
               className="fx-btn-ghost inline-flex min-h-[44px] shrink-0 !px-3 !py-2 text-sm"
             >
               <UserRound size={15} /> Profile

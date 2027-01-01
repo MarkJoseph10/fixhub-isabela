@@ -7,19 +7,29 @@ import { spawn } from "node:child_process";
 const repoDir = path.dirname(new URL("..", import.meta.url).pathname.replace(/\/$/, ""));
 const read = (relative) => fs.readFileSync(path.join(repoDir, relative), "utf8");
 
-test("version gate: old blocked, current/newer allowed, unknown never locked out", async () => {
-  const { compareVersions, isForceUpdateRequired, isUpdateAvailable, isValidVersion } =
+test("version gate: ANY below-latest blocked, current passes, unknown never locked out", async () => {
+  const { compareVersions, effectiveMinimumVersion, isForceUpdateRequired, isUpdateAvailable, isValidVersion } =
     await import("../../frontend/src/utils/appVersion.js");
-  assert.equal(isForceUpdateRequired("1.1.9", "1.2.0"), true);
-  assert.equal(isForceUpdateRequired("1.1.4", "1.2.0"), true);
-  assert.equal(isForceUpdateRequired("1.2.0", "1.2.0"), false, "current build passes");
-  assert.equal(isForceUpdateRequired("1.2.1", "1.2.0"), false);
-  assert.equal(isForceUpdateRequired("2.0.0", "1.2.0"), false);
-  // API down / incomplete settings: no false lockout.
-  assert.equal(isForceUpdateRequired("", "1.2.0"), false);
-  assert.equal(isForceUpdateRequired("1.1.0", ""), false);
-  assert.equal(isForceUpdateRequired("unknown", "1.2.0"), false);
-  assert.equal(isForceUpdateRequired("1.1.0", "latest"), false);
+  // MJ Jan 1 force policy: latest 1.2.7, stored minimum still 1.2.0.
+  // Every below-latest build is blocked - 1.2.0-1.2.6 no longer get Later.
+  for (const old of ["1.1.4", "1.1.9", "1.2.0", "1.2.1", "1.2.5", "1.2.6"]) {
+    assert.equal(isForceUpdateRequired(old, "1.2.7", "1.2.0"), true, `${old} blocked`);
+  }
+  assert.equal(isForceUpdateRequired("1.2.7", "1.2.7", "1.2.0"), false, "current latest passes");
+  assert.equal(isForceUpdateRequired("1.2.8", "1.2.7", "1.2.0"), false, "newer passes");
+  assert.equal(isForceUpdateRequired("2.0.0", "1.2.7", "1.2.7"), false);
+  // Effective minimum is the latest; stored lower minimum is ignored.
+  assert.equal(effectiveMinimumVersion("1.2.7", "1.2.0"), "1.2.7");
+  assert.equal(effectiveMinimumVersion("", "1.2.0"), "1.2.0", "minimum fallback only if latest missing");
+  assert.equal(effectiveMinimumVersion("latest", "1.2.0"), "1.2.0");
+  assert.equal(effectiveMinimumVersion("", ""), "");
+  assert.equal(effectiveMinimumVersion("latest", "nope"), "");
+  // API down / invalid settings: no false lockout, current or old.
+  assert.equal(isForceUpdateRequired("1.2.7", "", ""), false);
+  assert.equal(isForceUpdateRequired("1.2.0", "", ""), false);
+  assert.equal(isForceUpdateRequired("1.2.0", "latest", "nope"), false);
+  assert.equal(isForceUpdateRequired("", "1.2.7", "1.2.7"), false);
+  assert.equal(isForceUpdateRequired("unknown", "1.2.7", "1.2.7"), false);
   assert.equal(isUpdateAvailable("1.2.0", "1.3.0"), true);
   assert.equal(isUpdateAvailable("1.3.0", "1.3.0"), false);
   assert.equal(compareVersions("1.10.0", "1.9.9"), 1);
@@ -36,7 +46,15 @@ test("force popup UI: in-app Updating progress then Install, never external brow
   assert.match(prompt, /downloadUpdateInApp/);
   assert.match(prompt, /installDownloadedUpdate/);
   assert.match(prompt, /openInstallPermissionSettings/);
-  assert.match(prompt, /isForceUpdateRequired\(currentVersion, minimumVersion\)/);
+  assert.match(prompt, /isForceUpdateRequired\(currentVersion, latestVersion, minimumVersion\)/);
+  // No Later anywhere: no dismiss button, no close X, Escape blocked,
+  // and the gate only applies on verified live settings (API down /
+  // offline / browser-PWA never locked).
+  assert.doesNotMatch(prompt, />\s*Later\s*</);
+  assert.doesNotMatch(prompt, /dismissRecommend|Maybe later|fixhub-dismissed-update/);
+  assert.match(prompt, /settingsVerified/);
+  assert.match(prompt, /event\.key === "Escape"/);
+  assert.match(prompt, /Capacitor\.isNativePlatform\(\) \|\| Boolean\(previewVersion\)/);
   assert.match(prompt, /window\.__fixhubForceUpdate = true/);
   assert.match(prompt, /addListener\("backButton"/);
   assert.match(prompt, /backActionForUpdate/);
@@ -60,22 +78,54 @@ test("force popup UI: in-app Updating progress then Install, never external brow
   }
   assert.match(read("frontend/android/app/src/main/AndroidManifest.xml"), /REQUEST_INSTALL_PACKAGES/);
   assert.match(read("frontend/android/app/src/main/java/com/fixhub/app/MainActivity.java"), /registerPlugin\(FixHubUpdaterPlugin\.class\)/);
-  // Version bump for the fixed build; minimum gate preserved.
-  assert.match(read("frontend/android/app/build.gradle"), /versionCode 18/);
-  assert.match(read("frontend/android/app/build.gradle"), /versionName "1\.2\.6"/);
-  assert.match(read("backend/src/services/storeSettingsService.js"), /androidLatestVersion: "1\.2\.6"/);
-  assert.match(read("frontend/src/context/StoreSettingsContext.jsx"), /androidLatestVersion: "1\.2\.6"/);
+  // Version bump for the fixed build; latest and minimum are the same.
+  assert.match(read("frontend/android/app/build.gradle"), /versionCode 20/);
+  assert.match(read("frontend/android/app/build.gradle"), /versionName "1\.2\.8"/);
+  assert.match(read("backend/src/services/storeSettingsService.js"), /androidLatestVersion: "1\.2\.8"/);
+  assert.match(read("frontend/src/context/StoreSettingsContext.jsx"), /androidLatestVersion: "1\.2\.8"/);
   const banner = read("frontend/src/components/layout/WebUpdateBanner.jsx");
   assert.match(banner, /A newer FixHub version is ready/);
   assert.match(banner, /window\.location\.reload\(\)/);
   const settings = read("frontend/src/pages/admin/SettingsPage.jsx");
   assert.match(settings, /Minimum supported version/);
   assert.match(settings, /blocking/);
-  // Defaults: minimum equals the current release in both layers, so a
-  // cached/offline settings snapshot still gates old builds and the
-  // current build passes.
-  assert.match(read("backend/src/services/storeSettingsService.js"), /androidMinimumVersion: "1\.2\.0"/);
-  assert.match(read("frontend/src/context/StoreSettingsContext.jsx"), /androidMinimumVersion: "1\.2\.0"/);
+  // Defaults: minimum equals latest (= current release) in both layers,
+  // so the current build passes even on fallback settings.
+  assert.match(read("backend/src/services/storeSettingsService.js"), /androidMinimumVersion: "1\.2\.8"/);
+  assert.match(read("frontend/src/context/StoreSettingsContext.jsx"), /androidMinimumVersion: "1\.2\.8"/);
+  // Admin form: minimum follows latest, warning when set below latest.
+  assert.match(settings, /minimumBelowLatest/);
+  assert.match(settings, /no Later/);
+});
+
+test("server effective minimum = latest: old DB row cannot keep Later open", async () => {
+  const { effectiveMobileAppVersions, serializePublicStoreSettings } =
+    await import("../src/services/storeSettingsService.js");
+  // Live DB row before this fix: latest 1.2.6 / minimum 1.2.0.
+  assert.deepEqual(
+    effectiveMobileAppVersions({ androidLatestVersion: "1.2.6", androidMinimumVersion: "1.2.0" }),
+    { androidLatestVersion: "1.2.8", androidMinimumVersion: "1.2.8" },
+    "shipped release wins and minimum is forced to it"
+  );
+  assert.deepEqual(
+    effectiveMobileAppVersions({ androidLatestVersion: "1.3.0", androidMinimumVersion: "1.2.0" }),
+    { androidLatestVersion: "1.3.0", androidMinimumVersion: "1.3.0" }
+  );
+  // Invalid/blank stored values fall back to shipped defaults: the
+  // current build is never false-locked by a bad row.
+  assert.deepEqual(
+    effectiveMobileAppVersions({ androidLatestVersion: "latest", androidMinimumVersion: "" }),
+    { androidLatestVersion: "1.2.8", androidMinimumVersion: "1.2.8" }
+  );
+  assert.deepEqual(effectiveMobileAppVersions({}), {
+    androidLatestVersion: "1.2.8",
+    androidMinimumVersion: "1.2.8"
+  });
+  const pub = serializePublicStoreSettings({
+    mobileApp: { androidLatestVersion: "1.2.6", androidMinimumVersion: "1.2.0" }
+  });
+  assert.equal(pub.mobileApp.androidLatestVersion, "1.2.8");
+  assert.equal(pub.mobileApp.androidMinimumVersion, "1.2.8", "old installed builds gate on this minimum");
 });
 
 test("admin settings API: minimum/latest validated, public payload exposes gate", async () => {
@@ -118,8 +168,8 @@ test("admin settings API: minimum/latest validated, public payload exposes gate"
     }
     const pub = await request("GET", "/settings/public");
     assert.equal(pub.status, 200, pub.text);
-    assert.equal(pub.json.mobileApp.androidMinimumVersion, "1.2.0");
-    assert.equal(pub.json.mobileApp.androidLatestVersion, "1.2.6");
+    assert.equal(pub.json.mobileApp.androidMinimumVersion, "1.2.8");
+    assert.equal(pub.json.mobileApp.androidLatestVersion, "1.2.8");
 
     // In-app updater contract: metadata pins size+SHA-256 of the exact
     // served bytes, and Range resumes a partial download (206).
@@ -163,6 +213,8 @@ test("admin settings API: minimum/latest validated, public payload exposes gate"
     });
     assert.equal(aboveLatest.status, 400, aboveLatest.text);
 
+    // A lower minimum is raised to the latest on save (force policy):
+    // it can never re-open a Later path for below-latest builds.
     const ok = await request("PUT", "/settings", {
       token,
       body: { mobileApp: { androidLatestVersion: "1.3.0", androidMinimumVersion: "1.2.0" } }
@@ -170,7 +222,17 @@ test("admin settings API: minimum/latest validated, public payload exposes gate"
     assert.equal(ok.status, 200, ok.text);
     const pubAfter = await request("GET", "/settings/public");
     assert.equal(pubAfter.json.mobileApp.androidLatestVersion, "1.3.0");
-    assert.equal(pubAfter.json.mobileApp.androidMinimumVersion, "1.2.0");
+    assert.equal(pubAfter.json.mobileApp.androidMinimumVersion, "1.3.0", "minimum forced to latest");
+
+    // Raising only the latest drags the minimum with it.
+    const raiseLatest = await request("PUT", "/settings", {
+      token,
+      body: { mobileApp: { androidLatestVersion: "1.4.0" } }
+    });
+    assert.equal(raiseLatest.status, 200, raiseLatest.text);
+    const pubRaised = await request("GET", "/settings/public");
+    assert.equal(pubRaised.json.mobileApp.androidLatestVersion, "1.4.0");
+    assert.equal(pubRaised.json.mobileApp.androidMinimumVersion, "1.4.0");
   } finally {
     child.kill("SIGTERM");
   }
@@ -225,8 +287,8 @@ test("update flow: mock progress to Install, cancel/resume, error, Back matrix",
   assert.equal(failed.phase, "error");
   assert.equal(failed.percent, 37);
 
-  // Back: force exits only before start; downloading confirms cancel;
-  // downloaded is Install only. Recommend mode dismisses when idle.
+  // Back: exits only before start; downloading confirms cancel;
+  // downloaded is Install only. There is no dismiss/Later action.
   assert.equal(backActionForUpdate({ forceUpdate: true, phase: "idle" }), "exit");
   assert.equal(backActionForUpdate({ forceUpdate: true, phase: "cancelled" }), "exit");
   assert.equal(backActionForUpdate({ forceUpdate: true, phase: "error" }), "exit");
@@ -236,9 +298,9 @@ test("update flow: mock progress to Install, cancel/resume, error, Back matrix",
   assert.equal(backActionForUpdate({ forceUpdate: true, phase: "ready" }), "ignore");
   assert.equal(backActionForUpdate({ forceUpdate: true, phase: "permission" }), "ignore");
   assert.equal(backActionForUpdate({ forceUpdate: true, phase: "installing" }), "ignore");
-  assert.equal(backActionForUpdate({ forceUpdate: false, phase: "idle" }), "dismiss");
-  assert.equal(backActionForUpdate({ forceUpdate: false, phase: "downloading" }), "confirm-cancel");
-  assert.equal(backActionForUpdate({ forceUpdate: false, phase: "ready" }), "dismiss");
+  for (const phase of ["idle", "cancelled", "error", "downloading", "confirmCancel", "verifying", "ready", "permission", "installing"]) {
+    assert.notEqual(backActionForUpdate({ phase }), "dismiss", `no dismiss in ${phase}`);
+  }
 });
 
 test("apk metadata url derivation only for the official download path", async () => {
