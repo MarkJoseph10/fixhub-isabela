@@ -166,7 +166,23 @@ export default function App() {
                 path="/repairs"
                 element={
                   <ProtectedRoute message="Please log in to see your repair bookings, or track a repair without an account.">
-                    <LazyBoundary label="Loading repairs..."><RepairsPage /></LazyBoundary>
+                    <LazyBoundary label="Loading pending bookings..."><RepairsPage listView="pending" /></LazyBoundary>
+                  </ProtectedRoute>
+                }
+              />
+              <Route
+                path="/repairs/completed"
+                element={
+                  <ProtectedRoute message="Please log in to see your completed repairs.">
+                    <LazyBoundary label="Loading completed archive..."><RepairsPage listView="completed" /></LazyBoundary>
+                  </ProtectedRoute>
+                }
+              />
+              <Route
+                path="/repairs/cancelled"
+                element={
+                  <ProtectedRoute message="Please log in to see your cancelled repairs.">
+                    <LazyBoundary label="Loading cancelled archive..."><RepairsPage listView="cancelled" /></LazyBoundary>
                   </ProtectedRoute>
                 }
               />
@@ -223,7 +239,9 @@ export default function App() {
               {/* Admin IA (Dec 31, 2026): short home, then one clean page
                   per job. Every main button is its own route. */}
               <Route path="/admin" element={<LazyBoundary label="Loading admin home..."><AdminHomePage /></LazyBoundary>} />
-              <Route path="/admin/repairs" element={<LazyBoundary label="Loading repairs..."><AdminRepairsPage view="list" /></LazyBoundary>} />
+              <Route path="/admin/repairs" element={<LazyBoundary label="Loading pending bookings..."><AdminRepairsPage view="list" listView="pending" /></LazyBoundary>} />
+              <Route path="/admin/repairs/completed" element={<LazyBoundary label="Loading completed archive..."><AdminRepairsPage view="list" listView="completed" /></LazyBoundary>} />
+              <Route path="/admin/repairs/cancelled" element={<LazyBoundary label="Loading cancelled archive..."><AdminRepairsPage view="list" listView="cancelled" /></LazyBoundary>} />
               <Route path="/admin/repairs/:id" element={<LazyBoundary label="Loading repair job..."><AdminRepairsPage view="detail" tab="overview" /></LazyBoundary>} />
               <Route path="/admin/repairs/:id/overview" element={<LazyBoundary label="Loading repair overview..."><AdminRepairsPage view="detail" tab="overview" /></LazyBoundary>} />
               <Route path="/admin/repairs/:id/customer" element={<LazyBoundary label="Loading customer and unit..."><AdminRepairsPage view="detail" tab="customer" /></LazyBoundary>} />

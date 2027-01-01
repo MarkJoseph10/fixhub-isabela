@@ -783,7 +783,7 @@ export default function MessagesPage() {
                   <button
                     type="button"
                     onClick={() => (nativeMediaEnabled ? handleCaptureImage() : cameraInputRef.current?.click())}
-                    className="fx-chat-iconbtn hidden sm:inline-flex"
+                    className="fx-chat-iconbtn"
                     title="Take photo"
                     aria-label="Take photo"
                   >

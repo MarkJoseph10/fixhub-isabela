@@ -8,8 +8,10 @@ const NativeAppHeader = lazy(() => import("../components/layout/NativeAppHeader"
 import AdminSidebar from "../components/layout/AdminSidebar";
 
 const pageLabels = [
+  ["/admin/repairs/completed", "Completed archive"],
+  ["/admin/repairs/cancelled", "Cancelled archive"],
   ["/admin/repairs/", "Repair job"],
-  ["/admin/repairs", "Repairs"],
+  ["/admin/repairs", "Pending bookings"],
   ["/admin/queue/new", "New walk-in"],
   ["/admin/queue", "Walk-in queue"],
   ["/admin/bidding/new", "New listing"],
@@ -65,9 +67,9 @@ export default function AdminLayout() {
             <button
               type="button"
               onClick={() => setSidebarOpen(true)}
-              className="fx-icon-btn" aria-label="Open admin menu"
+              className="fx-btn-ghost inline-flex min-h-[44px] !px-3.5 !py-2" aria-label="Open admin menu"
             >
-              <Menu size={18} />
+              <Menu size={16} /> Menu
             </button>
           </div>
           <main key={location.pathname} className="fx-page-in min-w-0">
@@ -119,9 +121,9 @@ export default function AdminLayout() {
           <button
             type="button"
             onClick={() => setSidebarOpen(true)}
-            className="fx-icon-btn" aria-label="Open admin menu"
+            className="fx-btn-ghost inline-flex min-h-[44px] !px-3.5 !py-2" aria-label="Open admin menu"
           >
-            <Menu size={18} />
+            <Menu size={16} /> Menu
           </button>
         </div>
 

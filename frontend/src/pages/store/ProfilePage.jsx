@@ -4,6 +4,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import PasswordInput from "../../components/common/PasswordInput";
 import { ThemeGrid } from "../../components/layout/ThemePicker";
+import AccountCard from "../../components/layout/AccountCard";
 import { useAuth } from "../../context/AuthContext";
 import { getMyProfile, updateMyPassword, updateMyProfile } from "../../services/profileService";
 import { optimizeImageUrl } from "../../utils/media";
@@ -19,7 +20,7 @@ function buildInitials(value) {
 }
 
 export default function ProfilePage() {
-  const { refreshUser } = useAuth();
+  const { refreshUser, user } = useAuth();
   const isNativeApp = Capacitor.isNativePlatform();
   const nativeMediaEnabled = isNativeApp && isNativeMediaAvailable();
   const [profile, setProfile] = useState(null);
@@ -266,7 +267,10 @@ export default function ProfilePage() {
         <div className="fx-card mx-auto max-w-lg rounded-[28px] p-6 text-center">
           <h1 className="text-xl font-bold">Profile could not load</h1>
           <p className="fx-dim mt-2 text-sm leading-6">{error}</p>
-          <button type="button" onClick={() => window.location.reload()} className="fx-btn-primary mt-5">Retry</button>
+          <button type="button" onClick={() => window.location.reload()} className="fx-btn-primary mt-5 min-h-[48px]">Retry</button>
+          <div className="mt-5 text-left">
+            <AccountCard user={user} showProfileLink={false} />
+          </div>
         </div>
       </div>
     );
@@ -294,7 +298,11 @@ export default function ProfilePage() {
               Keep your account details updated so repairs and support messages always point to the right contact information.
             </p>
 
-            <div className={`mt-6 rounded-[28px] border border-white/10 bg-white/[0.04] ${isNativeApp ? "space-y-4 rounded-[22px] p-4" : "p-5 text-center"}`}>
+            <div className="mt-6">
+              <AccountCard user={profile || user} showProfileLink={false} />
+            </div>
+
+            <div className={`mt-4 rounded-[28px] border border-white/10 bg-white/[0.04] ${isNativeApp ? "space-y-4 rounded-[22px] p-4" : "p-5 text-center"}`}>
               <div className={`mx-auto flex items-center justify-center overflow-hidden border border-white/10 bg-gradient-to-br from-brand-500 to-orange-400 text-2xl font-semibold text-white ${isNativeApp ? "h-16 w-16 rounded-[20px]" : "h-28 w-28 rounded-[28px]"}`}>
                 {effectiveAvatar ? (
                   <img src={effectiveAvatar} alt={profile?.name || "Profile"} className="h-full w-full object-cover" />
@@ -314,9 +322,17 @@ export default function ProfilePage() {
               </p>
               <nav className="mt-4 grid gap-2" aria-label="Account shortcuts">
                 {profile?.role === "admin" ? (
-                  <Link to="/admin/repairs" className="fx-btn-ghost w-full !py-2.5">Admin repairs</Link>
+                  <>
+                    <Link to="/admin/repairs" className="fx-btn-ghost w-full !py-2.5">Pending bookings</Link>
+                    <Link to="/admin/repairs/completed" className="fx-btn-ghost w-full !py-2.5">Completed archive</Link>
+                    <Link to="/admin/repairs/cancelled" className="fx-btn-ghost w-full !py-2.5">Cancelled archive</Link>
+                  </>
                 ) : (
-                  <Link to="/repairs" className="fx-btn-ghost w-full !py-2.5">My repairs</Link>
+                  <>
+                    <Link to="/repairs" className="fx-btn-ghost w-full !py-2.5">My pending bookings</Link>
+                    <Link to="/repairs/completed" className="fx-btn-ghost w-full !py-2.5">Completed archive</Link>
+                    <Link to="/repairs/cancelled" className="fx-btn-ghost w-full !py-2.5">Cancelled archive</Link>
+                  </>
                 )}
                 <Link to="/messages" className="fx-btn-ghost w-full !py-2.5">Messages</Link>
                 <Link to="/notifications" className="fx-btn-ghost w-full !py-2.5">Notifications</Link>
@@ -379,7 +395,7 @@ export default function ProfilePage() {
               </div>
             )}
 
-            <form id="profile-form" onSubmit={handleProfileSubmit} className={`glass-panel shadow-ambient ${isNativeApp ? "rounded-[24px] p-4" : "rounded-[32px] p-6"}`}>
+            <form id="account-settings" onSubmit={handleProfileSubmit} className={`glass-panel shadow-ambient ${isNativeApp ? "rounded-[24px] p-4" : "rounded-[32px] p-6"}`}>
               <div className="flex items-center gap-3">
                 <span className="inline-flex h-12 w-12 items-center justify-center rounded-[20px] border border-white/10 bg-white/5 text-white">
                   <UserRound size={20} />
@@ -586,7 +602,7 @@ export default function ProfilePage() {
               </div>
               <button
                 type="submit"
-                form="profile-form"
+                form="account-settings"
                 disabled={profileSaving}
                 className="inline-flex min-h-[52px] shrink-0 items-center gap-2 rounded-full bg-brand-500 px-5 py-3 text-sm font-semibold text-white transition hover:bg-brand-600 disabled:cursor-not-allowed disabled:opacity-60"
               >

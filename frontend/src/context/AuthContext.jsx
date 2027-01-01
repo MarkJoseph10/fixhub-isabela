@@ -1,8 +1,8 @@
 import { createContext, useContext, useEffect, useMemo, useRef, useState } from "react";
 import api from "../api/client";
 import { getStoredPushDeviceIdSync } from "../utils/pushDeviceStorage";
-import { clearStoredAuthToken, getStoredAuthTokenSync, hydrateStoredAuthToken, persistAuthToken } from "../utils/authStorage";
-import { getStoredPushTokenSync } from "../utils/pushTokenStorage";
+import { clearPrivateLocalData, clearStoredAuthToken, getStoredAuthTokenSync, hydrateStoredAuthToken, persistAuthToken } from "../utils/authStorage";
+import { clearStoredPushToken, getStoredPushTokenSync } from "../utils/pushTokenStorage";
 
 const AuthContext = createContext(null);
 
@@ -161,6 +161,8 @@ export function AuthProvider({ children }) {
         }
 
         await clearStoredAuthToken();
+        await clearStoredPushToken().catch(() => {});
+        clearPrivateLocalData();
         setUser(null);
         setSessionCheckFailed(false);
         setLoading(false);

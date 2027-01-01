@@ -54,7 +54,7 @@ export default function NativeAppUpdatePrompt() {
         totalBytes: 11_200_000,
         percent: 100,
         filePath: "/preview/fixhub.apk",
-        versionName: "1.2.3"
+        versionName: "1.2.4"
       };
     }
     if (previewState === "error") {
@@ -159,7 +159,7 @@ export default function NativeAppUpdatePrompt() {
         done += 1_400_000;
         if (done >= 11_200_000) {
           window.clearInterval(previewTimerRef.current);
-          dispatch({ type: "downloaded", path: "/preview/fixhub.apk", bytes: 11_200_000, versionName: latestVersion || "1.2.3" });
+          dispatch({ type: "downloaded", path: "/preview/fixhub.apk", bytes: 11_200_000, versionName: latestVersion || "1.2.4" });
         } else {
           dispatch({ type: "progress", bytesDownloaded: done, totalBytes: 11_200_000 });
         }

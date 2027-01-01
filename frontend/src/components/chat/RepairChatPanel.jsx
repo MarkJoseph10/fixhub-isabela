@@ -246,7 +246,7 @@ export default function RepairChatPanel({
           <button type="button" onClick={() => pictureRef.current?.click()} className="fx-chat-iconbtn" title="Add picture" aria-label="Add picture">
             <ImagePlus size={18} />
           </button>
-          <button type="button" onClick={() => cameraRef.current?.click()} className="fx-chat-iconbtn hidden sm:inline-flex" title="Take photo" aria-label="Take photo">
+          <button type="button" onClick={() => cameraRef.current?.click()} className="fx-chat-iconbtn" title="Take photo" aria-label="Take photo">
             <Camera size={18} />
           </button>
           <button type="button" onClick={() => videoRef.current?.click()} className="fx-chat-iconbtn" title="Add video" aria-label="Add video">

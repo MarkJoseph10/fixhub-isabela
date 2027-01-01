@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import {
+  Archive,
+  Ban,
   Boxes,
   Calculator,
   CheckCircle2,
@@ -33,12 +35,20 @@ const GROUPS = [
   {
     title: "Work today",
     items: [
-      { to: "/admin/repairs", label: "Repairs", caption: "Jobs, status, quote, pickup", icon: Wrench },
+      { to: "/admin/repairs", label: "Pending bookings", caption: "Hindi pa tapos: new to ready pickup", icon: Wrench },
       { to: "/admin/queue", label: "Walk-in queue", caption: "Issue and serve numbers", icon: Ticket },
       { to: "/admin/bidding", label: "Bidding", caption: "Listings, bids, winner", icon: Gavel },
       { to: "/admin/messages", label: "Messages", caption: "Customer repair chats", icon: MessageSquare },
       { to: "/admin/users", label: "Users", caption: "New and active users", icon: Users },
       { to: "/admin/customers", label: "Customers", caption: "List and phone history", icon: Users }
+    ]
+  },
+  {
+    title: "Archives",
+    minimized: true,
+    items: [
+      { to: "/admin/repairs/completed", label: "Completed archive", caption: "Finished jobs, read-only", icon: Archive },
+      { to: "/admin/repairs/cancelled", label: "Cancelled archive", caption: "Cancelled jobs, read-only", icon: Ban }
     ]
   },
   {
@@ -62,7 +72,7 @@ const GROUPS = [
   }
 ];
 
-const OPEN_STATUSES = new Set(["pending", "reviewing", "quoted", "scheduled", "in_progress", "waiting_parts"]);
+const OPEN_STATUSES = new Set(["pending", "reviewing", "quoted", "approved", "scheduled", "in_progress", "waiting_parts", "ready_for_pickup"]);
 
 export default function AdminHomePage() {
   const { unreadChatCount } = useChat();
@@ -92,6 +102,8 @@ export default function AdminHomePage() {
     setCounts({
       openRepairs: repairs.filter((r) => OPEN_STATUSES.has(r.status)).length,
       readyPickup: repairs.filter((r) => r.status === "ready_for_pickup").length,
+      completedArchive: repairs.filter((r) => r.status === "completed").length,
+      cancelledArchive: repairs.filter((r) => ["cancelled", "rejected"].includes(r.status)).length,
       waitingQueue: queueEntries.filter((e) => e.status === "waiting").length,
       liveListings: (biddingStats?.byStatus?.live || 0) + (biddingStats?.byStatus?.ending_soon || 0),
       lowStock: inventoryRes.status === "fulfilled" ? inventoryRes.value.data.lowStockCount || 0 : 0,
@@ -142,7 +154,7 @@ export default function AdminHomePage() {
   const tiles = [
     { to: "/admin/repairs", label: "New bookings", value: newBookings.length, alert: newBookings.length > 0 },
     { to: "/admin/messages", label: "Unread chats", value: unreadChatCount, alert: unreadChatCount > 0 },
-    { to: "/admin/repairs", label: "Open repairs", value: counts?.openRepairs },
+    { to: "/admin/repairs", label: "Pending / active", value: counts?.openRepairs },
     { to: "/admin/repairs", label: "Ready for pickup", value: counts?.readyPickup },
     { to: "/admin/queue", label: "Waiting in queue", value: counts?.waitingQueue },
     { to: "/costing", label: "Profit today", value: counts ? peso(counts.profitToday) : undefined, toOverride: "/admin/costing" },
@@ -232,9 +244,9 @@ export default function AdminHomePage() {
                   <a
                     href={`tel:${String(repair.contactNumber).replace(/[^+\d]/g, "")}`}
                     aria-label={`Call ${repair.contactNumber}`}
-                    className="inline-flex min-h-[52px] w-[52px] items-center justify-center rounded-full border border-emerald-300/25 bg-emerald-400/10 text-emerald-100"
+                    className="inline-flex min-h-[52px] items-center justify-center gap-1.5 rounded-full border border-emerald-300/25 bg-emerald-400/10 px-4 py-3 text-sm font-semibold text-emerald-100"
                   >
-                    <Phone size={17} />
+                    <Phone size={17} /> Call
                   </a>
                 ) : null}
               </div>
@@ -259,6 +271,26 @@ export default function AdminHomePage() {
           </Link>
         ))}
       </section>
+
+      <details className="fx-more fx-card rounded-[24px] px-4 py-2">
+        <summary className="flex min-h-[44px] items-center justify-between gap-2 text-sm font-semibold text-white">
+          <span>
+            Archives
+            <span className="ml-2 text-xs font-normal text-slate-400">
+              Completed {counts?.completedArchive ?? "…"} · Cancelled {counts?.cancelledArchive ?? "…"}
+            </span>
+          </span>
+          <ChevronDown size={16} className="fx-more-chevron text-slate-400" />
+        </summary>
+        <div className="grid grid-cols-2 gap-3 pb-3 pt-1">
+          <Link to="/admin/repairs/completed" className="inline-flex min-h-[48px] items-center justify-center gap-2 rounded-full border border-white/15 bg-white/5 px-4 py-2.5 text-sm font-semibold text-white">
+            <Archive size={15} /> Completed archive
+          </Link>
+          <Link to="/admin/repairs/cancelled" className="inline-flex min-h-[48px] items-center justify-center gap-2 rounded-full border border-white/15 bg-white/5 px-4 py-2.5 text-sm font-semibold text-white">
+            <Ban size={15} /> Cancelled archive
+          </Link>
+        </div>
+      </details>
 
       {unreadCount ? (
         <Link

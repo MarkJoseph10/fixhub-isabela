@@ -61,10 +61,10 @@ test("force popup UI: in-app Updating progress then Install, never external brow
   assert.match(read("frontend/android/app/src/main/AndroidManifest.xml"), /REQUEST_INSTALL_PACKAGES/);
   assert.match(read("frontend/android/app/src/main/java/com/fixhub/app/MainActivity.java"), /registerPlugin\(FixHubUpdaterPlugin\.class\)/);
   // Version bump for the fixed build; minimum gate preserved.
-  assert.match(read("frontend/android/app/build.gradle"), /versionCode 15/);
-  assert.match(read("frontend/android/app/build.gradle"), /versionName "1\.2\.3"/);
-  assert.match(read("backend/src/services/storeSettingsService.js"), /androidLatestVersion: "1\.2\.3"/);
-  assert.match(read("frontend/src/context/StoreSettingsContext.jsx"), /androidLatestVersion: "1\.2\.3"/);
+  assert.match(read("frontend/android/app/build.gradle"), /versionCode 16/);
+  assert.match(read("frontend/android/app/build.gradle"), /versionName "1\.2\.4"/);
+  assert.match(read("backend/src/services/storeSettingsService.js"), /androidLatestVersion: "1\.2\.4"/);
+  assert.match(read("frontend/src/context/StoreSettingsContext.jsx"), /androidLatestVersion: "1\.2\.4"/);
   const banner = read("frontend/src/components/layout/WebUpdateBanner.jsx");
   assert.match(banner, /A newer FixHub version is ready/);
   assert.match(banner, /window\.location\.reload\(\)/);
@@ -119,7 +119,7 @@ test("admin settings API: minimum/latest validated, public payload exposes gate"
     const pub = await request("GET", "/settings/public");
     assert.equal(pub.status, 200, pub.text);
     assert.equal(pub.json.mobileApp.androidMinimumVersion, "1.2.0");
-    assert.equal(pub.json.mobileApp.androidLatestVersion, "1.2.3");
+    assert.equal(pub.json.mobileApp.androidLatestVersion, "1.2.4");
 
     // In-app updater contract: metadata pins size+SHA-256 of the exact
     // served bytes, and Range resumes a partial download (206).

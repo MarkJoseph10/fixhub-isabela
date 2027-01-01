@@ -96,15 +96,15 @@ test("phone scroll perf: cheaper blur/shadow, paused live background", async () 
   assert.match(bg, /addEventListener\("scroll", onScroll, \{ passive: true, capture: true \}\)/);
 });
 
-test("v1.2.3 manifests agree, minimum gate preserved", async () => {
+test("v1.2.4 manifests agree, minimum gate preserved", async () => {
   const gradle = await read("../../frontend/android/app/build.gradle");
-  assert.match(gradle, /versionCode 15/);
-  assert.match(gradle, /versionName "1\.2\.3"/);
+  assert.match(gradle, /versionCode 16/);
+  assert.match(gradle, /versionName "1\.2\.4"/);
   const manual = await read("../../frontend/android/manual-apk-build.py");
-  assert.match(manual, /"--version-code", "15", "--version-name", "1\.2\.3"/);
+  assert.match(manual, /"--version-code", "16", "--version-name", "1\.2\.4"/);
   const download = await read("../../frontend/src/utils/androidDownload.js");
-  assert.match(download, /ANDROID_APP_VERSION = "1\.2\.3"/);
+  assert.match(download, /ANDROID_APP_VERSION = "1\.2\.4"/);
   const settings = await read("../src/services/storeSettingsService.js");
-  assert.match(settings, /androidLatestVersion: "1\.2\.3"/);
+  assert.match(settings, /androidLatestVersion: "1\.2\.4"/);
   assert.match(settings, /androidMinimumVersion: "1\.2\.0"/);
 });

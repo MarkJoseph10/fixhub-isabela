@@ -18,7 +18,7 @@ export default function MobileBottomNav() {
         { label: "Repairs", to: "/admin/repairs", icon: Wrench },
         { label: "Bidding", to: "/admin/bidding", icon: Gavel },
         { label: "Messages", to: "/admin/messages", icon: CircleHelp, badge: unreadChatCount },
-        { label: "Alerts", to: "/notifications", icon: Bell, badge: unreadCount }
+        { label: "Profile", to: "/profile", icon: UserRound }
       ]
     : [
         { label: "Home", to: "/", icon: Home },

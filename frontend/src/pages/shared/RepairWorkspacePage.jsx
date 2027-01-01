@@ -1,5 +1,8 @@
 import {
   AlertTriangle,
+  Archive,
+  ArchiveRestore,
+  Ban,
   ArrowUpRight,
   Boxes,
   CalendarRange,
@@ -67,8 +70,13 @@ import { resolveMediaUrl } from "../../utils/media";
 import { compressImageFiles } from "../../utils/imageCompress";
 import RepairInlineChat from "../../components/chat/RepairInlineChat";
 import {
+  REPAIR_ARCHIVE_GROUPS,
   REPAIR_ATTACHMENT_GROUPS,
   REPAIR_STATUS_OPTIONS,
+  countRepairsByArchiveGroup,
+  getRepairArchiveGroup,
+  getRepairReopenStatus,
+  isArchivedRepairStatus,
   formatRepairDateTime,
   getRepairPaymentLabel,
   getRepairScheduleLabel,
@@ -78,7 +86,6 @@ import {
   getRepairWaitingBadge
 } from "../../utils/repairs";
 
-const statusFilterOptions = [{ value: "all", label: "All statuses" }, ...REPAIR_STATUS_OPTIONS];
 const paymentStatusOptions = [
   { value: "unpaid", label: "Unpaid" },
   { value: "pending", label: "Pending" },
@@ -526,43 +533,6 @@ function SectionCard({ eyebrow, title, description, actions, children, sectionId
   );
 }
 
-function MetricCard({ label, value, hint, icon: Icon, active = false, onClick }) {
-  const isNativeApp = Capacitor.isNativePlatform();
-  const cardClassName = classNames(
-    "glass-panel shadow-ambient",
-    isNativeApp ? "rounded-[20px] p-3" : "rounded-[26px] p-4",
-    onClick ? "text-left transition hover:bg-white/10" : "",
-    active ? "border border-brand-400/40 bg-brand-500/10" : ""
-  );
-  const content = (
-    <div className="flex items-start justify-between gap-3">
-      <div className="min-w-0">
-        <p className="text-[11px] font-bold uppercase tracking-[0.14em] text-slate-400">{label}</p>
-        <p className={classNames("mt-3 font-semibold text-white", isNativeApp ? "text-2xl" : "text-3xl")}>{value}</p>
-        <p className={classNames("mt-2 text-slate-400", isNativeApp ? "text-xs" : "text-sm")}>{hint}</p>
-      </div>
-      <div
-        className={classNames(
-          "inline-flex shrink-0 items-center justify-center rounded-2xl border border-white/10 bg-white/5 text-slate-200",
-          isNativeApp ? "h-10 w-10" : "h-12 w-12"
-        )}
-      >
-        <Icon size={isNativeApp ? 16 : 18} />
-      </div>
-    </div>
-  );
-
-  if (onClick) {
-    return (
-      <button type="button" onClick={onClick} className={cardClassName}>
-        {content}
-      </button>
-    );
-  }
-
-  return <div className={cardClassName}>{content}</div>;
-}
-
 const CUSTOMER_REPAIR_STEPS = [
   { key: "pending", label: "Booking sent" },
   { key: "reviewing", label: "Estimate on the way" },
@@ -895,7 +865,7 @@ function StatusBadge({ status, label }) {
   );
 }
 
-function QueueCard({ repairRequest, isActive, onClick, isCustomerMode = false, onAccept, onMessage, accepting = false }) {
+function QueueCard({ repairRequest, isActive, onClick, isCustomerMode = false, onAccept, onMessage, onReopen, accepting = false }) {
   const isNativeApp = Capacitor.isNativePlatform();
   const flags = [
     repairRequest.queueFlags?.isUnassigned ? "Unassigned" : "",
@@ -907,6 +877,7 @@ function QueueCard({ repairRequest, isActive, onClick, isCustomerMode = false, o
   ].filter(Boolean);
 
   const isNewBooking = !isCustomerMode && repairRequest.status === "pending";
+  const isArchived = isArchivedRepairStatus(repairRequest.status);
   return (
     <div
       className={classNames(
@@ -987,19 +958,28 @@ function QueueCard({ repairRequest, isActive, onClick, isCustomerMode = false, o
           <button
             type="button"
             onClick={() => onMessage?.(repairRequest)}
-            aria-label="Message customer"
+            aria-label={isArchived ? "View chat with customer" : "Message customer"}
             className="inline-flex min-h-[48px] items-center justify-center gap-1.5 rounded-full border border-white/15 bg-white/5 px-4 py-2.5 text-sm font-semibold text-white"
           >
-            <MessageSquare size={15} /> Message
+            <MessageSquare size={15} /> {isArchived ? "View chat" : "Message"}
           </button>
           {repairRequest.contactNumber ? (
             <a
               href={`tel:${String(repairRequest.contactNumber).replace(/[^+\d]/g, "")}`}
               aria-label={`Call ${repairRequest.contactNumber}`}
-              className="inline-flex min-h-[48px] w-12 items-center justify-center rounded-full border border-emerald-300/25 bg-emerald-400/10 text-emerald-100"
+              className="inline-flex min-h-[48px] items-center justify-center gap-1.5 rounded-full border border-emerald-300/25 bg-emerald-400/10 px-4 py-2.5 text-sm font-semibold text-emerald-100"
             >
-              <Phone size={16} />
+              <Phone size={16} /> Call
             </a>
+          ) : null}
+          {isArchived ? (
+            <button
+              type="button"
+              onClick={() => onReopen?.(repairRequest)}
+              className="inline-flex min-h-[48px] flex-1 items-center justify-center gap-1.5 rounded-full border border-amber-300/30 bg-amber-400/10 px-4 py-2.5 text-sm font-bold text-amber-100"
+            >
+              <ArchiveRestore size={15} /> Reopen booking
+            </button>
           ) : null}
         </div>
       ) : (
@@ -1016,7 +996,7 @@ function QueueCard({ repairRequest, isActive, onClick, isCustomerMode = false, o
             onClick={() => onMessage?.(repairRequest)}
             className="inline-flex min-h-[48px] flex-1 items-center justify-center gap-1.5 rounded-full border border-white/15 bg-white/5 px-4 py-2.5 text-sm font-semibold text-white"
           >
-            <MessageSquare size={15} /> Message FixHub
+            <MessageSquare size={15} /> {isArchived ? "View chat" : "Message FixHub"}
           </button>
         </div>
       )}
@@ -1340,7 +1320,7 @@ function HistoryList({ title, items = [], emptyLabel = "No history yet.", tone =
   );
 }
 
-export default function RepairWorkspacePage({ mode = "customer", adminView = "", detailTab = "overview" }) {
+export default function RepairWorkspacePage({ mode = "customer", adminView = "", detailTab = "overview", listView = "pending" }) {
   const routeParams = useParams();
   const { user } = useAuth();
   const { openRepairChat } = useChat();
@@ -1376,6 +1356,40 @@ export default function RepairWorkspacePage({ mode = "customer", adminView = "",
       setBusyKey("");
     }
   }
+  // Reopen an archived booking (admin only). The backend guard only
+  // allows completed/cancelled -> reviewing/in_progress with a note,
+  // so history stays trustworthy.
+  async function handleReopenBooking() {
+    if (!reopenTarget) return;
+    const note = reopenNote.trim();
+    if (!note) {
+      setError("Add a short note why this booking is being reopened.");
+      return;
+    }
+    const target = reopenTarget;
+    setBusyKey(`reopen-${target._id}`);
+    setError("");
+    setMessage("");
+    try {
+      const { data } = await api.patch(`/repairs/${target._id}/status`, {
+        status: getRepairReopenStatus(target.status),
+        note
+      });
+      if (data.repairRequest) syncUpdatedRepair(data.repairRequest);
+      setReopenTarget(null);
+      setReopenNote("");
+      setMessage(
+        `Reopened: ${target.requestNumber || getRepairTitle(target)}. It is back in Pending bookings.`
+      );
+      if (mode === "admin" && adminView === "detail") {
+        navigate(`/admin/repairs/${target._id}/overview`);
+      }
+    } catch (requestError) {
+      setError(extractErrorMessage(requestError, "Booking could not be reopened. Try again."));
+    } finally {
+      setBusyKey("");
+    }
+  }
   const isNativeApp = Capacitor.isNativePlatform();
   const [searchParams, setSearchParams] = useSearchParams();
   const [loading, setLoading] = useState(true);
@@ -1388,9 +1402,12 @@ export default function RepairWorkspacePage({ mode = "customer", adminView = "",
   const [repairRequests, setRepairRequests] = useState([]);
   const [searchValue, setSearchValue] = useState("");
   const [statusFilter, setStatusFilter] = useState("all");
+  const [sortOrder, setSortOrder] = useState("newest");
+  const [reopenTarget, setReopenTarget] = useState(null);
+  const [reopenNote, setReopenNote] = useState("");
   const [queueView, setQueueView] = useState("all");
   const [sellerFilter, setSellerFilter] = useState("all");
-  const [bookingOpen, setBookingOpen] = useState(mode === "customer");
+  const [bookingOpen, setBookingOpen] = useState(mode === "customer" && listView === "pending");
   const [bookingForm, setBookingForm] = useState(initialBookingForm);
   const [bookingFiles, setBookingFiles] = useState([]);
   const [quoteForm, setQuoteForm] = useState(initialQuoteForm);
@@ -1423,13 +1440,38 @@ export default function RepairWorkspacePage({ mode = "customer", adminView = "",
   const isAdminDetail = isAdminMode && adminView === "detail";
   const showTab = (tab) => !isAdminDetail || detailTab === tab;
   const repairParam = isAdminDetail ? routeParams.id || "" : searchParams.get("repair") || "";
+  // Booking archives (MJ Jan 1, 2027): pending/active, completed, and
+  // cancelled are separate pages. The list only ever shows its own
+  // group, so a finished/cancelled job leaves Pending automatically.
+  const archiveGroup = REPAIR_ARCHIVE_GROUPS[listView] ? listView : "pending";
+  const isArchiveList = archiveGroup !== "pending";
+  const archiveBasePath = isAdminMode ? "/admin/repairs" : "/repairs";
+  const archiveTabs = [
+    { key: "pending", label: "Pending", to: archiveBasePath, icon: Clock3 },
+    { key: "completed", label: "Completed archive", to: `${archiveBasePath}/completed`, icon: Archive },
+    { key: "cancelled", label: "Cancelled archive", to: `${archiveBasePath}/cancelled`, icon: Ban }
+  ];
 
   const pageCopy = useMemo(() => {
     if (isAdminMode) {
+      if (archiveGroup === "completed") {
+        return {
+          eyebrow: "Completed archive",
+          title: "Completed bookings",
+          description: "Finished jobs only, kept read-only: details, chat, pictures, payment, and warranty. Reopen a booking only if the unit comes back."
+        };
+      }
+      if (archiveGroup === "cancelled") {
+        return {
+          eyebrow: "Cancelled archive",
+          title: "Cancelled bookings",
+          description: "Cancelled and rejected-quote bookings only, kept separate from completed work. Reopen one only if the customer wants to continue."
+        };
+      }
       return {
         eyebrow: "Repair control center",
-        title: "Repair requests",
-        description: "Every repair request in one list: customer contact, status, quote, schedule, and pickup. Solo shop, Aurora, Isabela."
+        title: "Pending bookings",
+        description: "Hindi pa tapos: new, accepted, diagnosis/repair, waiting parts, and ready for pickup. Completed and cancelled bookings move to their own archives."
       };
     }
     if (isSellerMode) {
@@ -1439,12 +1481,26 @@ export default function RepairWorkspacePage({ mode = "customer", adminView = "",
         description: "Handle diagnostics, send quotes, offer schedules, upload proof, and keep customers updated without losing the full service history."
       };
     }
+    if (archiveGroup === "completed") {
+      return {
+        eyebrow: "Completed archive",
+        title: "Your completed repairs",
+        description: "Finished repairs only. Open one to review the details, pictures, payment, warranty, and chat history."
+      };
+    }
+    if (archiveGroup === "cancelled") {
+      return {
+        eyebrow: "Cancelled archive",
+        title: "Your cancelled repairs",
+        description: "Cancelled bookings only, kept separate from your completed repairs. Message FixHub if you want to book again."
+      };
+    }
     return {
       eyebrow: "Repair booking",
       title: "Book a device repair and stay updated",
-      description: "Send your issue details, attach damage photos or videos, approve the quote, chat about the request, and track the full repair timeline."
+      description: "Send your issue details, attach damage photos or videos, approve the quote, chat about the request, and track the full repair timeline. Finished repairs move to the Completed archive."
     };
-  }, [isAdminMode, isSellerMode]);
+  }, [archiveGroup, isAdminMode, isSellerMode]);
 
   const selectedRepair = useMemo(
     () => repairRequests.find((repairRequest) => String(repairRequest._id) === String(repairParam)) || null,
@@ -1470,15 +1526,31 @@ export default function RepairWorkspacePage({ mode = "customer", adminView = "",
   const managedServicePoints = managedServicePointSeller?.servicePoints || [];
   const servicePointDraftEntries = useMemo(() => parseServicePoints(servicePointDraft), [servicePointDraft]);
 
+  const archiveCounts = useMemo(() => countRepairsByArchiveGroup(repairRequests), [repairRequests]);
+  const groupStatusOptions = useMemo(
+    () => [
+      { value: "all", label: archiveGroup === "pending" ? "All pending statuses" : "All statuses in this archive" },
+      ...REPAIR_STATUS_OPTIONS.filter((option) => REPAIR_ARCHIVE_GROUPS[archiveGroup].statuses.includes(option.value))
+    ],
+    [archiveGroup]
+  );
+
   const visibleRepairs = useMemo(() => {
-    return repairRequests.filter((repairRequest) => {
+    const filtered = repairRequests.filter((repairRequest) => {
+      if (getRepairArchiveGroup(repairRequest.status) !== archiveGroup) return false;
       if (!matchesRepairSearch(repairRequest, searchValue)) return false;
       if (statusFilter !== "all" && repairRequest.status !== statusFilter) return false;
       if (sellerFilter !== "all" && String(repairRequest.seller?._id || "") !== sellerFilter) return false;
-      if (!matchesQueueView(repairRequest, queueView)) return false;
+      if (archiveGroup === "pending" && !matchesQueueView(repairRequest, queueView)) return false;
       return true;
     });
-  }, [queueView, repairRequests, searchValue, sellerFilter, statusFilter]);
+    if (sortOrder === "oldest") {
+      return [...filtered].sort(
+        (left, right) => new Date(left.updatedAt || left.createdAt || 0) - new Date(right.updatedAt || right.createdAt || 0)
+      );
+    }
+    return filtered;
+  }, [archiveGroup, queueView, repairRequests, searchValue, sellerFilter, sortOrder, statusFilter]);
 
   const stats = useMemo(() => buildBookingStats(repairRequests, isCustomerMode), [isCustomerMode, repairRequests]);
   const statCards = useMemo(() => {
@@ -1486,8 +1558,11 @@ export default function RepairWorkspacePage({ mode = "customer", adminView = "",
     return meta.map((item) => ({ ...item, value: stats[item.key] || 0 }));
   }, [isAdminMode, isCustomerMode, stats]);
   const queueQuickFilters = useMemo(
-    () => [{ key: "all", label: "All", filter: "all", value: repairRequests.length }, ...statCards.filter((card) => card.filter && card.filter !== "all")],
-    [repairRequests.length, statCards]
+    () => [
+      { key: "all", label: "All pending", filter: "all", value: archiveCounts.pending },
+      ...statCards.filter((card) => card.filter && card.filter !== "all" && card.filter !== "completed")
+    ],
+    [archiveCounts.pending, statCards]
   );
 
   const attachmentGroupsForMode = useMemo(() => {
@@ -1554,9 +1629,15 @@ export default function RepairWorkspacePage({ mode = "customer", adminView = "",
     }
     if (!repairRequests.length) return;
     if (!repairParam) {
+      // Auto-open the first booking of THIS page's group only, so the
+      // Completed archive never shows a pending job in its detail pane.
+      const firstInGroup = repairRequests.find(
+        (repairRequest) => getRepairArchiveGroup(repairRequest.status) === archiveGroup
+      );
+      if (!firstInGroup) return;
       setSearchParams((current) => {
         const next = new URLSearchParams(current);
-        next.set("repair", repairRequests[0]._id);
+        next.set("repair", firstInGroup._id);
         return next;
       }, { replace: true });
       return;
@@ -1572,7 +1653,7 @@ export default function RepairWorkspacePage({ mode = "customer", adminView = "",
           setError("That repair link could not be opened. It may have been removed, or you may not have access to it.");
         });
     }
-  }, [isAdminDetail, isAdminList, isAdminMode, navigate, repairParam, repairRequests, setSearchParams]);
+  }, [archiveGroup, isAdminDetail, isAdminList, isAdminMode, navigate, repairParam, repairRequests, setSearchParams]);
 
   useEffect(() => {
     if (!selectedRepair) return;
@@ -1686,7 +1767,15 @@ export default function RepairWorkspacePage({ mode = "customer", adminView = "",
     try {
       const result = await requestFactory();
       if (result?.repairRequest) syncUpdatedRepair(result.repairRequest);
-      if (result?.message || fallbackMessage) setMessage(result?.message || fallbackMessage);
+      const baseMessage = result?.message || fallbackMessage || "";
+      const movedGroup = result?.repairRequest ? getRepairArchiveGroup(result.repairRequest.status) : "pending";
+      setMessage(
+        movedGroup === "completed"
+          ? `${baseMessage} Moved to the Completed archive.`.trim()
+          : movedGroup === "cancelled"
+            ? `${baseMessage} Moved to the Cancelled archive.`.trim()
+            : baseMessage
+      );
       return result;
     } catch (requestError) {
       setError(extractErrorMessage(requestError, fallbackMessage || "Unable to complete this repair action."));
@@ -1724,7 +1813,11 @@ export default function RepairWorkspacePage({ mode = "customer", adminView = "",
     ? null
     : visibleRepairs.length
       ? null
-      : "No repair requests match the current filters yet.";
+      : archiveGroup === "completed"
+        ? "No completed bookings match. Finished jobs appear here automatically."
+        : archiveGroup === "cancelled"
+          ? "No cancelled bookings match. Cancelled jobs appear here automatically."
+          : "No pending bookings match. New bookings appear here first.";
 
   if (loading) {
     return <LoadingScreen label="Loading repair workspace..." />;
@@ -1733,6 +1826,8 @@ export default function RepairWorkspacePage({ mode = "customer", adminView = "",
   const availableSlots = (selectedRepair?.availableSlots || []).filter((slot) => slot.status === "available");
   const canCustomerRespondQuote = Boolean(isCustomerMode && selectedRepair?.permissions?.canApproveQuote);
   const canCustomerRate = Boolean(isCustomerMode && selectedRepair?.permissions?.canRate);
+  const selectedIsArchived = Boolean(selectedRepair && isArchivedRepairStatus(selectedRepair.status));
+  const selectedArchiveGroup = selectedRepair ? getRepairArchiveGroup(selectedRepair.status) : "pending";
 
   function appendBookingFiles(incomingFiles = []) {
     if (!incomingFiles.length) return;
@@ -1898,14 +1993,16 @@ export default function RepairWorkspacePage({ mode = "customer", adminView = "",
             <div className="min-w-0">
               <p className="fx-eyebrow">{isAdminDetail ? "Repair job" : "Admin"}</p>
               <h1 className="mt-1 truncate text-2xl font-black tracking-tight text-white sm:text-3xl">
-                {isAdminDetail ? (selectedRepair ? getRepairTitle(selectedRepair) : "Repair job") : "Repairs"}
+                {isAdminDetail ? (selectedRepair ? getRepairTitle(selectedRepair) : "Repair job") : archiveGroup === "completed" ? "Completed archive" : archiveGroup === "cancelled" ? "Cancelled archive" : "Pending bookings"}
               </h1>
               <p className="mt-1 text-sm text-slate-400">
                 {isAdminDetail
                   ? selectedRepair
                     ? `${selectedRepair.requestNumber} · ${selectedRepair.customerName || selectedRepair.customer?.name || "Customer"} · ${selectedRepair.contactNumber || "no contact number"}`
                     : "Loading this repair..."
-                  : "Tap a job to open it. Each part of the job has its own page."}
+                  : archiveGroup === "pending"
+                    ? "Hindi pa tapos. Tap a job to open it; each part of the job has its own page."
+                    : "Read-only archive. Tap a job to review it, or reopen it if the unit comes back."}
               </p>
             </div>
             <div className="flex flex-wrap gap-2">
@@ -1928,7 +2025,7 @@ export default function RepairWorkspacePage({ mode = "customer", adminView = "",
           {isAdminDetail ? (
             <AdminPageNav
               backTo="/admin/repairs"
-              backLabel="All repairs"
+              backLabel="Pending bookings"
               ariaLabel="Repair job pages"
               items={[
                 ["overview", "Overview / Status"],
@@ -1955,7 +2052,7 @@ export default function RepairWorkspacePage({ mode = "customer", adminView = "",
               {refreshing ? <LoaderCircle size={15} className="animate-spin" /> : <RefreshCcw size={15} />}
               Refresh
             </button>
-            {isCustomerMode ? (
+            {isCustomerMode && archiveGroup === "pending" ? (
               <button type="button" onClick={() => setBookingOpen((current) => !current)} className={classNames("inline-flex items-center gap-2 rounded-full bg-brand-500 px-4 py-2 text-sm font-semibold text-white transition hover:bg-brand-600", isNativeApp ? "flex-1 justify-center" : "")}>
                 <Plus size={15} />
                 {bookingOpen ? "Hide booking form" : "New repair booking"}
@@ -1966,26 +2063,10 @@ export default function RepairWorkspacePage({ mode = "customer", adminView = "",
       </section>
       )}
 
-      {!isAdminMode ? (
-      <section className={classNames("grid gap-4 sm:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-6", isNativeApp ? "grid-cols-2 gap-3" : "")}>
-        {statCards.map((card) => (
-          <MetricCard
-            key={card.key}
-            label={card.label}
-            value={card.value}
-            hint={isCustomerMode ? "Updated from your repair history." : "Updated from the current repair queue."}
-            icon={card.icon}
-            active={queueView === card.filter}
-            onClick={() => setQueueView(card.filter || "all")}
-          />
-        ))}
-      </section>
-      ) : null}
-
       {error ? <div className="rounded-2xl bg-rose-500/10 px-4 py-3 text-sm text-rose-100">{error}</div> : null}
       {message ? <div className="rounded-2xl bg-emerald-500/10 px-4 py-3 text-sm text-emerald-100">{message}</div> : null}
 
-      {isCustomerMode && bookingOpen ? (
+      {isCustomerMode && archiveGroup === "pending" && bookingOpen ? (
         <SectionCard
           eyebrow="New booking"
           title="Create a repair request"
@@ -2085,13 +2166,71 @@ export default function RepairWorkspacePage({ mode = "customer", adminView = "",
         </SectionCard>
       ) : null}
 
+      {!isAdminDetail ? (
+        <nav aria-label="Booking pages" className="fx-slide-row max-w-full">
+          {archiveTabs.map(({ key, label, to, icon: Icon }) => (
+            <Link
+              key={key}
+              to={to}
+              aria-current={archiveGroup === key ? "page" : undefined}
+              className={classNames(
+                "inline-flex min-h-[48px] shrink-0 items-center gap-2 rounded-full border px-4 py-2.5 text-sm font-bold transition",
+                archiveGroup === key
+                  ? "border-brand-400/50 bg-brand-500/20 text-white"
+                  : "border-white/10 bg-white/5 text-slate-300 hover:bg-white/10"
+              )}
+            >
+              <Icon size={16} /> {label}
+              <span className="rounded-full bg-slate-950/50 px-2 py-0.5 text-xs text-slate-100">{archiveCounts[key]}</span>
+            </Link>
+          ))}
+        </nav>
+      ) : null}
+
+      {reopenTarget ? (
+        <section aria-label="Reopen booking" className="rounded-[24px] border border-amber-300/30 bg-amber-400/10 p-4">
+          <p className="font-bold text-white">Reopen {reopenTarget.requestNumber || getRepairTitle(reopenTarget)}?</p>
+          <p className="mt-1 text-sm leading-6 text-amber-100">
+            It moves back to Pending bookings ({getRepairReopenStatus(reopenTarget.status) === "in_progress" ? "repair in progress" : "for review"}).
+            The old history, payment, and warranty record stay saved.
+          </p>
+          <label className="mt-3 block space-y-2">
+            <span className="text-xs font-semibold uppercase tracking-[0.2em] text-amber-100">Reason for reopening (required)</span>
+            <input
+              value={reopenNote}
+              onChange={(event) => setReopenNote(event.target.value)}
+              placeholder="Example: warranty comeback, same issue returned"
+              className={inputClassName()}
+            />
+          </label>
+          <div className="mt-3 flex flex-wrap gap-2">
+            <button
+              type="button"
+              disabled={busyKey === `reopen-${reopenTarget._id}` || !reopenNote.trim()}
+              onClick={handleReopenBooking}
+              className="inline-flex min-h-[48px] flex-1 items-center justify-center gap-2 rounded-full bg-amber-500 px-5 py-2.5 text-sm font-bold text-white disabled:opacity-60 sm:flex-none"
+            >
+              {busyKey === `reopen-${reopenTarget._id}` ? <LoaderCircle size={15} className="animate-spin" /> : <ArchiveRestore size={15} />}
+              Confirm reopen
+            </button>
+            <button
+              type="button"
+              onClick={() => { setReopenTarget(null); setReopenNote(""); }}
+              className="inline-flex min-h-[48px] items-center justify-center rounded-full border border-white/15 bg-white/5 px-5 py-2.5 text-sm font-semibold text-white"
+            >
+              Cancel
+            </button>
+          </div>
+        </section>
+      ) : null}
+
       <div className={classNames("grid gap-6", isAdminMode ? "" : "xl:grid-cols-[340px_minmax(0,1fr)]", isNativeApp ? "gap-4" : "")}>
         {!isAdminDetail ? (
         <aside className="space-y-4">
           <SectionCard
-            eyebrow={isCustomerMode ? "Your repairs" : "Repair queue"}
-            title={isCustomerMode ? "Your repair bookings" : "Repair requests"}
-            description={isCustomerMode ? "Open a booking to see your next step, latest update, and repair desk details." : "Filter and open the exact job you want to work on."}
+            eyebrow={archiveGroup === "completed" ? "Completed archive" : archiveGroup === "cancelled" ? "Cancelled archive" : isCustomerMode ? "Your repairs" : "Pending queue"}
+            title={archiveGroup === "completed" ? "Completed bookings" : archiveGroup === "cancelled" ? "Cancelled bookings" : isCustomerMode ? "Your pending bookings" : "Pending bookings"}
+            description={archiveGroup === "pending" ? (isCustomerMode ? "Open a booking to see your next step, latest update, and repair desk details." : "New, accepted, diagnosis/repair, waiting parts, and ready for pickup only.") : "Search or filter this archive. Records are read-only; reopen only when needed."}
           >
             <div className={classNames("space-y-4", isNativeApp ? "space-y-3" : "")}>
               <label className={classNames("flex items-center gap-3 rounded-2xl border border-white/10 bg-white/5", isNativeApp ? "px-3 py-2.5" : "px-4 py-3")}>
@@ -2103,13 +2242,20 @@ export default function RepairWorkspacePage({ mode = "customer", adminView = "",
                   <div className="relative">
                     <Filter size={14} className="pointer-events-none absolute left-4 top-1/2 -translate-y-1/2 text-slate-500" />
                     <select value={statusFilter} onChange={(event) => setStatusFilter(event.target.value)} className={inputClassName("pl-11")}>
-                      {statusFilterOptions.map((option) => <option key={option.value} value={option.value}>{option.label}</option>)}
+                      {groupStatusOptions.map((option) => <option key={option.value} value={option.value}>{option.label}</option>)}
                     </select>
                   </div>
                 </Field>
+                <Field label="Sort by">
+                  <select value={sortOrder} onChange={(event) => setSortOrder(event.target.value)} className={inputClassName()}>
+                    <option value="newest">Newest first</option>
+                    <option value="oldest">Oldest first</option>
+                  </select>
+                </Field>
               </div>
+              {archiveGroup === "pending" ? (
               <div>
-                <p className="text-xs uppercase tracking-[0.24em] text-slate-500">Quick queue filters</p>
+                <p className="text-xs uppercase tracking-[0.24em] text-slate-500">Quick pending filters</p>
                 <div className="fx-slide-row mt-3">
                   {queueQuickFilters.map((filterOption) => (
                     <button
@@ -2130,6 +2276,7 @@ export default function RepairWorkspacePage({ mode = "customer", adminView = "",
                   ))}
                 </div>
               </div>
+              ) : null}
             </div>
           </SectionCard>
 
@@ -2142,6 +2289,7 @@ export default function RepairWorkspacePage({ mode = "customer", adminView = "",
                   isActive={String(repairRequest._id) === String(repairParam)}
                   onClick={() => setSelectedRepairId(repairRequest._id)}
                   onAccept={handleAcceptBooking}
+                  onReopen={(repair) => { setReopenTarget(repair); setReopenNote(""); setError(""); }}
                   accepting={busyKey === `accept-${repairRequest._id}`}
                   onMessage={(repair) => {
                     if (mode === "admin") navigate(`/admin/repairs/${repair._id}/messages`);
@@ -2160,8 +2308,68 @@ export default function RepairWorkspacePage({ mode = "customer", adminView = "",
 
         {!isAdminList ? (
         <main className={classNames("space-y-6", isNativeApp ? "space-y-4" : "")}>
+          {selectedRepair && selectedIsArchived ? (
+            <section
+              aria-label="Archived booking"
+              className={classNames(
+                "rounded-[24px] border p-4",
+                selectedArchiveGroup === "completed"
+                  ? "border-emerald-300/30 bg-emerald-400/10"
+                  : "border-rose-300/30 bg-rose-400/10"
+              )}
+            >
+              <p className="flex items-center gap-2 font-bold text-white">
+                <Archive size={16} />
+                {selectedArchiveGroup === "completed" ? "Completed archive — read-only" : "Cancelled archive — read-only"}
+              </p>
+              <p className="mt-1 text-sm leading-6 text-slate-200">
+                {selectedArchiveGroup === "completed"
+                  ? `Completed ${selectedRepair.completedAt ? formatRepairDateTime(selectedRepair.completedAt) : ""}. Details, chat, pictures, payment, and warranty stay saved here.`
+                  : `Closed ${selectedRepair.cancelledAt ? formatRepairDateTime(selectedRepair.cancelledAt) : ""}. Details and chat history stay saved here.`}
+                {isAdminMode ? " Reopen only if the unit comes back or the customer continues." : ""}
+              </p>
+              <div className="mt-3 flex flex-wrap gap-2">
+                {isAdminMode ? (
+                  <button
+                    type="button"
+                    onClick={() => { setReopenTarget(selectedRepair); setReopenNote(""); setError(""); }}
+                    className="inline-flex min-h-[48px] flex-1 items-center justify-center gap-2 rounded-full bg-amber-500 px-5 py-2.5 text-sm font-bold text-white sm:flex-none"
+                  >
+                    <ArchiveRestore size={15} /> Reopen booking
+                  </button>
+                ) : null}
+                <Link
+                  to={`${archiveBasePath}/${selectedArchiveGroup}`}
+                  className="inline-flex min-h-[48px] items-center justify-center rounded-full border border-white/15 bg-white/5 px-5 py-2.5 text-sm font-semibold text-white"
+                >
+                  Open {selectedArchiveGroup} archive
+                </Link>
+                {isAdminMode ? (
+                  <Link
+                    to={`/admin/repairs/${selectedRepair._id}/messages`}
+                    className="inline-flex min-h-[48px] items-center justify-center gap-1.5 rounded-full border border-white/15 bg-white/5 px-5 py-2.5 text-sm font-semibold text-white"
+                  >
+                    <MessageSquare size={15} /> View chat
+                  </Link>
+                ) : null}
+                {isAdminMode && selectedRepair.contactNumber ? (
+                  <a
+                    href={`tel:${String(selectedRepair.contactNumber).replace(/[^+\d]/g, "")}`}
+                    aria-label={`Call ${selectedRepair.contactNumber}`}
+                    className="inline-flex min-h-[48px] items-center justify-center gap-1.5 rounded-full border border-emerald-300/25 bg-emerald-400/10 px-5 py-2.5 text-sm font-semibold text-emerald-100"
+                  >
+                    <Phone size={15} /> Call
+                  </a>
+                ) : null}
+              </div>
+            </section>
+          ) : null}
           {selectedRepair ? (
-            <>
+            <fieldset
+              disabled={Boolean(isAdminMode && selectedIsArchived)}
+              className="m-0 min-w-0 space-y-6 border-0 p-0"
+              aria-label={isAdminMode && selectedIsArchived ? "Archived repair record, read-only" : undefined}
+            >
               {isAdminDetail && detailTab === "overview" ? (
                 <section className="fx-card rounded-[24px] p-4" aria-label="Next action">
                   <p className="fx-eyebrow">Next action</p>
@@ -2207,7 +2415,7 @@ export default function RepairWorkspacePage({ mode = "customer", adminView = "",
                         <MessageSquare size={16} /> Message customer about quote
                       </Link>
                     ) : (
-                      <span className="text-sm text-slate-300">No urgent action for this status.</span>
+                      <span className="text-sm text-slate-300">{selectedIsArchived ? "Archived — read-only. Use Reopen booking above if this job continues." : "No urgent action for this status."}</span>
                     )}
                     <Link
                       to={`/admin/repairs/${selectedRepair._id}/customer`}
@@ -2225,9 +2433,9 @@ export default function RepairWorkspacePage({ mode = "customer", adminView = "",
                       <a
                         href={`tel:${String(selectedRepair.contactNumber).replace(/[^+\d]/g, "")}`}
                         aria-label={`Call ${selectedRepair.contactNumber}`}
-                        className="inline-flex min-h-[52px] w-[52px] items-center justify-center rounded-full border border-emerald-300/25 bg-emerald-400/10 text-emerald-100"
+                        className="inline-flex min-h-[52px] items-center justify-center gap-1.5 rounded-full border border-emerald-300/25 bg-emerald-400/10 px-4 py-3 text-sm font-semibold text-emerald-100"
                       >
-                        <Phone size={17} />
+                        <Phone size={17} /> Call
                       </a>
                     ) : null}
                   </div>
@@ -3542,7 +3750,7 @@ export default function RepairWorkspacePage({ mode = "customer", adminView = "",
                   ) : null}
                 </div>
               </div>
-            </>
+            </fieldset>
           ) : (
             <SectionCard eyebrow="Repair detail" title={isAdminDetail ? "Repair not found" : "Choose a repair request"} description={isAdminDetail ? "This repair may have been removed, or the link is wrong." : "Open a repair request from the queue to see the quote, chat, schedule, attachments, and admin controls."}>
               <div className="rounded-[28px] border border-dashed border-white/10 px-6 py-16 text-center text-sm text-slate-400">

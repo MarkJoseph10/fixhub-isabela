@@ -1,10 +1,11 @@
-import { Boxes, Megaphone, Calculator, Clock3, Download, Gavel, Home, MessageSquare, Settings2, Ticket, TrendingUp, Users, Wrench } from "lucide-react";
+import { Archive, Ban, Boxes, Megaphone, Calculator, Clock3, Download, Gavel, Home, MessageSquare, Settings2, Ticket, TrendingUp, Users, Wrench } from "lucide-react";
 import { NavLink } from "react-router-dom";
 import { useStoreSettings } from "../../context/StoreSettingsContext";
 import { useChat } from "../../context/ChatContext";
 import { useNotifications } from "../../context/NotificationContext";
 import { resolveMediaUrl } from "../../utils/media";
 import FixHubLogo from "../common/FixHubLogo";
+import AccountCard from "./AccountCard";
 import { ThemeGrid } from "./ThemePicker";
 
 // Admin IA (Dec 31, 2026): grouped menu matching the Admin home groups.
@@ -14,7 +15,9 @@ const groups = [
     title: "Work today",
     links: [
       { to: "/admin", label: "Admin home", icon: Home, end: true },
-      { to: "/admin/repairs", label: "Repairs", icon: Wrench },
+      { to: "/admin/repairs", label: "Pending bookings", icon: Wrench, end: true },
+      { to: "/admin/repairs/completed", label: "Completed archive", icon: Archive },
+      { to: "/admin/repairs/cancelled", label: "Cancelled archive", icon: Ban },
       { to: "/admin/queue", label: "Walk-in queue", icon: Ticket },
       { to: "/admin/bidding", label: "Bidding", icon: Gavel },
       { to: "/admin/messages", label: "Messages", icon: MessageSquare },
@@ -84,6 +87,9 @@ export default function AdminSidebar({ onNavigate }) {
           </nav>
         </div>
       ))}
+      <div className="mt-5 border-t pt-4" style={{ borderColor: "var(--fx-line)" }}>
+        <AccountCard onNavigate={onNavigate} />
+      </div>
       <div className="mt-5 border-t pt-4" style={{ borderColor: "var(--fx-line)" }}>
         <p className="fx-eyebrow mb-3 px-1">Theme</p>
         <ThemeGrid />

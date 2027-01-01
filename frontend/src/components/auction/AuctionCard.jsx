@@ -228,10 +228,10 @@ function AuctionCard({ auction, offsetMs = 0, watched = false, onToggleWatch, al
             type="button"
             onClick={handleShare}
             aria-label="Share listing"
-            className="fx-icon-btn !h-auto min-h-11 !w-11 shrink-0"
+            className="inline-flex min-h-11 shrink-0 items-center justify-center gap-1.5 rounded-full border border-white/15 bg-white/5 px-4 py-2 text-sm font-semibold text-white"
             title="Share link"
           >
-            <Share2 size={17} />
+            <Share2 size={16} /> Share
           </button>
         </div>
         {shareNote ? <p className="text-xs font-medium text-emerald-200">{shareNote}</p> : null}

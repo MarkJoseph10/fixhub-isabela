@@ -1,11 +1,10 @@
-import { ArrowLeft, Bell, MessageSquare } from "lucide-react";
+import { ArrowLeft, Bell, MessageSquare, UserRound } from "lucide-react";
 import { Link, useLocation, useNavigate } from "react-router-dom";
 import { useAuth } from "../../context/AuthContext";
 import { useStoreSettings } from "../../context/StoreSettingsContext";
 import { useChat } from "../../context/ChatContext";
 import { useNotifications } from "../../context/NotificationContext";
 import { FixHubMark } from "../common/FixHubLogo";
-import ThemePicker from "./ThemePicker";
 
 // Phase 2 repair-only native header.
 function getRouteMeta(pathname, storeName) {
@@ -25,8 +24,12 @@ function getRouteMeta(pathname, storeName) {
   if (pathname === "/privacy-policy") return { title: "Privacy policy", subtitle: "How your data is handled" };
   if (pathname === "/terms") return { title: "Terms", subtitle: "Shop terms" };
   if (pathname === "/admin") return { title: "Admin home", subtitle: "What needs doing" };
+  if (pathname === "/admin/repairs/completed") return { title: "Completed archive", subtitle: "Finished jobs, read-only" };
+  if (pathname === "/admin/repairs/cancelled") return { title: "Cancelled archive", subtitle: "Cancelled jobs, read-only" };
   if (pathname.startsWith("/admin/repairs/")) return { title: "Repair job", subtitle: "One page per job task" };
-  if (pathname.startsWith("/admin/repairs")) return { title: "Repairs", subtitle: "Tap a job to open it" };
+  if (pathname.startsWith("/admin/repairs")) return { title: "Pending bookings", subtitle: "Hindi pa tapos, tap a job" };
+  if (pathname === "/repairs/completed") return { title: "Completed archive", subtitle: "Your finished repairs" };
+  if (pathname === "/repairs/cancelled") return { title: "Cancelled archive", subtitle: "Your cancelled repairs" };
   if (pathname.startsWith("/admin/bidding")) return { title: "Bidding admin", subtitle: "Listings, bids, winner" };
   if (pathname.startsWith("/admin/settings")) return { title: "Settings", subtitle: "Shop, payment, warranty, app" };
   if (pathname.startsWith("/admin")) return { title: "Admin", subtitle: "Repair shop" };
@@ -65,7 +68,6 @@ export default function NativeAppHeader() {
           <p className="truncate text-sm font-bold">{meta.title}</p>
           <p className="fx-dim truncate text-xs">{meta.subtitle}</p>
         </div>
-        <ThemePicker />
         {user ? (
           <>
             <Link
@@ -84,8 +86,19 @@ export default function NativeAppHeader() {
               <Bell size={18} />
               {unreadCount ? <span className="fx-icon-badge">{unreadCount > 9 ? "9+" : unreadCount}</span> : null}
             </Link>
+            <Link
+              to="/profile"
+              aria-label={`Profile, ${user.name || "your account"}${isAdmin ? ", admin" : ""}`}
+              className="fx-btn-ghost inline-flex min-h-[44px] shrink-0 !px-3 !py-2 text-sm"
+            >
+              <UserRound size={15} /> Profile
+            </Link>
           </>
-        ) : null}
+        ) : (
+          <Link to="/auth" className="fx-btn-primary inline-flex min-h-[44px] shrink-0 !px-4 !py-2 text-sm">
+            Log in
+          </Link>
+        )}
       </div>
     </header>
   );

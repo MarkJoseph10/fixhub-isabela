@@ -1,4 +1,4 @@
-import { peso } from "./commerce";
+import { peso } from "./commerce.js";
 
 export const REPAIR_STATUS_OPTIONS = [
   { value: "pending", label: "Pending" },
@@ -13,6 +13,45 @@ export const REPAIR_STATUS_OPTIONS = [
   { value: "completed", label: "Completed" },
   { value: "cancelled", label: "Cancelled" }
 ];
+
+// Booking archives (MJ Jan 1, 2027): pending/active work, completed
+// archive, and cancelled archive are separate pages. Grouping is by
+// status only, so finishing or cancelling a job moves it out of the
+// pending list automatically. A rejected quote is closed work, so it
+// lives in the cancelled archive (its own filter keeps it distinct).
+export const REPAIR_ARCHIVE_GROUPS = {
+  pending: {
+    key: "pending",
+    label: "Pending",
+    statuses: ["pending", "reviewing", "quoted", "approved", "scheduled", "in_progress", "waiting_parts", "ready_for_pickup"]
+  },
+  completed: { key: "completed", label: "Completed archive", statuses: ["completed"] },
+  cancelled: { key: "cancelled", label: "Cancelled archive", statuses: ["cancelled", "rejected"] }
+};
+
+export function getRepairArchiveGroup(status = "") {
+  const value = String(status || "").toLowerCase();
+  if (REPAIR_ARCHIVE_GROUPS.completed.statuses.includes(value)) return "completed";
+  if (REPAIR_ARCHIVE_GROUPS.cancelled.statuses.includes(value)) return "cancelled";
+  return "pending";
+}
+
+export function isArchivedRepairStatus(status = "") {
+  return getRepairArchiveGroup(status) !== "pending";
+}
+
+// Reopen target: a completed job comes back as active repair work
+// (warranty comeback); a cancelled/rejected booking goes back to
+// review so it is checked before any work starts again.
+export function getRepairReopenStatus(status = "") {
+  return String(status || "").toLowerCase() === "completed" ? "in_progress" : "reviewing";
+}
+
+export function countRepairsByArchiveGroup(items = []) {
+  const counts = { pending: 0, completed: 0, cancelled: 0 };
+  for (const item of items || []) counts[getRepairArchiveGroup(item?.status)] += 1;
+  return counts;
+}
 
 export const REPAIR_ATTACHMENT_GROUPS = [
   { key: "reportedIssue", label: "Issue media", uploadCategory: "reported_issue" },

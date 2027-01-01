@@ -256,7 +256,7 @@ test("frontend routes and nav expose repair only; old shop URLs redirect", () =>
   assert.match(app, /path="\/track-repair"/);
   assert.match(app, /path="\/seller\/\*" element=\{redirect\("\/repairs"\)\}/);
   assert.match(app, /path="\/admin" element=\{<LazyBoundary label="Loading admin home\.\.\."><AdminHomePage \/>/);
-  assert.match(app, /path="\/admin\/repairs" element=\{<LazyBoundary label="Loading repairs\.\.\."><AdminRepairsPage view="list" \/>/);
+  assert.match(app, /path="\/admin\/repairs" element=\{<LazyBoundary label="Loading pending bookings\.\.\."><AdminRepairsPage view="list" listView="pending" \/>/);
 
   for (const file of [
     "frontend/src/components/layout/Navbar.jsx",

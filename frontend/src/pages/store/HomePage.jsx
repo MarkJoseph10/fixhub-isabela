@@ -322,7 +322,7 @@ apiErrorMessage(requestError, "Your request was not sent. Please check your conn
                 href={facebookUrl}
                 target="_blank"
                 rel="noreferrer"
-                className="fx-btn-ghost hidden sm:inline-flex"
+                className="fx-btn-ghost inline-flex min-h-11 flex-1 !px-4 sm:flex-none sm:!px-6"
               >
                 Facebook Page
               </a>

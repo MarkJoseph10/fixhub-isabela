@@ -16,7 +16,7 @@ const DAY = 86400000;
 
 test("pure: min duration, requireAccount, identity, honeypot/timing, anti-snipe", async () => {
   const svc = await import("../src/services/auctionService.js");
-  const start = new Date("2027-01-01T00:00:00Z");
+  const start = new Date(Date.now() + DAY); // relative: fixed dates rot
 
   // 1-minute / 1-hour live listings are rejected; draft may be short;
   // exactly 24 hours live is allowed.

@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { Link, NavLink, useNavigate } from "react-router-dom";
 import { Capacitor } from "@capacitor/core";
-import { Menu, X } from "lucide-react";
+import { Menu, UserRound, X } from "lucide-react";
 import NotificationBell from "./NotificationBell";
 import ThemePicker from "./ThemePicker";
 import FixHubLogo from "../common/FixHubLogo";
@@ -39,7 +39,7 @@ export default function Navbar() {
   async function handleLogout() {
     setMenuOpen(false);
     await logout();
-    navigate("/");
+    navigate("/auth");
   }
 
   return (
@@ -72,20 +72,21 @@ export default function Navbar() {
           </nav>
 
           <div className="ml-auto flex shrink-0 items-center gap-2 lg:ml-0">
-            <ThemePicker />
+            <span className="hidden md:inline-flex"><ThemePicker /></span>
             {user ? <NotificationBell /> : null}
             {user ? (
               <>
                 <Link
                   to="/profile"
-                  className="fx-btn-ghost hidden !px-4 !py-2 md:inline-flex"
+                  aria-label={`Profile, ${user.name || "your account"}${isAdmin ? ", admin" : ""}`}
+                  className="fx-btn-ghost hidden min-h-[44px] !px-3.5 !py-2 lg:inline-flex"
                 >
-                  {user.name?.split(" ")[0] || "Profile"}
+                  <UserRound size={15} /> Profile
                 </Link>
                 <button
                   type="button"
                   onClick={handleLogout}
-                  className="fx-btn-ghost hidden !px-4 !py-2 md:inline-flex"
+                  className="fx-btn-ghost hidden min-h-[44px] !px-3.5 !py-2 font-bold text-rose-100 lg:inline-flex"
                 >
                   Log out
                 </button>
@@ -93,7 +94,7 @@ export default function Navbar() {
             ) : (
               <Link
                 to="/auth"
-                className="fx-btn-primary hidden !px-5 !py-2 md:inline-flex"
+                className="fx-btn-primary hidden min-h-[44px] !px-4 !py-2 lg:inline-flex"
               >
                 Log in
               </Link>
@@ -103,11 +104,39 @@ export default function Navbar() {
               onClick={() => setMenuOpen((current) => !current)}
               aria-label={menuOpen ? "Close menu" : "Open menu"}
               aria-expanded={menuOpen}
-              className="fx-icon-btn lg:hidden"
+              className="fx-btn-ghost inline-flex min-h-[44px] !px-3.5 !py-2 lg:hidden"
             >
-              {menuOpen ? <X size={18} /> : <Menu size={18} />}
+              {menuOpen ? <X size={16} /> : <Menu size={16} />} Menu
             </button>
           </div>
+        </div>
+
+        {/* Phone account row: Profile + Log out always visible and
+            labeled, never squeezed into the logo row or hidden in
+            the menu. Desktop keeps them in the top bar. */}
+        <div className="mt-2 flex gap-2 lg:hidden">
+          {user ? (
+            <>
+              <Link
+                to="/profile"
+                aria-label={`Profile, ${user.name || "your account"}${isAdmin ? ", admin" : ""}`}
+                className="fx-btn-ghost inline-flex min-h-[48px] flex-1 !py-2.5"
+              >
+                <UserRound size={15} /> Profile
+              </Link>
+              <button
+                type="button"
+                onClick={handleLogout}
+                className="fx-btn-ghost inline-flex min-h-[48px] flex-1 !py-2.5 font-bold text-rose-100"
+              >
+                Log out
+              </button>
+            </>
+          ) : (
+            <Link to="/auth" className="fx-btn-primary inline-flex min-h-[48px] flex-1 !py-2.5">
+              Log in / Create account
+            </Link>
+          )}
         </div>
 
         {menuOpen ? (
@@ -131,13 +160,20 @@ export default function Navbar() {
             </NavLink>
             {user ? (
               <>
+                <p className="px-3 pb-1 pt-2 text-xs text-slate-400">
+                  Signed in as <span className="font-semibold text-white">{user.name || "FixHub user"}</span>
+                  {isAdmin ? " · Admin" : " · Customer"}
+                </p>
                 <NavLink to="/profile" onClick={() => setMenuOpen(false)} className={navPillClass}>
-                  My profile
+                  Profile
+                </NavLink>
+                <NavLink to={isAdmin ? "/admin/settings" : "/profile#account-settings"} onClick={() => setMenuOpen(false)} className={navPillClass}>
+                  {isAdmin ? "Shop settings" : "Account settings"}
                 </NavLink>
                 <button
                   type="button"
                   onClick={handleLogout}
-                  className="fx-nav-pill text-left"
+                  className="fx-nav-pill min-h-[48px] text-left font-bold text-rose-100"
                 >
                   Log out
                 </button>

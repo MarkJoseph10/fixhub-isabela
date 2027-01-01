@@ -3,6 +3,28 @@ import { Preferences } from "@capacitor/preferences";
 
 export const AUTH_TOKEN_KEY = "fixhub-token";
 
+// Private per-account data cleared on log out (MJ Jan 1, 2027), so the
+// next person on this phone/browser never sees the last account's
+// guest repair session, cart, recent items, or guest bid identity.
+// Kept on purpose: theme, public shop settings cache, watchlist
+// listing ids, and update/install dismissals (not private).
+export const PRIVATE_LOCAL_KEYS = [
+  "fixhub-guest-repair",
+  "fixhub-cart",
+  "fixhub-cart-selected",
+  "fixhub-recently-viewed",
+  "fixhub-bidding-my-bids",
+  "fixhub-bidding-guest"
+];
+
+export function clearPrivateLocalData() {
+  if (!canUseWindow()) return;
+  for (const key of PRIVATE_LOCAL_KEYS) {
+    try { window.localStorage.removeItem(key); } catch { /* storage unavailable */ }
+  }
+  try { window.sessionStorage.clear(); } catch { /* storage unavailable */ }
+}
+
 function canUseWindow() {
   return typeof window !== "undefined";
 }
