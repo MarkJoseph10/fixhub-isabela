@@ -255,3 +255,48 @@ export const markAllGuestNotificationsRead = asyncHandler(async (req, res) => {
     modifiedCount: result.modifiedCount ?? result.nModified ?? 0
   });
 });
+
+// Guest contact-thread notifications: addressed to one conversation,
+// opened with that thread's private access token only.
+export const getGuestContactNotifications = asyncHandler(async (req, res) => {
+  const limit = Math.min(50, Math.max(1, Number(req.query.limit || 20)));
+  const filter = { recipientConversation: req.guestContact.conversationId };
+  const [notifications, unreadCount] = await Promise.all([
+    Notification.find(filter).sort({ createdAt: -1 }).limit(limit),
+    Notification.countDocuments({ ...filter, readAt: null })
+  ]);
+  res.json({
+    notifications: notifications.map(serializeNotification),
+    unreadCount,
+    total: notifications.length
+  });
+});
+
+export const markGuestContactNotificationRead = asyncHandler(async (req, res) => {
+  const notification = await Notification.findById(req.params.id);
+  if (
+    !notification
+    || String(notification.recipientConversation || "") !== String(req.guestContact.conversationId)
+  ) {
+    throw new ApiError(404, "Notification not found");
+  }
+  if (!notification.readAt) {
+    notification.readAt = new Date();
+    await notification.save();
+  }
+  res.json({
+    message: "Notification marked as read",
+    notification: serializeNotification(notification)
+  });
+});
+
+export const markAllGuestContactNotificationsRead = asyncHandler(async (req, res) => {
+  const result = await Notification.updateMany(
+    { recipientConversation: req.guestContact.conversationId, readAt: null },
+    { $set: { readAt: new Date() } }
+  );
+  res.json({
+    message: "All notifications marked as read",
+    modifiedCount: result.modifiedCount ?? result.nModified ?? 0
+  });
+});

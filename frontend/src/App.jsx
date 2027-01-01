@@ -40,6 +40,7 @@ const AuthPage = lazy(() => import("./pages/store/AuthPage"));
 const FacebookAuthCallbackPage = lazy(() => import("./pages/store/FacebookAuthCallbackPage"));
 const GoogleAuthCallbackPage = lazy(() => import("./pages/store/GoogleAuthCallbackPage"));
 const ContactPage = lazy(() => import("./pages/store/ContactPage"));
+const GuestContactThreadPage = lazy(() => import("./pages/store/GuestContactThreadPage"));
 const HomePage = lazy(() => import("./pages/store/HomePage"));
 const TrackRepairPage = lazy(() => import("./pages/store/TrackRepairPage"));
 const EstimatePage = lazy(() => import("./pages/store/EstimatePage"));
@@ -107,7 +108,7 @@ const redirect = (to) => <Navigate to={to} replace />;
 
 export default function App() {
   return (
-    <div className="relative isolate min-h-screen">
+    <div className="relative isolate min-h-[100dvh]">
       <BrandingBackground />
       <div className="relative z-10">
         {Capacitor.isNativePlatform() ? (
@@ -156,6 +157,7 @@ export default function App() {
               <Route path="/bidding/:id" element={<LazyBoundary label="Loading bidding listing..."><BiddingDetailPage /></LazyBoundary>} />
               <Route path="/bidding-rules" element={<LazyBoundary label="Loading bidding rules..."><BiddingRulesPage /></LazyBoundary>} />
               <Route path="/contact" element={<LazyBoundary label="Loading contact page..."><ContactPage /></LazyBoundary>} />
+              <Route path="/contact/thread" element={<LazyBoundary label="Loading your conversation..."><GuestContactThreadPage /></LazyBoundary>} />
               <Route path="/privacy-policy" element={<LazyBoundary label="Loading privacy policy..."><PrivacyPolicyPage /></LazyBoundary>} />
               <Route path="/terms" element={<LazyBoundary label="Loading terms..."><TermsPage /></LazyBoundary>} />
               <Route path="/auth" element={<LazyBoundary label="Loading sign in..."><AuthPage /></LazyBoundary>} />

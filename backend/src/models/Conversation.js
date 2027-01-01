@@ -200,6 +200,27 @@ const conversationSchema = new Schema(
       default: "",
       trim: true
     },
+    // Private guest access link for a contact thread (no account):
+    // only the SHA-256 hash of the token is stored, never the token
+    // itself. Expires, and revoking (or recovery rotating it) kills
+    // the old link. Never serialized to any client.
+    guestAccessTokenHash: {
+      type: String,
+      default: "",
+      trim: true
+    },
+    guestAccessTokenIssuedAt: {
+      type: Date,
+      default: null
+    },
+    guestAccessTokenExpiresAt: {
+      type: Date,
+      default: null
+    },
+    guestAccessTokenRevokedAt: {
+      type: Date,
+      default: null
+    },
     seller: {
       type: ObjectId,
       ref: "User",

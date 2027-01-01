@@ -242,6 +242,11 @@ create index if not exists conversations_context_status_idx on fixhub.conversati
 create index if not exists conversations_last_message_at_idx on fixhub.conversations ((data->>'lastMessageAt') desc);
 create index if not exists notifications_recipient_user_idx on fixhub.notifications ((data->>'recipientUser'));
 create index if not exists notifications_recipient_role_idx on fixhub.notifications ((data->>'recipientRole'));
+create index if not exists notifications_recipient_repair_idx on fixhub.notifications ((data->>'recipientRepair'));
+create index if not exists notifications_recipient_conversation_idx on fixhub.notifications ((data->>'recipientConversation'));
+create index if not exists conversations_contact_reference_idx on fixhub.conversations ((data->>'contactReference'));
+create index if not exists conversations_guest_access_token_hash_idx on fixhub.conversations ((data->>'guestAccessTokenHash'));
+create index if not exists contact_messages_reference_idx on fixhub.contact_messages ((data->>'reference'));
 create index if not exists notifications_created_at_idx on fixhub.notifications (created_at desc);
 create index if not exists reviews_product_idx on fixhub.reviews ((data->>'product'));
 create index if not exists reviews_user_idx on fixhub.reviews ((data->>'user'));

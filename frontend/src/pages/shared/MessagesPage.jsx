@@ -50,7 +50,7 @@ function peerOf(conversation, user) {
       online: Boolean(conversation.customer?.presence?.isOnline),
       presenceLabel:
         conversation.contextType === "contact"
-          ? ["Contact form", conversation.customer?.email, conversation.guestContact].filter(Boolean).join(" · ")
+          ? ["Contact form", conversation.contactReference, conversation.customer?.email, conversation.guestContact].filter(Boolean).join(" · ")
           : conversation.isGuest
             ? "Guest booking"
             : conversation.customer?.presence?.label || ""

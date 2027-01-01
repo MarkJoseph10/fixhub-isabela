@@ -8,6 +8,7 @@ import {
   getMyConversations,
   getConversationUnreadCount,
   getGuestConversation,
+  adminRevokeGuestContactAccess,
   heartbeatConversationPresence,
   markGuestConversationRead,
   sendGuestConversationMessage,
@@ -50,5 +51,6 @@ router.post("/:id/report", protect, reportConversation);
 router.post("/:id/block", protect, blockConversation);
 router.post("/:id/unblock", protect, unblockConversation);
 router.post("/:id/resolve", protect, resolveConversation);
+router.post("/:id/guest-access/revoke", protect, adminRevokeGuestContactAccess);
 
 export default router;

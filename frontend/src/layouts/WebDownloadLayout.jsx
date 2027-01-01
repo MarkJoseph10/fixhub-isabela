@@ -38,7 +38,7 @@ export default function WebDownloadLayout() {
   const accountLabel = user?.role === "admin" ? "Admin repairs" : "My repairs";
 
   return (
-    <div className="min-h-screen">
+    <div className="min-h-[100dvh]">
       <header className="page-shell pt-4 sm:pt-6">
         <div className="glass-panel rounded-[28px] border border-white/10 px-4 py-4 shadow-ambient sm:px-5">
           <div className="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">

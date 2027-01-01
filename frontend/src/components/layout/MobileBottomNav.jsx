@@ -1,15 +1,17 @@
 import { Link, useLocation } from "react-router-dom";
 import { Capacitor } from "@capacitor/core";
-import { Bell, CircleHelp, Gavel, Home, SearchCheck, UserRound, Wrench } from "lucide-react";
+import { Bell, CircleHelp, Gavel, Home, MessageSquare, SearchCheck, UserRound, Wrench } from "lucide-react";
 import { useAuth } from "../../context/AuthContext";
 import { useNotifications } from "../../context/NotificationContext";
 import { useChat } from "../../context/ChatContext";
+import useGuestContactUnread from "../../hooks/useGuestContactUnread";
 
 // Phase 2 repair-only bottom nav. Every tab opens a real page.
 export default function MobileBottomNav() {
   const { user, isAdmin } = useAuth();
   const { unreadCount } = useNotifications();
   const { unreadChatCount } = useChat();
+  const { unread: guestContactUnread, hasThreads: hasGuestContactThreads } = useGuestContactUnread();
   const location = useLocation();
 
   const tabs = isAdmin
@@ -26,7 +28,9 @@ export default function MobileBottomNav() {
         { label: "Track", to: "/track-repair", icon: SearchCheck },
         user
           ? { label: "Alerts", to: "/notifications", icon: Bell, badge: unreadCount }
-          : { label: "Repair", to: "/?book=1", icon: Wrench },
+          : hasGuestContactThreads
+            ? { label: "Replies", to: "/contact", icon: MessageSquare, badge: guestContactUnread }
+            : { label: "Repair", to: "/?book=1", icon: Wrench },
         { label: "Profile", to: user ? "/profile" : "/auth", icon: UserRound }
       ];
 

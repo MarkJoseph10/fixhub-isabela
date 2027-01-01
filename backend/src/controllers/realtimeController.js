@@ -43,3 +43,13 @@ export const createGuestRealtimeTicket = asyncHandler(async (req, res) => {
   });
   res.json({ ticket, expiresInSeconds });
 });
+
+// Guest contact realtime: same one-time ticket flow, identity scoped
+// to the single contact conversation from the private access token.
+export const createGuestContactRealtimeTicket = asyncHandler(async (req, res) => {
+  const { ticket, expiresInSeconds } = issueRealtimeTicket({
+    userId: `guest-contact:${req.guestContact.conversationId}`,
+    role: "customer"
+  });
+  res.json({ ticket, expiresInSeconds });
+});

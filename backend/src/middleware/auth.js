@@ -4,6 +4,11 @@ import { env } from "../config/env.js";
 import { ApiError } from "../utils/ApiError.js";
 import { normalizeSellerSuspensionState } from "../utils/sellerDiscipline.js";
 import { verifyGuestRepairToken } from "../services/guestRepairToken.js";
+import { Conversation } from "../models/Conversation.js";
+import {
+  hashGuestContactToken,
+  verifyGuestContactToken
+} from "../services/guestContactAccess.js";
 
 function resolveToken(req) {
   const authHeader = req.headers.authorization || "";
@@ -123,4 +128,39 @@ export function protectGuestRepair(req, _, next) {
   }
   req.guestRepair = identity;
   next();
+}
+
+// Guest contact thread: Bearer private access token issued at contact
+// submit (or by reference + email/contact recovery). Only its hash is
+// stored; expiry/revocation are checked on every request. The token
+// opens exactly the one conversation it was issued for. Account JWTs
+// and guest repair tokens never match a stored contact-token hash.
+export async function protectGuestContact(req, _, next) {
+  const token = resolveToken(req);
+  if (!token) {
+    next(new ApiError(401, "Open your private conversation link, or recover it with your reference and email/contact number."));
+    return;
+  }
+  try {
+    const conversation = await Conversation.findOne({
+      guestAccessTokenHash: hashGuestContactToken(token)
+    });
+    if (!conversation || !verifyGuestContactToken(conversation, token)) {
+      next(new ApiError(401, "This private link is expired or no longer works. Recover your conversation with your reference and email/contact number."));
+      return;
+    }
+    // A token for thread A must never be usable to name thread B.
+    const namedId = String(req.query?.conversationId || req.body?.conversationId || "").trim();
+    if (namedId && namedId !== String(conversation._id)) {
+      next(new ApiError(404, "Conversation not found"));
+      return;
+    }
+    req.guestContact = {
+      conversationId: String(conversation._id),
+      reference: conversation.contactReference || ""
+    };
+    next();
+  } catch (error) {
+    next(error);
+  }
 }

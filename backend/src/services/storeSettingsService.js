@@ -141,7 +141,7 @@ const defaultSettings = {
     appealResolved: true
   },
   mobileApp: {
-    androidLatestVersion: "1.2.4",
+    androidLatestVersion: "1.2.6",
     androidMinimumVersion: "1.2.0",
     androidUpdateUrl: "",
     androidUpdateMessage: ""
@@ -551,7 +551,7 @@ export function serializeStoreSettings(settings) {
     },
     mobileApp: {
       // Never report an older APK than this build ships: a saved
-      // 1.1.6 in the DB must not hide the 1.2.4 release.
+      // 1.1.6 in the DB must not hide the 1.2.6 release.
       androidLatestVersion: [settings.mobileApp?.androidLatestVersion, defaultSettings.mobileApp.androidLatestVersion]
         .filter(Boolean)
         .sort((a, b) => {

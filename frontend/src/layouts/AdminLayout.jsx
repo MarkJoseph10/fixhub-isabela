@@ -129,7 +129,7 @@ export default function AdminLayout() {
 
         <div className="grid gap-6 lg:grid-cols-[280px_minmax(0,1fr)] 2xl:grid-cols-[320px_minmax(0,1fr)]">
           <div className="hidden lg:block">
-            <div className="sticky top-24 max-h-[calc(100vh-7rem)] fx-scroll overflow-y-auto pr-1">
+            <div className="sticky top-24 max-h-[calc(100dvh-7rem)] fx-scroll overflow-y-auto pr-1">
               <AdminSidebar />
             </div>
           </div>

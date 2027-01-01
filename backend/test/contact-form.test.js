@@ -9,7 +9,7 @@ const read = (relative) => fs.readFileSync(path.join(repoDir, relative), "utf8")
 
 test("contact page UI: guest fields, reference, honest error", () => {
   const page = read("frontend/src/pages/store/ContactPage.jsx");
-  for (const marker of ["Contact number (optional)", "Request number if booked", "Reference:", "Your message was not sent"]) {
+  for (const marker of ["Contact number (optional)", "Request number if booked", "Reference:", "Your message was not sent", "View replies", "Continue conversation", "Copy private link"]) {
     assert.ok(page.includes(marker), marker);
   }
 });
@@ -89,7 +89,7 @@ test("guest contact -> admin inbox + notification + reply; invalid/spam rejected
       }
     });
     assert.equal(sent.status, 201, sent.text);
-    assert.match(sent.json.reference, /^MSG-[0-9A-F]{6}$/);
+    assert.match(sent.json.reference, /^MSG-[A-Z2-9]{8}$/);
     assert.ok(sent.json.conversationId);
 
     // Visible in Admin Messages with unread badge + guest details.

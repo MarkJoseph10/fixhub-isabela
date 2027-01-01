@@ -21,7 +21,13 @@ export default function useVisualViewportHeight(active) {
     const viewport = window.visualViewport;
 
     const apply = () => {
-      const height = viewport?.height || window.innerHeight;
+      // Clamp to the layout viewport: a stale/oversized visual
+      // height must never size the chat taller than the screen
+      // (that pushed the composer under the keyboard on resize).
+      const height = Math.min(
+        viewport?.height || window.innerHeight,
+        window.innerHeight || viewport?.height || 0
+      );
       if (height > 0) root.style.setProperty("--fx-vvh", `${Math.round(height)}px`);
     };
     apply();
@@ -29,6 +35,7 @@ export default function useVisualViewportHeight(active) {
     viewport?.addEventListener("scroll", apply);
     window.addEventListener("resize", apply);
     window.addEventListener("orientationchange", apply);
+    window.addEventListener("pageshow", apply);
 
     bodyLockCount += 1;
     if (bodyLockCount === 1) {
@@ -41,6 +48,7 @@ export default function useVisualViewportHeight(active) {
       viewport?.removeEventListener("scroll", apply);
       window.removeEventListener("resize", apply);
       window.removeEventListener("orientationchange", apply);
+      window.removeEventListener("pageshow", apply);
       bodyLockCount = Math.max(0, bodyLockCount - 1);
       if (bodyLockCount === 0) {
         root.style.removeProperty("--fx-vvh");

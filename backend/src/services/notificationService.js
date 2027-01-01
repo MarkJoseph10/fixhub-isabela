@@ -6,8 +6,9 @@ function normalizeRecipient(recipient = {}) {
   const userId = recipient.userId ? String(recipient.userId) : "";
   const role = recipient.role ? String(recipient.role).trim().toLowerCase() : "";
   const repairId = recipient.repairId ? String(recipient.repairId) : "";
+  const conversationId = recipient.conversationId ? String(recipient.conversationId) : "";
 
-  if (!userId && !role && !repairId) {
+  if (!userId && !role && !repairId && !conversationId) {
     return null;
   }
 
@@ -15,6 +16,7 @@ function normalizeRecipient(recipient = {}) {
     recipientUser: userId || null,
     recipientRole: role || null,
     recipientRepair: repairId || null,
+    recipientConversation: conversationId || null,
     title: String(recipient.title || "").trim(),
     message: String(recipient.message || "").trim(),
     link: String(recipient.link || "").trim(),
@@ -48,11 +50,12 @@ export async function createNotifications({
   const docs = recipients
     .map(normalizeRecipient)
     .filter(Boolean)
-    .filter((recipient) => recipient.recipientUser || recipient.recipientRole || recipient.recipientRepair)
+    .filter((recipient) => recipient.recipientUser || recipient.recipientRole || recipient.recipientRepair || recipient.recipientConversation)
     .map((recipient) => ({
       recipientUser: recipient.recipientUser || null,
       recipientRole: recipient.recipientRole || null,
       recipientRepair: recipient.recipientRepair || null,
+      recipientConversation: recipient.recipientConversation || null,
       type: String(type || "info").trim(),
       title: recipient.title || String(title || "").trim(),
       message: recipient.message || String(message || "").trim(),
@@ -72,8 +75,12 @@ export async function createNotifications({
     publishRealtimeEvent({
       // Guest notifications stream to the guest session of that one
       // repair (realtime identity "guest:<repairId>").
-      userId: notification.recipientUser || (notification.recipientRepair ? `guest:${notification.recipientRepair}` : null),
-      role: notification.recipientUser || notification.recipientRepair ? null : notification.recipientRole || null,
+      userId: notification.recipientUser
+        || (notification.recipientRepair ? `guest:${notification.recipientRepair}` : null)
+        || (notification.recipientConversation ? `guest-contact:${notification.recipientConversation}` : null),
+      role: notification.recipientUser || notification.recipientRepair || notification.recipientConversation
+        ? null
+        : notification.recipientRole || null,
       event: "notification.created",
       data: {
         notification: {

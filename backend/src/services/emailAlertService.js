@@ -5,6 +5,14 @@ export function isEmailAlertConfigured() {
   return Boolean(env.resendApiKey && env.alertFromEmail);
 }
 
+function escapeHtml(value = "") {
+  return String(value)
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;");
+}
+
 export async function sendEmailAlert({ to, subject, html = "", text = "" }) {
   if (!isEmailAlertConfigured()) {
     return { skipped: true };
@@ -18,12 +26,12 @@ export async function sendEmailAlert({ to, subject, html = "", text = "" }) {
   }
 
   await axios.post(
-    "https://api.resend.com/emails",
+    env.resendApiUrl,
     {
       from: env.alertFromEmail,
       to: [recipient],
       subject: emailSubject,
-      html: html || `<p>${text || emailSubject}</p>`,
+      html: html || `<p>${escapeHtml(text || emailSubject).replace(/\n/g, "<br>")}</p>`,
       text: text || subject,
       reply_to: env.alertReplyToEmail || undefined
     },

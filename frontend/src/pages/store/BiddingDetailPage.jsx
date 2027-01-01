@@ -803,7 +803,7 @@ export default function BiddingDetailPage() {
       {/* Sticky action bar (phones): the numbers watchers need, always
           one thumb away, clear of the floating bottom nav. */}
       {createPortal(
-      <div className="fixed inset-x-3 bottom-[calc(5.4rem+env(safe-area-inset-bottom,0px))] z-30 mx-auto max-w-xl lg:hidden">
+      <div className="fx-bid-bar-wrap fixed inset-x-3 bottom-[calc(5.4rem+env(safe-area-inset-bottom,0px))] z-30 mx-auto max-w-xl lg:hidden">
         <div className="fx-bid-bar px-3.5 py-2.5">
           <div className="flex items-end justify-between gap-3">
             <div className="min-w-0">

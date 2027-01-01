@@ -10,6 +10,7 @@ export const AUTH_TOKEN_KEY = "fixhub-token";
 // listing ids, and update/install dismissals (not private).
 export const PRIVATE_LOCAL_KEYS = [
   "fixhub-guest-repair",
+  "fixhub-guest-contact-threads",
   "fixhub-cart",
   "fixhub-cart-selected",
   "fixhub-recently-viewed",

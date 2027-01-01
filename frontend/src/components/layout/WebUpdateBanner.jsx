@@ -46,7 +46,7 @@ export default function WebUpdateBanner() {
 
   return (
     <div
-      className="fixed inset-x-3 bottom-[calc(5.75rem+env(safe-area-inset-bottom))] z-[130] mx-auto flex max-w-md items-center gap-3 rounded-3xl border p-3.5 shadow-2xl sm:bottom-6"
+      className="fx-web-update-banner fixed inset-x-3 bottom-[calc(5.75rem+env(safe-area-inset-bottom))] z-[130] mx-auto flex max-w-md items-center gap-3 rounded-3xl border p-3.5 shadow-2xl sm:bottom-6"
       style={{ background: "var(--fx-card)", borderColor: "var(--fx-line)", color: "var(--fx-text)" }}
       role="status"
     >

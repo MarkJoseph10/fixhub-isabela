@@ -1548,3 +1548,49 @@ body.native-app .fx-chat-shell-inbox { height: calc(100dvh - 18rem); }
 @media (prefers-reduced-motion: reduce) {
   .fx-live-bg .fx-blob, .fx-live-bg .fx-grid { animation: none !important; }
 }
+
+/* ---------- Jan 1, 2027 keyboard fix (Vivo Y15 blank booking form) ----------
+   html.fx-keyboard-open is set by utils/keyboardViewport.js only
+   while an editable field is focused AND the visual viewport has
+   really shrunk (keyboard), never on desktop focus or URL-bar
+   show/hide. Rules: bottom nav hides instead of riding up onto the
+   keyboard, scroll padding stops reserving nav space (that reserve
+   made the focus scroll overshoot into blank background), smooth
+   scrolling stops fighting the WebView focus scroll, sticky action
+   bars sit just above the keyboard, and short pages get temporary
+   scroll room that disappears when the keyboard closes. */
+.fx-bottomnav {
+  transition: transform 0.22s ease, opacity 0.22s ease;
+}
+html.fx-keyboard-open .fx-bottomnav {
+  transform: translateY(calc(100% + 24px));
+  opacity: 0;
+  pointer-events: none;
+}
+html.fx-keyboard-open {
+  scroll-behavior: auto;
+  scroll-padding-bottom: 1rem;
+}
+html.fx-kb-pad #root {
+  padding-bottom: var(--fx-kb-pad, 0px);
+}
+html.fx-keyboard-open .fx-sticky-actions {
+  bottom: 0.5rem;
+}
+/* Fixed bars that normally clear the bottom nav: hide with it so
+   nothing floats between the form and the keyboard. */
+html.fx-keyboard-open .fx-bid-bar-wrap,
+html.fx-keyboard-open .fx-web-update-banner {
+  display: none;
+}
+/* Modals/dropdowns fit the space above the keyboard, not the full
+   layout viewport behind it. */
+html.fx-keyboard-open .fx-modal-panel {
+  max-height: calc(var(--fx-vv-height, 100dvh) - 1rem);
+}
+html.fx-keyboard-open .fx-theme-panel {
+  max-height: calc(var(--fx-vv-height, 100dvh) - 6rem);
+}
+@media (prefers-reduced-motion: reduce) {
+  .fx-bottomnav { transition: none; }
+}

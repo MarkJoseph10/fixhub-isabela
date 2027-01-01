@@ -16,6 +16,14 @@ const notificationSchema = new Schema(
       default: null,
       index: true
     },
+    // Guest contact-thread notifications: addressed to one contact
+    // conversation, read with that thread's private access token.
+    recipientConversation: {
+      type: ObjectId,
+      ref: "Conversation",
+      default: null,
+      index: true
+    },
     recipientRole: {
       type: String,
       enum: ["admin", "customer", "seller"],
@@ -64,5 +72,6 @@ const notificationSchema = new Schema(
 notificationSchema.index({ recipientUser: 1, readAt: 1, createdAt: -1 });
 notificationSchema.index({ recipientRole: 1, readAt: 1, createdAt: -1 });
 notificationSchema.index({ recipientRepair: 1, readAt: 1, createdAt: -1 });
+notificationSchema.index({ recipientConversation: 1, readAt: 1, createdAt: -1 });
 
 export const Notification = defineModel("Notification", notificationSchema, { table: "notifications" });

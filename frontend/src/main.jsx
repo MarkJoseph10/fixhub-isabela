@@ -10,6 +10,7 @@ import { NotificationProvider } from "./context/NotificationContext.jsx";
 import { StoreSettingsProvider } from "./context/StoreSettingsContext.jsx";
 import { ThemeProvider } from "./context/ThemeContext.jsx";
 import { resolveApiOrigin } from "./api/baseUrl";
+import { installKeyboardViewport } from "./utils/keyboardViewport";
 import "./index.css";
 
 if (typeof document !== "undefined") {
@@ -36,6 +37,11 @@ if (typeof document !== "undefined") {
       );
     }
   }
+
+  // Keyboard-open layout for every form/page (booking, login,
+  // contact, estimate, admin, chat): hide the bottom nav, keep the
+  // focused field visible, restore on close. See keyboardViewport.js.
+  installKeyboardViewport();
 
   const apiBaseUrl = resolveApiOrigin();
 

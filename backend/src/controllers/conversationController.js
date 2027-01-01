@@ -7,6 +7,12 @@ import { uploadBufferToCloudinary } from "./uploadController.js";
 import { createNotifications } from "../services/notificationService.js";
 import { Notification } from "../models/Notification.js";
 import { sendEmailAlert } from "../services/emailAlertService.js";
+import { env } from "../config/env.js";
+import {
+  guestContactThreadPath,
+  isGuestContactTokenActive,
+  revokeGuestContactToken
+} from "../services/guestContactAccess.js";
 import { publishRealtimeToMany } from "../services/realtimeService.js";
 import { ApiError } from "../utils/ApiError.js";
 import { asyncHandler } from "../utils/asyncHandler.js";
@@ -413,6 +419,15 @@ function serializeConversation(conversation, user, { includeMessages = false } =
     isGuest: !conversation.customer && Boolean(conversation.repairRequest || conversation.contextType === "contact"),
     contactReference: conversation.contactReference || "",
     guestContact: user.role === "admin" ? conversation.guestContact || "" : "",
+    // Admin can see whether the guest's private link is live (and
+    // revoke it), but the token/hash itself is never serialized.
+    guestAccess: user.role === "admin"
+      ? {
+          hasPrivateLink: isGuestContactTokenActive(conversation),
+          expiresAt: conversation.guestAccessTokenExpiresAt || null,
+          revokedAt: conversation.guestAccessTokenRevokedAt || null
+        }
+      : undefined,
     seller: serializeParticipant(conversation.seller),
     lastMessageAt: conversation.lastMessageAt,
     lastMessagePreview: conversation.lastMessagePreview || "",
@@ -457,6 +472,15 @@ function buildRealtimeRecipients(conversation) {
   } else if (conversation.repairRequest) {
     recipients.push({
       userId: `guest:${conversation.repairRequest._id || conversation.repairRequest}`,
+      role: "customer"
+    });
+  }
+
+  // Guest contact thread (no account): stream to that one thread's
+  // private-link identity so admin replies appear live in the app/web.
+  if (!conversation.customer && conversation.contactReference) {
+    recipients.push({
+      userId: `guest-contact:${conversation._id}`,
       role: "customer"
     });
   }
@@ -841,11 +865,25 @@ async function sendConversationEmailAlerts({ conversation, sender }) {
   }
 
   if (sender.role === "admin" && conversation.guestEmail && !conversation.customer) {
+    // Safe link: reference only. No token (only its hash is stored),
+    // no reply text, no contact details in the email. On the device
+    // that sent the message the saved private link opens the thread;
+    // on any other device the guest recovers with reference + the
+    // email/contact number from the form.
+    const threadUrl = `${String(env.clientUrl || "").replace(/\/+$/, "")}${guestContactThreadPath(conversation.contactReference)}`;
     emailTasks.push(
       sendEmailAlert({
         to: conversation.guestEmail,
         subject: `FixHub replied to your message${conversation.contactReference ? ` (${conversation.contactReference})` : ""}`,
-        text: `${senderName} replied in your FixHub chat. Open the contact page or track your repair to continue: /contact`
+        text: [
+          "FixHub replied to your message.",
+          "",
+          `View the reply and answer here: ${threadUrl}`,
+          "",
+          conversation.contactReference
+            ? `Your reference is ${conversation.contactReference}. If the link asks you to recover the conversation, enter that reference plus the email or contact number you used on the contact form. No account needed.`
+            : "No account needed."
+        ].join("\n")
       }).catch(() => {})
     );
   }
@@ -877,6 +915,18 @@ async function sendConversationNotifications({ conversation, sender }) {
       message: `${senderName} sent a new message in your chat.`,
       link: buildConversationLink("customer", conversation._id),
       data: baseData
+    });
+  } else if (senderRole !== "customer" && conversation.contactReference) {
+    // Guest contact thread: notification addressed to this one
+    // conversation, read with its private access token. This is the
+    // in-app/web alert for a plain contact-form guest, who previously
+    // got no notification at all when admin replied.
+    recipients.push({
+      conversationId: conversation._id,
+      title: "FixHub replied to your message",
+      message: "Open your private conversation to view the reply and answer.",
+      link: guestContactThreadPath(conversation.contactReference),
+      data: { ...baseData, reference: conversation.contactReference }
     });
   } else if (senderRole !== "customer" && conversation.repairRequest) {
     // Guest customer: notification addressed to the repair, read on
@@ -1641,4 +1691,139 @@ export const getConversationUnreadCount = asyncHandler(async (req, res) => {
     if (count > 0) conversationsWithUnread += 1;
   });
   return res.json({ unreadCount, conversationsWithUnread });
+});
+
+// ---------------------------------------------------------------------------
+// Guest contact thread (contact form, no account). Identity is the
+// private access token issued at submit/recovery; it opens exactly
+// one conversation. Admin replies land here with an unread badge,
+// a guest notification, realtime/polling updates, and an email alert
+// with a safe reference-only link when Resend is configured.
+// ---------------------------------------------------------------------------
+
+async function loadGuestContactConversation(req) {
+  const conversation = await loadConversationById(req.guestContact.conversationId);
+  if (!conversation) {
+    throw new ApiError(404, "Conversation not found");
+  }
+  return conversation;
+}
+
+function guestContactViewer(conversation) {
+  return {
+    _id: null,
+    role: "customer",
+    name: conversation.guestName || conversation.customer?.name || "Guest customer"
+  };
+}
+
+async function guestContactNotificationUnread(conversationId) {
+  return Notification.countDocuments({
+    recipientConversation: conversationId,
+    readAt: null
+  }).catch(() => 0);
+}
+
+export const getGuestContactConversation = asyncHandler(async (req, res) => {
+  const conversation = await loadGuestContactConversation(req);
+  res.json({
+    conversation: serializeConversation(conversation, guestContactViewer(conversation), {
+      includeMessages: true
+    }),
+    reference: conversation.contactReference || "",
+    unreadCount: Number(conversation.unread?.customer || 0),
+    notificationUnreadCount: await guestContactNotificationUnread(conversation._id)
+  });
+});
+
+// Lightweight badge poll for saved guest threads (nav/contact page).
+export const getGuestContactUnreadCount = asyncHandler(async (req, res) => {
+  const conversation = await loadGuestContactConversation(req);
+  res.json({
+    reference: conversation.contactReference || "",
+    unreadCount: Number(conversation.unread?.customer || 0),
+    notificationUnreadCount: await guestContactNotificationUnread(conversation._id),
+    lastMessageAt: conversation.lastMessageAt || null,
+    lastMessageSenderRole: conversation.lastMessageSenderRole || ""
+  });
+});
+
+export const sendGuestContactMessage = asyncHandler(async (req, res) => {
+  const conversation = await loadGuestContactConversation(req);
+  const text = String(req.body.message || "").trim().slice(0, 4000);
+  const uploadedFiles = Array.isArray(req.files) ? req.files : [];
+  if (!text && !uploadedFiles.length) {
+    throw new ApiError(400, "Message or picture is required");
+  }
+  if (uploadedFiles.length > 4) {
+    throw new ApiError(400, "You can send up to 4 attachments at a time");
+  }
+  const viewer = guestContactViewer(conversation);
+  validateSendAccess(conversation, viewer);
+  const attachments = uploadedFiles.length ? await uploadConversationAttachments(uploadedFiles) : [];
+  const updated = await appendMessage(conversation, viewer, text, attachments);
+  res.status(201).json({
+    message: "Message sent",
+    conversation: serializeConversation(updated, viewer, { includeMessages: true }),
+    reference: updated.contactReference || "",
+    unreadCount: 0
+  });
+});
+
+export const markGuestContactConversationRead = asyncHandler(async (req, res) => {
+  const conversation = await loadGuestContactConversation(req);
+  const at = new Date();
+  conversation.unread.customer = 0;
+  conversation.lastReadAt.customer = at;
+  await conversation.save();
+  await conversation.populate(conversationPopulate);
+  emitConversationRealtimeUpdate(conversation);
+  const guestNotifications = await Notification.find({
+    recipientConversation: conversation._id,
+    readAt: null
+  }).catch(() => []);
+  await Promise.all(
+    guestNotifications.map((item) => {
+      item.readAt = at;
+      return item.save().catch(() => {});
+    })
+  );
+  res.json({
+    message: "Conversation marked as read",
+    conversation: serializeConversation(conversation, guestContactViewer(conversation), {
+      includeMessages: true
+    }),
+    reference: conversation.contactReference || "",
+    unreadCount: 0,
+    notificationUnreadCount: 0
+  });
+});
+
+// Guest kills their own private link (e.g. shared/lost device). The
+// thread itself stays; recovery with reference + email/contact can
+// issue a fresh link later.
+export const revokeGuestContactAccess = asyncHandler(async (req, res) => {
+  const conversation = await loadGuestContactConversation(req);
+  revokeGuestContactToken(conversation);
+  await conversation.save();
+  res.json({ message: "Private link revoked. Recover with your reference and email/contact number to open this conversation again." });
+});
+
+// Admin kills a guest's private link (leaked link, abuse). The guest
+// can recover with reference + email/contact proof unless blocked.
+export const adminRevokeGuestContactAccess = asyncHandler(async (req, res) => {
+  if (req.user.role !== "admin") {
+    throw new ApiError(403, "Only admin can revoke a guest private link");
+  }
+  const conversation = await loadConversationById(req.params.id);
+  if (!conversation) {
+    throw new ApiError(404, "Conversation not found");
+  }
+  revokeGuestContactToken(conversation);
+  await conversation.save();
+  await conversation.populate(conversationPopulate);
+  res.json({
+    message: "Guest private link revoked",
+    conversation: serializeConversation(conversation, req.user, { includeMessages: true })
+  });
 });

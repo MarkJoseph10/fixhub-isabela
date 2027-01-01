@@ -135,6 +135,9 @@ export const env = {
   facebookAppId: process.env.FACEBOOK_APP_ID || "",
   facebookAppSecret: process.env.FACEBOOK_APP_SECRET || "",
   resendApiKey: process.env.RESEND_API_KEY || "",
+  // Overridable only so tests can point at a local mock; production
+  // leaves this unset and uses Resend's real endpoint.
+  resendApiUrl: process.env.RESEND_API_URL || "https://api.resend.com/emails",
   alertFromEmail: process.env.ALERT_FROM_EMAIL || "",
   alertReplyToEmail: process.env.ALERT_REPLY_TO_EMAIL || "",
   firebaseProjectId: process.env.FIREBASE_PROJECT_ID || "",

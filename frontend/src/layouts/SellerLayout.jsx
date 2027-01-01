@@ -31,7 +31,7 @@ export default function SellerLayout() {
 
   if (isNativeApp) {
     return (
-      <div className="min-h-screen pb-[calc(5rem+env(safe-area-inset-bottom))]">
+      <div className="min-h-[100dvh] pb-[calc(5rem+env(safe-area-inset-bottom))]">
         <NativeAppHeader />
         <div className="page-shell py-3">
           <main className="min-w-0">
@@ -44,7 +44,7 @@ export default function SellerLayout() {
   }
 
   return (
-    <div className="min-h-screen">
+    <div className="min-h-[100dvh]">
       <Navbar />
       <div className="admin-shell py-6 lg:py-8">
         <div className="mb-4 flex items-center justify-between gap-3 rounded-[28px] border border-white/10 bg-white/5 px-4 py-4 backdrop-blur-xl lg:hidden">

@@ -161,15 +161,15 @@ test("button audit: no important action hidden on phone, icon-only gets labels",
   assert.match(layout, /Cancelled archive/);
 });
 
-test("v1.2.4 manifests agree, minimum gate preserved", async () => {
+test("v1.2.6 manifests agree, minimum gate preserved", async () => {
   const gradle = await read("../../frontend/android/app/build.gradle");
-  assert.match(gradle, /versionCode 16/);
-  assert.match(gradle, /versionName "1\.2\.4"/);
+  assert.match(gradle, /versionCode 18/);
+  assert.match(gradle, /versionName "1\.2\.6"/);
   const manual = await read("../../frontend/android/manual-apk-build.py");
-  assert.match(manual, /"--version-code", "16", "--version-name", "1\.2\.4"/);
+  assert.match(manual, /"--version-code", "18", "--version-name", "1\.2\.6"/);
   const download = await read("../../frontend/src/utils/androidDownload.js");
-  assert.match(download, /ANDROID_APP_VERSION = "1\.2\.4"/);
+  assert.match(download, /ANDROID_APP_VERSION = "1\.2\.6"/);
   const settings = await read("../src/services/storeSettingsService.js");
-  assert.match(settings, /androidLatestVersion: "1\.2\.4"/);
+  assert.match(settings, /androidLatestVersion: "1\.2\.6"/);
   assert.match(settings, /androidMinimumVersion: "1\.2\.0"/);
 });
