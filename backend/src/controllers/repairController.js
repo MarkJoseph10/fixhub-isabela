@@ -1514,6 +1514,19 @@ export const updateRepairStatus = asyncHandler(async (req, res) => {
       };
     }
   }
+  if (nextStatus === "for_approval") {
+    repairRequest.finalSummary = summary || repairRequest.finalSummary || "";
+    repairRequest.finalApproval = {
+      ...(repairRequest.finalApproval?.toObject?.() || repairRequest.finalApproval || {}),
+      status: "pending",
+      submittedBy: req.user._id,
+      submittedAt: new Date(),
+      workNotes: summary || repairRequest.finalSummary || "",
+      reviewedBy: null,
+      reviewedAt: null,
+      reviewNote: ""
+    };
+  }
   if (nextStatus === "cancelled") repairRequest.cancelledAt = new Date();
   if (nextStatus === "ready_for_pickup") {
     repairRequest.finalSummary = summary || repairRequest.finalSummary || "";
@@ -1606,6 +1619,9 @@ export const submitRepairQuote = asyncHandler(async (req, res) => {
     if (!Number.isFinite(amount) || amount < 0) {
       throw new ApiError(400, `${field} must be a non-negative amount`);
     }
+  }
+  if (!trimText(req.body.technicianNotes) && !trimText(repairRequest.technicianNotes)) {
+    throw new ApiError(409, "Diagnosis step is not finished. Save the diagnosis first, then prepare the quote.");
   }
   const laborFee = roundMoney(req.body.laborFee);
   const partsFee = roundMoney(req.body.partsFee);
@@ -2049,6 +2065,9 @@ export const updateRepairSchedule = asyncHandler(async (req, res) => {
   if (!scheduledAt) {
     throw new ApiError(400, "A valid schedule is required");
   }
+  if (req.body.confirmIrreversible !== true) {
+    throw new ApiError(400, "Confirm the schedule summary first. Schedule changes after this need Admin with a reason.");
+  }
 
   {
     const scheduledConflict = await RepairRequest.findOne({
@@ -2188,8 +2207,11 @@ export const finalizeRepairRequest = asyncHandler(async (req, res) => {
   if (requestedStatus === "completed") {
     throw new ApiError(409, "Completion is locked to payment settlement plus claim-code release. Mark Ready for pickup first.");
   }
-  if (requestedStatus && requestedStatus !== previousStatus && requestedStatus !== "ready_for_pickup") {
-    throw new ApiError(409, "Use the locked process actions for status changes. Finalize only saves findings/parts/payment or marks Ready for pickup.");
+  if (requestedStatus === "ready_for_pickup" && previousStatus !== "ready_for_pickup") {
+    throw new ApiError(409, "Submit finished work first. Admin approval opens Payment; Finalize cannot skip Submit/Approve.");
+  }
+  if (requestedStatus && requestedStatus !== previousStatus && requestedStatus !== "for_approval") {
+    throw new ApiError(409, "Use the sequential process actions for status changes. Finalize only saves diagnosis/finish details, submits finished work, or settles payment at the Payment step.");
   }
 
   const editingFindings = ["technicianNotes", "finalSummary", "partsUsed", "dueAt"].some((field) => req.body[field] !== undefined);
@@ -2198,8 +2220,8 @@ export const finalizeRepairRequest = asyncHandler(async (req, res) => {
 
   if (editingFindings) assertRepairProcessAction(repairRequest, "diagnosis_edit");
   if (editingPayment) {
-    if (requestedStatus === "ready_for_pickup" && previousStatus !== "ready_for_pickup") {
-      throw new ApiError(409, "Payment is locked until the unit is already Ready for pickup. Mark ready first, then settle payment.");
+    if (requestedStatus && requestedStatus !== previousStatus) {
+      throw new ApiError(409, "Payment is locked until Admin approval opens the Payment step.");
     }
     assertRepairProcessAction(repairRequest, "payment_manage");
   }
@@ -2298,32 +2320,38 @@ export const finalizeRepairRequest = asyncHandler(async (req, res) => {
   }
 
   let transitionRule = null;
-  if (requestedStatus === "ready_for_pickup" && previousStatus !== "ready_for_pickup") {
+  if (requestedStatus === "for_approval" && previousStatus !== "for_approval") {
     transitionRule = assertRepairStatusTransition({
       repair: repairRequest,
       previousStatus,
-      nextStatus: "ready_for_pickup",
+      nextStatus: "for_approval",
       role: req.user.role,
       note: trimText(req.body.note),
       summary: trimText(req.body.summary || req.body.finalSummary || repairRequest.finalSummary),
       confirmIrreversible: req.body.confirmIrreversible === true
     });
-    repairRequest.status = "ready_for_pickup";
+    repairRequest.status = "for_approval";
     repairRequest.finalSummary = trimText(req.body.summary || req.body.finalSummary || repairRequest.finalSummary);
-    if (!repairRequest.claimOtp || (repairRequest.claimOtpExpiresAt && new Date(repairRequest.claimOtpExpiresAt).getTime() < Date.now())) {
-      repairRequest.claimOtp = crypto.randomInt(100000, 999999).toString();
-      repairRequest.claimOtpExpiresAt = new Date(Date.now() + 7 * 24 * 60 * 60 * 1000);
-    }
+    repairRequest.finalApproval = {
+      ...(repairRequest.finalApproval?.toObject?.() || repairRequest.finalApproval || {}),
+      status: "pending",
+      submittedBy: req.user._id,
+      submittedAt: new Date(),
+      workNotes: repairRequest.finalSummary,
+      reviewedBy: null,
+      reviewedAt: null,
+      reviewNote: ""
+    };
   }
 
   const action = paymentRule && ["paid", "waived"].includes(paymentRule.to)
     ? paymentRule.to === "paid" ? "payment_paid_locked" : "payment_waived_locked"
-    : transitionRule ? "repair_ready_for_pickup" : "repair_finalized";
+    : transitionRule ? "repair_submitted_for_approval" : "repair_finalized";
   appendTimeline(
     repairRequest,
     req.user,
     repairRequest.status,
-    paymentRule ? "Payment updated" : transitionRule ? "Ready for pickup" : "Repair work updated",
+    paymentRule ? "Payment updated" : transitionRule ? "Submitted for Admin approval" : "Repair work updated",
     paymentRule
       ? `Payment is now ${paymentRule.to}.`
       : transitionRule
@@ -2368,7 +2396,7 @@ export const finalizeRepairRequest = asyncHandler(async (req, res) => {
   });
 
   res.json({
-    message: paymentRule ? `Payment ${paymentRule.to} and locked.` : transitionRule ? "Ready for pickup. Payment step is now open." : "Repair details updated successfully.",
+    message: paymentRule ? `Payment ${paymentRule.to} and locked.` : transitionRule ? "Submitted. Admin approval is the next step." : "Repair details updated successfully.",
     repairRequest: serializeRepairRequest(repairRequest, req.user)
   });
 });

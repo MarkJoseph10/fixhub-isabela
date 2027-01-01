@@ -313,6 +313,14 @@ export const assignTechnicianAdmin = asyncHandler(async (req, res) => {
   repair.assignedBy = req.user._id;
   const label = assigneeType === "technician" ? tech.name : assigneeType === "admin" ? "Me (Admin)" : "Unassigned";
   pushHistory(repair, req.user, previousTechId && String(previousTechId) !== String(tech?._id || "") ? "reassigned" : "assigned", `Admin assigned this job to ${label}.${trim(req.body.note) ? ` ${trim(req.body.note)}` : ""}`);
+  appendRepairProcessHistory(repair, req.user, {
+    action: previousTechId && String(previousTechId) !== String(tech?._id || "") ? "assignment_corrected" : "assignment_decided",
+    fromStatus: repair.status,
+    toStatus: repair.status,
+    reason: trim(req.body.reason || req.body.note),
+    summary: `Assign step: ${label}.`,
+    irreversible: Boolean(previousTechId)
+  });
   repair.timeline = [...(repair.timeline || []), {
     status: repair.status, label: "Technician assignment updated",
     message: assigneeType === "technician" ? "A technician was assigned to your repair." : assigneeType === "admin" ? "FixHub Admin is handling your repair." : "Your repair is in the pending queue.",
@@ -352,6 +360,7 @@ export const respondAssignmentTechnician = asyncHandler(async (req, res) => {
     pushHistory(repair, req.user, "accepted", `${req.user.name} accepted the job. Booking step stays ${repair.status}.`);
   } else {
     const reason = trim(req.body.reason);
+    if (!reason) throw new ApiError(400, "Add a decline reason so Admin can reassign with audit history.");
     repair.assignment = {
       ...repair.assignment, assigneeType: "unassigned", technician: null,
       responseStatus: "declined", respondedAt: new Date(), declineReason: reason, shareCustomerContact: false
@@ -359,6 +368,14 @@ export const respondAssignmentTechnician = asyncHandler(async (req, res) => {
     pushHistory(repair, req.user, "declined", `${req.user.name} declined the job.${reason ? ` Reason: ${reason}` : ""} Booking returned to Unassigned.`);
     // Customer never sees the decline: no customer timeline entry.
   }
+  appendRepairProcessHistory(repair, req.user, {
+    action: action === "accept" ? "assignment_accepted" : "assignment_declined",
+    fromStatus: repair.status,
+    toStatus: repair.status,
+    reason: action === "decline" ? trim(req.body.reason) : "",
+    summary: action === "accept" ? "Technician accepted assignment. Diagnosis is next." : "Technician declined assignment. Admin must reassign.",
+    irreversible: true
+  });
   await repair.save();
   await syncConversationTechnician(repair);
   await repair.populate([{ path: "assignment.technician", select: "name email avatar phone role technicianProfile" }, { path: "customer", select: "name email avatar phone role" }]);
@@ -545,10 +562,13 @@ export const finalApprovalAdmin = asyncHandler(async (req, res) => {
   if (!isPaymentSettled(repair)) {
     repair.quote = {
       ...(repair.quote?.toObject?.() || repair.quote || {}),
-      paymentStatus: amountCollected > 0 && amountCollected >= approvedAmount ? "paid" : amountCollected > 0 ? "pending" : "unpaid",
+      // Sequential flow: Approve records earnings/collected amount,
+      // but Payment is its own next screen. Do not mark paid here;
+      // Admin confirms paid/waived at Payment before Claim unlocks.
+      paymentStatus: amountCollected > 0 ? "pending" : "unpaid",
       paymentMethod: amountCollected > 0 ? paymentMethod : repair.quote?.paymentMethod || "",
       paymentReference: amountCollected > 0 ? paymentReference : repair.quote?.paymentReference || "",
-      paidAt: amountCollected > 0 && amountCollected >= approvedAmount ? new Date() : null
+      paidAt: null
     };
   }
   repair.costing = {
@@ -578,7 +598,7 @@ export const finalApprovalAdmin = asyncHandler(async (req, res) => {
     message: `${repair.requestNumber}: net ${money.netAmount}, technician ${money.technicianShare}, FixHub ${money.fixhubShare}. Only the FixHub share is MJ net profit.`,
     category: "repair", subjectType: "repair_request", subjectId: String(repair._id), severity: "success", link: `/admin/repairs/${repair._id}`
   }).catch(() => {});
-  return res.json({ message: "Approved. Earnings recorded; payment/pickup step is now open.", repairRequest: serializeRepairRequest(repair, req.user) });
+  return res.json({ message: "Approved. Earnings recorded; Payment is the next step, then Claim.", repairRequest: serializeRepairRequest(repair, req.user) });
 });
 
 export const markPayoutPaidAdmin = asyncHandler(async (req, res) => {

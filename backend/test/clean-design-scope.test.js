@@ -53,8 +53,8 @@ test("previous default theme restored; force update no Later intact", async () =
   assert.ok(html.includes('themes[saved] ? saved : "navy"'));
   assert.ok(!html.includes("#F6F7F9"));
   const settings = await read("../src/services/storeSettingsService.js");
-  assert.ok(settings.includes('androidLatestVersion: "1.3.1"'));
-  assert.ok(settings.includes('androidMinimumVersion: "1.3.1"'));
+  assert.ok(settings.includes('androidLatestVersion: "1.3.3"'));
+  assert.ok(settings.includes('androidMinimumVersion: "1.3.3"'));
 });
 
 test("customer/admin old design: important actions labeled and visible, nothing removed", async () => {
@@ -69,10 +69,12 @@ test("customer/admin old design: important actions labeled and visible, nothing 
   const adminLayout = await read("../../frontend/src/layouts/AdminLayout.jsx");
   assert.match(adminLayout, /\["\/admin\/technicians", "Technicians"\]/);
   const workspace = await read("../../frontend/src/pages/shared/RepairWorkspacePage.jsx");
-  for (const label of ["Accept booking", "Customer / unit", "Message", "Call", "Assign technician"]) {
+  for (const label of ["Accept booking", "Customer / Unit", "Message", "Call", "Save assignment"]) {
     assert.ok(workspace.includes(label), label);
   }
-  assert.match(workspace, /assign-technician-panel/);
+  const assignPanel = await read("../../frontend/src/components/technician/AssignTechnicianPanel.jsx");
+  assert.match(assignPanel, /assign-technician-panel/);
+  assert.match(assignPanel, /Assign technician/);
   const native = await read("../../frontend/src/components/layout/NativeAppHeader.jsx");
   for (const label of ["Back", "Messages", "Alerts", "Profile"]) assert.ok(native.includes(label), label);
 });

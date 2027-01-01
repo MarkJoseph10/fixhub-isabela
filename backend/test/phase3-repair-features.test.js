@@ -200,7 +200,9 @@ test("HTTP Phase 3 flow: all 10 features, admin-only guards, no public leaks", a
     assert.ok([200, 201].includes(opsBooking.status), opsBooking.text);
     const opsId = opsBooking.json.repairRequest._id;
     const opsRequestNumber = opsBooking.json.repairRequest.requestNumber;
-    assert.equal((await request("PATCH", `/repairs/${opsId}/status`, { token: admin, body: { status: "reviewing", note: "Checking LCD." } })).status, 200);
+    assert.equal((await request("PATCH", `/repairs/${opsId}/status`, { token: admin, body: { status: "reviewing", note: "Checking LCD.", summary: "Accept booking", confirmIrreversible: true } })).status, 200);
+    assert.equal((await request("POST", `/technicians/repairs/${opsId}/assign`, { token: admin, body: { assigneeType: "admin", confirmIrreversible: true } })).status, 200);
+    assert.equal((await request("PATCH", `/repairs/${opsId}/finalize`, { token: admin, body: { technicianNotes: "LCD diagnosis confirmed." } })).status, 200);
     assert.equal((await request("PATCH", `/repairs/${opsId}/quote`, { token: admin, body: { laborFee: 300, partsFee: 700, otherFee: 0, confirmIrreversible: true } })).status, 200);
     assert.equal((await request("PATCH", `/repairs/${opsId}/quote/respond`, { token: customer, body: { decision: "approve", confirmIrreversible: true } })).status, 200);
     const photo = await request("POST", `/repairs/${opsId}/photos/link`, {
@@ -229,16 +231,24 @@ test("HTTP Phase 3 flow: all 10 features, admin-only guards, no public leaks", a
     assert.equal(inventory.json.parts[0].stock, 2, "stock restored after unlink");
     await request("POST", `/repairs/${opsId}/parts/link`, { token: admin, body: { inventoryPartId: partId, quantity: 1 } });
 
+    assert.equal((await request("PATCH", `/repairs/${opsId}/schedule`, { token: admin, body: { scheduledAt: new Date(Date.now() + 86400000).toISOString(), confirmIrreversible: true } })).status, 200);
     assert.equal((await request("PATCH", `/repairs/${opsId}/status`, { token: admin, body: { status: "in_progress", summary: "LCD repair started.", confirmIrreversible: true } })).status, 200);
-    assert.equal((await request("PATCH", `/repairs/${opsId}/finalize`, { token: admin, body: { status: "ready_for_pickup", finalSummary: "LCD replaced and tested.", confirmIrreversible: true } })).status, 200);
-
-    // 5. Costing: profit + today/month summary.
+    assert.equal((await request("PATCH", `/repairs/${opsId}/finalize`, { token: admin, body: { finalSummary: "LCD replaced and tested." } })).status, 200);
+    assert.equal((await request("PATCH", `/repairs/${opsId}/finalize`, { token: admin, body: { status: "for_approval", finalSummary: "LCD replaced and tested.", confirmIrreversible: true } })).status, 200);
+    // 5. Costing is entered before Admin approval locks the money split.
     const costing = await request("PATCH", `/repairs/${opsId}/costing`, {
-      token: admin, body: { laborCharge: 300, otherCost: 50, totalPaid: 1000 }
+      token: admin, body: { laborCharge: 300, otherCost: 50 }
     });
+    assert.equal((await request("POST", `/technicians/repairs/${opsId}/final-approval`, { token: admin, body: { action: "approve", amountCollected: 1000, partsCost: 450, paymentMethod: "cash", confirmIrreversible: true } })).status, 200);
+    assert.equal((await request("PATCH", `/repairs/${opsId}/finalize`, { token: admin, body: { paymentStatus: "paid", paymentMethod: "cash", confirmIrreversible: true } })).status, 200);
+
+    // Costing profit + today/month summary after Payment syncs totalPaid.
     assert.equal(costing.status, 200, costing.text);
-    assert.equal(costing.json.costing.partsCost, 450);
-    assert.equal(costing.json.costing.profit, 500);
+    const costingAfterPayment = await request("PATCH", `/repairs/${opsId}/costing`, { token: admin, body: { laborCharge: 300, otherCost: 50 } });
+    assert.equal(costingAfterPayment.status, 200, costingAfterPayment.text);
+    assert.equal(costingAfterPayment.json.costing.totalPaid, 1000);
+    assert.equal(costingAfterPayment.json.costing.partsCost, 450);
+    assert.equal(costingAfterPayment.json.costing.profit, 500);
     const summary = await request("GET", "/repairs/admin/costing-summary", { token: admin });
     assert.equal(summary.json.summary.today.count, 1);
     assert.equal(summary.json.summary.today.profit, 500);

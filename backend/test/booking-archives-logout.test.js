@@ -67,7 +67,7 @@ test("separate archive pages routed for admin and customer", async () => {
   assert.match(workspace, /Sort by/);
   assert.match(workspace, /Search request number, issue, device, customer/);
   // Pending card actions stay visible and labeled.
-  for (const label of ["Accept booking", "View details", "Message", "Call", "Reopen booking", "View chat"]) {
+  for (const label of ["Accept booking", "Open booking", "Message", "Call", "Reopen booking", "View chat"]) {
     assert.ok(workspace.includes(label), `label ${label}`);
   }
   // Archived admin detail read-only (fieldset) + reopen with note.
@@ -161,15 +161,15 @@ test("button audit: no important action hidden on phone, icon-only gets labels",
   assert.match(layout, /Cancelled archive/);
 });
 
-test("v1.3.1 manifests agree, minimum equals latest, no Later", async () => {
+test("v1.3.3 manifests agree, minimum equals latest, no Later", async () => {
   const gradle = await read("../../frontend/android/app/build.gradle");
-  assert.match(gradle, /versionCode 23/);
-  assert.match(gradle, /versionName "1\.3\.1"/);
+  assert.match(gradle, /versionCode 25/);
+  assert.match(gradle, /versionName "1\.3\.3"/);
   const manual = await read("../../frontend/android/manual-apk-build.py");
-  assert.match(manual, /"--version-code", "23", "--version-name", "1\.3\.1"/);
+  assert.match(manual, /"--version-code", "25", "--version-name", "1\.3\.3"/);
   const download = await read("../../frontend/src/utils/androidDownload.js");
-  assert.match(download, /ANDROID_APP_VERSION = "1\.3\.1"/);
+  assert.match(download, /ANDROID_APP_VERSION = "1\.3\.3"/);
   const settings = await read("../src/services/storeSettingsService.js");
-  assert.match(settings, /androidLatestVersion: "1\.3\.1"/);
-  assert.match(settings, /androidMinimumVersion: "1\.3\.1"/);
+  assert.match(settings, /androidLatestVersion: "1\.3\.3"/);
+  assert.match(settings, /androidMinimumVersion: "1\.3\.3"/);
 });

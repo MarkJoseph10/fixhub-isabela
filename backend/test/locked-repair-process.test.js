@@ -15,10 +15,14 @@ test("pure: state machine, wizard, payment locks", async () => {
   const svc = await import("../src/services/repairProcessService.js");
   const repair = { status: "quoted", quote: { status: "pending_customer", approvedAmount: 1500, paymentStatus: "unpaid" } };
   const process = svc.buildRepairProcess(repair, "customer");
+  assert.equal(process.steps.length, 16);
+  assert.deepEqual(process.steps.map((step) => step.key), ["pending", "open", "accept", "assign", "diagnosis", "quote", "waiting", "schedule", "start", "finish", "submit", "approve", "payment", "claim", "complete", "archive"]);
   assert.deepEqual(process.steps.map((step) => step.state), [
-    "completed", "completed", "current", "locked", "locked", "locked", "locked"
+    "completed", "completed", "completed", "completed", "completed", "completed", "current",
+    "locked", "locked", "locked", "locked", "locked", "locked", "locked", "locked", "locked"
   ]);
-  assert.equal(process.steps[3].viewable, false);
+  assert.equal(process.currentStep, "waiting");
+  assert.equal(process.steps[7].viewable, false);
   assert.equal(process.locks.quoteEditLocked, true);
   assert.equal(process.locks.quoteDecisionLocked, false);
   assert.equal(process.locks.scheduleLocked, true);
@@ -50,10 +54,10 @@ test("source: wizard, locks, archives/chat/logout/one-line preserved", async () 
   // Progress display (MJ): indicator shows completed/current/upcoming
   // minimized; future steps are not pages, completed is a minimized
   // summary, and no lock display anywhere in the wizard.
-  assert.match(wizard, /completed, current, upcoming/);
+  assert.match(wizard, /completed.*current.*upcoming/s);
   assert.match(wizard, /DISPLAY_STATE.*locked: "upcoming"/);
   assert.match(wizard, /Completed: \{completedSteps/);
-  assert.match(wizard, /Current step/);
+  assert.match(wizard, /Future steps stay hidden/);
   assert.match(wizard, /whitespace-nowrap/);
   assert.doesNotMatch(wizard, /\bLock\b|Locked step|Server locked|View locked/);
   const workspace = await read("../../frontend/src/pages/shared/RepairWorkspacePage.jsx");
@@ -65,8 +69,9 @@ test("source: wizard, locks, archives/chat/logout/one-line preserved", async () 
   // Future steps/pages hidden on the main page, current actions only.
   assert.match(workspace, /visibleAdminTabs/);
   assert.match(workspace, /isFutureAdminTab/);
-  assert.match(workspace, /stepReached\(1\)/);
-  assert.match(workspace, /stepReached\(3\) \|\| canManageSlots/);
+  assert.match(workspace, /seqIn\("quote", "waiting", "payment"\)/);
+  assert.match(workspace, /sequential-main-action/);
+  assert.match(workspace, /Open booking/);
   assert.doesNotMatch(workspace, /Locked process actions|Quote editing locked|Schedule locked|Payment locked|Diagnosis editing locked|Claim code locked/);
   assert.doesNotMatch(workspace, /Hard status override/);
   const tech = await read("../../frontend/src/pages/technician/TechnicianPages.jsx");
@@ -146,8 +151,8 @@ test("HTTP: locked happy path, bypass blocks, reopen audit, IDOR", async () => {
     const repairId = booking.json.repairRequest._id;
     const duplicate = await req("POST", "/repairs", { token: customer, body: bookingBody });
     assert.equal(duplicate.json.repairRequest._id, repairId, "same submissionKey returns same locked booking");
-    assert.equal(booking.json.repairRequest.process.currentStep, "submitted");
-    assert.equal(booking.json.repairRequest.process.steps[1].state, "locked");
+    assert.equal(booking.json.repairRequest.process.currentStep, "accept");
+    assert.equal(booking.json.repairRequest.process.steps[3].state, "locked");
 
     // IDOR + role walls.
     assert.equal((await req("GET", `/repairs/${repairId}`, { token: other })).status, 403);
@@ -168,12 +173,17 @@ test("HTTP: locked happy path, bypass blocks, reopen audit, IDOR", async () => {
     assert.equal((await req("PATCH", `/repairs/${repairId}/booking-confirmation`, { token: admin, body: { depositStatus: "received", depositAmount: 200, confirmIrreversible: true } })).status, 200);
     assert.equal((await req("PATCH", `/repairs/${repairId}/booking-confirmation`, { token: admin, body: { depositStatus: "none", reason: "undo", confirmIrreversible: true } })).status, 409);
 
-    // Review -> quote. Payment fields cannot settle in quote step.
-    assert.equal((await req("PATCH", `/repairs/${repairId}/status`, { token: admin, body: { status: "reviewing", note: "Checking unit." } })).status, 200);
+    // Accept -> Assign -> Diagnosis -> Quote. No step can be skipped.
+    assert.equal((await req("PATCH", `/repairs/${repairId}/status`, { token: admin, body: { status: "reviewing", note: "Checking unit." } })).status, 400, "accept confirmation required");
+    assert.equal((await req("PATCH", `/repairs/${repairId}/status`, { token: admin, body: { status: "reviewing", note: "Checking unit.", summary: "Accept booking", confirmIrreversible: true } })).status, 200);
+    assert.equal((await req("PATCH", `/repairs/${repairId}/quote`, { token: admin, body: { laborFee: 500, confirmIrreversible: true } })).status, 409, "quote blocked before assign/diagnosis");
+    assert.equal((await req("POST", `/technicians/repairs/${repairId}/assign`, { token: admin, body: { assigneeType: "admin", confirmIrreversible: true } })).status, 200);
+    assert.equal((await req("PATCH", `/repairs/${repairId}/quote`, { token: admin, body: { laborFee: 500, confirmIrreversible: true } })).status, 409, "quote blocked before diagnosis");
+    assert.equal((await req("PATCH", `/repairs/${repairId}/finalize`, { token: admin, body: { technicianNotes: "Battery health failed diagnosis." } })).status, 200);
     assert.equal((await req("PATCH", `/repairs/${repairId}/quote`, { token: admin, body: { laborFee: 500, partsFee: 1000, paymentStatus: "paid", confirmIrreversible: true } })).status, 409);
     const quoted = await req("PATCH", `/repairs/${repairId}/quote`, { token: admin, body: { laborFee: 500, partsFee: 1000, otherFee: 0, confirmIrreversible: true } });
     assert.equal(quoted.status, 200, quoted.text);
-    assert.equal(quoted.json.repairRequest.process.currentStep, "quote");
+    assert.equal(quoted.json.repairRequest.process.currentStep, "waiting");
     assert.equal((await req("PATCH", `/repairs/${repairId}/quote`, { token: admin, body: { laborFee: 1, confirmIrreversible: true } })).status, 409, "quote edit locked while customer decision pending");
     assert.equal((await req("PATCH", `/repairs/${repairId}/quote/respond`, { token: admin, body: { decision: "approve", confirmIrreversible: true } })).status, 403, "Admin cannot approve own quote");
     assert.equal((await req("PATCH", `/repairs/${repairId}/quote/respond`, { token: customer, body: { decision: "approve" } })).status, 400, "confirmation summary required");
@@ -195,12 +205,17 @@ test("HTTP: locked happy path, bypass blocks, reopen audit, IDOR", async () => {
     assert.equal((await req("PATCH", `/repairs/${repairId}/status`, { token: admin, body: { status: "in_progress", summary: "Start repair", confirmIrreversible: true } })).status, 200);
     assert.equal((await req("PATCH", `/repairs/${repairId}/status`, { token: customer, body: { status: "cancelled", reason: "cancel", confirmIrreversible: true } })).status, 409, "customer cannot cancel after repair starts");
 
-    // Findings save keeps step; ready needs summary + confirmation.
+    // Finish -> Submit -> Approve -> Payment. Direct Ready is blocked.
     assert.equal((await req("PATCH", `/repairs/${repairId}/finalize`, { token: admin, body: { technicianNotes: "Battery replaced.", finalSummary: "Battery replaced and tested." } })).status, 200);
     assert.equal((await req("PATCH", `/repairs/${repairId}/finalize`, { token: admin, body: { status: "completed", finalSummary: "Done", confirmIrreversible: true } })).status, 409);
-    const ready = await req("PATCH", `/repairs/${repairId}/finalize`, { token: admin, body: { status: "ready_for_pickup", finalSummary: "Battery replaced and tested.", confirmIrreversible: true } });
+    assert.equal((await req("PATCH", `/repairs/${repairId}/finalize`, { token: admin, body: { status: "ready_for_pickup", finalSummary: "Battery replaced and tested.", confirmIrreversible: true } })).status, 409);
+    const submitted = await req("PATCH", `/repairs/${repairId}/finalize`, { token: admin, body: { status: "for_approval", finalSummary: "Battery replaced and tested.", confirmIrreversible: true } });
+    assert.equal(submitted.status, 200, submitted.text);
+    assert.equal(submitted.json.repairRequest.process.currentStep, "approve");
+    const ready = await req("POST", `/technicians/repairs/${repairId}/final-approval`, { token: admin, body: { action: "approve", amountCollected: 1500, paymentMethod: "cash", confirmIrreversible: true } });
     assert.equal(ready.status, 200, ready.text);
-    assert.equal(ready.json.repairRequest.process.currentStep, "ready");
+    assert.equal(ready.json.repairRequest.process.currentStep, "payment");
+    assert.notEqual(ready.json.repairRequest.quote.paymentStatus, "paid", "approve does not settle payment");
 
     // Claim code hidden/blocked before payment; warranty window opens at Ready.
     const custReady = await req("GET", `/repairs/${repairId}`, { token: customer });

@@ -183,7 +183,7 @@ test("public repair status never leaks claim code, contact, or customer data", a
 test("repair workflow guards: quote lock, no past slots, customer upload category", () => {
   const controller = read("backend/src/controllers/repairController.js");
   const processService = read("backend/src/services/repairProcessService.js");
-  assert.match(processService, /Quote editing is locked/);
+  assert.match(processService, /Quote is locked until Accept, Assign, and Diagnosis/);
   assert.match(controller, /Once sent, the quote is locked/);
   assert.match(controller, /Repair slots cannot be in the past/);
   assert.match(controller, /Customers can only upload issue photos or videos/);

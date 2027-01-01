@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
+import { createPortal } from "react-dom";
 import { Link, useNavigate, useParams, useSearchParams } from "react-router-dom";
 import { CheckCircle2, LoaderCircle, MessageSquare, Wallet, XCircle } from "lucide-react";
 import api from "../../api/client";
@@ -21,7 +22,32 @@ import { formatRepairDateTime, getRepairStatusLabel, getRepairTitle } from "../.
 
 const errText = (e, fallback) => e?.response?.data?.message || fallback;
 
-function JobCard({ job, children }) {
+const TECH_PROGRESS_STEPS = ["Pending", "Open", "Accept", "Assign", "Diagnosis", "Quote", "Waiting", "Schedule", "Start", "Finish", "Submit", "Approve", "Payment", "Claim", "Complete", "Archive"];
+const TECH_STEP_BY_STATUS = { pending: 2, reviewing: 3, quoted: 6, rejected: 6, approved: 7, scheduled: 8, in_progress: 9, waiting_parts: 9, for_approval: 11, ready_for_pickup: 12, completed: 15, cancelled: 15 };
+
+function technicianNextAction(job) {
+  if (job.assignment?.responseStatus === "pending") return "Accept or decline this job.";
+  return job.process?.nextAction || "Follow the current repair step.";
+}
+
+function TechnicianProgressSummary({ job }) {
+  const current = job.process?.currentStepIndex ?? TECH_STEP_BY_STATUS[job.status] ?? 0;
+  return (
+    <div className="mt-3" aria-label="Repair progress summary">
+      <div className="flex flex-wrap items-center justify-between gap-2 text-xs font-bold">
+        <span>Progress: {TECH_PROGRESS_STEPS[current]} · {getRepairStatusLabel(job.status)}</span>
+        <span className="fx-dim">Next: {technicianNextAction(job)}</span>
+      </div>
+      <div className="mt-2 flex gap-1" role="progressbar" aria-valuemin={1} aria-valuemax={TECH_PROGRESS_STEPS.length} aria-valuenow={current + 1} aria-label={`Step ${current + 1} of ${TECH_PROGRESS_STEPS.length}: ${TECH_PROGRESS_STEPS[current]}`}>
+        {TECH_PROGRESS_STEPS.map((step, index) => (
+          <span key={step} title={step} className={`h-2 flex-1 rounded-full ${index <= current ? "bg-emerald-400" : "bg-white/15"}`} />
+        ))}
+      </div>
+    </div>
+  );
+}
+
+function JobCard({ job, children, showProgress = true }) {
   return (
     <article className="fx-card p-4 sm:p-5">
       <div className="flex flex-wrap items-start justify-between gap-2">
@@ -36,6 +62,7 @@ function JobCard({ job, children }) {
         </div>
         <span className="fx-chip-btn">{getRepairStatusLabel(job.status)}</span>
       </div>
+      {showProgress ? <TechnicianProgressSummary job={job} /> : null}
       {children}
     </article>
   );
@@ -115,7 +142,7 @@ export function TechnicianDashboardPage() {
         {data?.activeJobs.length ? data.activeJobs.map((job) => (
           <JobCard key={job._id} job={job}>
             <div className="mt-4 grid grid-cols-2 gap-2">
-              <Link to={`/technician/jobs/${job._id}`} className="fx-btn-primary">Update status</Link>
+              <Link to={`/technician/jobs/${job._id}`} className="fx-btn-primary">Open job</Link>
               <Link to={`/technician/messages?repairId=${job._id}`} className="fx-btn-ghost"><MessageSquare size={16} /> Chat</Link>
             </div>
             {job.status === "for_approval" ? <p className="mt-2 text-sm font-bold">Waiting for Admin final approval.</p> : null}
@@ -150,6 +177,7 @@ export function TechnicianJobPage() {
   const [busy, setBusy] = useState("");
   const [startConfirm, setStartConfirm] = useState(false);
   const [submitConfirm, setSubmitConfirm] = useState(false);
+  const [acceptConfirm, setAcceptConfirm] = useState(false);
   const load = useCallback(async () => {
     try { const jobData = await fetchRepairRequest(id); setJob(jobData); setWorkNotes(jobData?.technicianNotes || ""); }
     catch (e) { setError(errText(e, "This assigned job could not load.")); }
@@ -163,12 +191,27 @@ export function TechnicianJobPage() {
   }
   if (!job) return <p className="fx-dim">{error || "Loading assigned job…"}</p>;
   const proof = job.attachments?.proofOfCompletion || [];
-  const allowed = new Set((job.process?.allowedTransitions || []).map((transition) => transition.to));
+  const allowed = new Set((job.process?.allowedTransitions || []).map((transition) => transition.status || transition.to));
   const canSubmit = ["in_progress", "waiting_parts"].includes(job.status) && job.assignment?.responseStatus === "accepted";
+  const sequentialStep = job.assignment?.responseStatus === "pending" ? "assign" : job.process?.currentStep || "pending";
+  const clickMain = () => {
+    const target = document.getElementById("sequential-main-action");
+    if (target && !target.disabled) { target.click(); return; }
+    document.getElementById("sequential-current-screen")?.scrollIntoView({ behavior: "smooth", block: "start" });
+  };
+  const mainAction = sequentialStep === "assign"
+    ? { label: acceptConfirm ? "Confirm accept job" : "Accept job", onClick: clickMain }
+    : sequentialStep === "start"
+      ? { label: startConfirm ? "Confirm start repair" : "Start repair", onClick: clickMain }
+      : sequentialStep === "finish"
+        ? { label: job.status === "waiting_parts" ? "Resume repair" : "Finish repair", onClick: () => document.getElementById("sequential-current-screen")?.scrollIntoView({ behavior: "smooth", block: "start" }) }
+        : sequentialStep === "submit"
+          ? { label: "Submit finished work", onClick: clickMain }
+          : { label: "Chat on this job", onClick: () => navigate(`/technician/messages?repairId=${job._id}`) };
   return (
-    <div className="space-y-5">
+    <div className="space-y-5 pb-32">
       <Link to="/technician" className="fx-btn-ghost">Back to My jobs</Link>
-      <JobCard job={job}>
+      <JobCard job={job} showProgress={false}>
         <dl className="mt-4 grid gap-2 text-sm sm:grid-cols-2">
           <div><dt className="fx-dim">Device</dt><dd className="font-bold">{[job.device?.brand, job.device?.model, job.device?.type].filter(Boolean).join(" ")}</dd></div>
           <div><dt className="fx-dim">Customer</dt><dd className="font-bold">{job.customerName || job.customer?.name || "Customer"}{job.contactNumber ? ` · ${job.contactNumber}` : " · contact hidden by Admin"}</dd></div>
@@ -185,30 +228,61 @@ export function TechnicianJobPage() {
       {message ? <p role="status" className="fx-card p-4 text-sm font-semibold">{message}</p> : null}
       <RepairProcessWizard repair={job} role="technician" />
 
-      <section className="fx-card p-4 sm:p-5" aria-label="Update status">
-        <h2 className="font-extrabold">Update status</h2>
-        <p className="mt-1 text-sm fx-dim">Accepting assignment does not skip quote/schedule. Start only after customer quote approval; completion needs Admin approval, payment, and claim code.</p>
-        {["approved", "scheduled"].includes(job.status) ? (
+      {["assign", "start", "finish"].includes(sequentialStep) ? (
+      <section id="sequential-current-screen" className="fx-card scroll-mt-24 p-4 sm:p-5" aria-label="Current step screen">
+        <h2 className="font-extrabold">{sequentialStep === "assign" ? "Accept assignment" : sequentialStep === "start" ? "Start repair" : "Finish repair"}</h2>
+        <p className="mt-1 text-sm fx-dim">One current step only. Future steps stay hidden; completed steps stay minimized in progress above.</p>
+        {sequentialStep === "assign" ? (
+          <>
+            <label className="mt-3 flex items-start gap-3 rounded-2xl border border-amber-300/30 bg-amber-400/10 p-3 text-sm leading-6 text-amber-100">
+              <input type="checkbox" checked={acceptConfirm} onChange={(e) => setAcceptConfirm(e.target.checked)} className="mt-1 h-5 w-5 shrink-0" />
+              <span>Confirm assignment summary. Diagnosis opens after accept; quote, waiting, schedule, and start still follow in order.</span>
+            </label>
+            <div className="mt-3 grid grid-cols-2 gap-2">
+              <button id="sequential-main-action" type="button" disabled={busy === "accept" || !acceptConfirm} className="fx-btn-primary"
+                onClick={() => act("accept", () => respondAssignment(job._id, { action: "accept", confirmIrreversible: acceptConfirm }), "Job accepted. Diagnosis is next.")}>
+                <CheckCircle2 size={17} /> Accept job
+              </button>
+              <button type="button" disabled={busy === "decline"} className="fx-btn-ghost"
+                onClick={() => {
+                  const reason = window.prompt("Decline reason (required). Admin will reassign; the customer will not see this.") || "";
+                  if (!reason.trim()) { setError("Add a decline reason so Admin can reassign with audit history."); return; }
+                  act("decline", () => respondAssignment(job._id, { action: "decline", reason }), "Job declined. Admin was notified to reassign.");
+                }}>
+                <XCircle size={17} /> Decline
+              </button>
+            </div>
+          </>
+        ) : null}
+        {sequentialStep === "start" ? (
           <label className="mt-3 flex items-start gap-3 rounded-2xl border border-amber-300/30 bg-amber-400/10 p-3 text-sm leading-6 text-amber-100">
             <input type="checkbox" checked={startConfirm} onChange={(e) => setStartConfirm(e.target.checked)} className="mt-1 h-5 w-5 shrink-0" />
-            <span>Confirm start summary: quote is approved and the repair step starts now.</span>
+            <span>Confirm start summary: quote is approved, schedule is confirmed, and repair starts now.</span>
           </label>
         ) : null}
         <div className="mt-3 flex flex-wrap gap-2">
-          {TECH_STATUSES.filter(([value]) => job.status === value || allowed.has(value)).map(([value, label]) => (
-            <button key={value} type="button" disabled={busy === value || job.status === value || !allowed.has(value) || (value === "in_progress" && ["approved", "scheduled"].includes(job.status) && !startConfirm)}
+          {sequentialStep !== "assign" ? TECH_STATUSES.filter(([value]) => job.status === value || allowed.has(value)).map(([value, label]) => (
+            <button key={value} id={value === "in_progress" ? "sequential-main-action" : undefined} type="button" disabled={busy === value || job.status === value || !allowed.has(value) || (value === "in_progress" && sequentialStep === "start" && !startConfirm)}
               className={job.status === value ? "fx-btn-primary" : "fx-btn-ghost"}
               onClick={() => act(value, () => updateRepairStatus(job._id, { status: value, note: `Technician status: ${label}.`, summary: `Technician moved job to ${label}.`, confirmIrreversible: startConfirm }), `Status: ${label}.`)}>
               {label}
             </button>
-          ))}
+          )) : null}
           <Link to={`/technician/messages?repairId=${job._id}`} className="fx-btn-ghost"><MessageSquare size={16} /> Chat on this job</Link>
         </div>
       </section>
+      ) : null}
 
-      {canSubmit || job.status === "for_approval" ? (
-      <section className="fx-card p-4 sm:p-5" aria-label="Proof and submit">
-        <h2 className="font-extrabold">Work notes and proof</h2>
+      {!["assign", "start", "finish", "submit", "approve"].includes(sequentialStep) ? (
+        <section id="sequential-current-screen" className="fx-card scroll-mt-24 p-4 sm:p-5" aria-label="Current step screen">
+          <h2 className="font-extrabold">{job.process?.nextAction || technicianNextAction(job)}</h2>
+          <p className="mt-1 text-sm fx-dim">This is the current step. Future repair, payment, and claim screens stay hidden until their turn.</p>
+          <Link to={`/technician/messages?repairId=${job._id}`} className="fx-btn-ghost mt-3"><MessageSquare size={16} /> Chat on this job</Link>
+        </section>
+      ) : null}
+      {["finish", "submit", "approve"].includes(sequentialStep) ? (
+      <section id={sequentialStep === "submit" ? "sequential-current-screen" : undefined} className="fx-card scroll-mt-24 p-4 sm:p-5" aria-label="Proof and submit">
+        <h2 className="font-extrabold">{sequentialStep === "submit" ? "Submit finished work" : sequentialStep === "approve" ? "Waiting for Admin approval" : "Work notes and proof"}</h2>
         <label className="mt-3 block text-sm font-bold" htmlFor="tech-work-notes">Work notes</label>
         <textarea id="tech-work-notes" value={workNotes} onChange={(e) => setWorkNotes(e.target.value)} rows={4}
           className="mt-1 w-full border p-3" placeholder="What was done, parts used, test result…" />
@@ -228,12 +302,17 @@ export function TechnicianJobPage() {
           <input type="checkbox" checked={submitConfirm} onChange={(e) => setSubmitConfirm(e.target.checked)} className="mt-1 h-5 w-5 shrink-0" />
           <span>Confirm work summary. After submit, Admin approves for pickup or sends it back with a note.</span>
         </label>
-        <button type="button" disabled={busy === "submit" || !canSubmit || !submitConfirm} className="fx-btn-primary mt-4 w-full"
+        <button id="sequential-main-action" type="button" disabled={busy === "submit" || !canSubmit || !submitConfirm} className="fx-btn-primary mt-4 w-full"
           onClick={() => act("submit", () => submitForApproval(job._id, { workNotes, confirmIrreversible: submitConfirm }), "Submitted. Waiting for Admin final approval.")}>
           {job.status === "for_approval" ? "Waiting Admin approval" : "Submit for Admin approval"}
         </button>
       </section>
       ) : null}
+      {createPortal(
+        <div className="fixed inset-x-3 bottom-20 z-40 mx-auto max-w-3xl rounded-[24px] border border-white/15 bg-slate-950/90 p-2 shadow-2xl backdrop-blur sm:bottom-6" aria-label="Main action">
+          <button type="button" onClick={mainAction.onClick} className="fx-btn-primary min-h-[56px] w-full text-base font-extrabold">{mainAction.label}</button>
+        </div>, document.body
+      )}
     </div>
   );
 }

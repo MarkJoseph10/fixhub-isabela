@@ -621,7 +621,7 @@ test("HTTP core flows: settings, register/login, repair, chat; shop disabled (Ph
 
     const statusUpdate = await request("PATCH", `/repairs/${repairId}/status`, {
       token: adminToken,
-      body: { status: "reviewing", note: "Checking the unit" }
+      body: { status: "reviewing", note: "Checking the unit", summary: "Accept booking", confirmIrreversible: true }
     });
     assert.equal(statusUpdate.status, 200, statusUpdate.text);
     assert.equal(statusUpdate.json.repairRequest.status, "reviewing");

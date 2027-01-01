@@ -8,71 +8,41 @@
 import { ApiError } from "../utils/ApiError.js";
 
 export const REPAIR_PROCESS_STEPS = [
-  {
-    key: "submitted",
-    label: "Booking submitted",
-    shortLabel: "Submitted",
-    description: "Customer details and issue are locked after submit.",
-    statuses: ["pending"],
-    adminTab: "customer"
-  },
-  {
-    key: "review",
-    label: "Review / diagnosis",
-    shortLabel: "Review",
-    description: "Admin accepts the booking and checks the unit.",
-    statuses: ["reviewing"],
-    adminTab: "diagnosis"
-  },
-  {
-    key: "quote",
-    label: "Quote approval",
-    shortLabel: "Quote",
-    description: "Admin sends one quote. The customer approves or rejects it once.",
-    statuses: ["quoted", "rejected"],
-    adminTab: "payment"
-  },
-  {
-    key: "schedule",
-    label: "Schedule",
-    shortLabel: "Schedule",
-    description: "Approved work is scheduled before repair starts.",
-    statuses: ["approved", "scheduled"],
-    adminTab: "overview"
-  },
-  {
-    key: "repair",
-    label: "Repair",
-    shortLabel: "Repair",
-    description: "Repair, waiting for parts, or technician work for Admin approval.",
-    statuses: ["in_progress", "waiting_parts", "for_approval"],
-    adminTab: "diagnosis"
-  },
-  {
-    key: "ready",
-    label: "Payment / pickup",
-    shortLabel: "Payment",
-    description: "Payment is settled or waived, then the claim code releases the unit.",
-    statuses: ["ready_for_pickup"],
-    adminTab: "payment"
-  },
-  {
-    key: "completed",
-    label: "Completed archive",
-    shortLabel: "Completed",
-    description: "Finished work is read-only unless Admin reopens it with a reason.",
-    statuses: ["completed"],
-    adminTab: "history"
-  }
-];
+  ["pending", "Pending", "Pending booking", "New booking is in Pending. Open it to start.", "overview"],
+  ["open", "Open", "Open booking", "Admin opens the booking and checks the customer and unit.", "overview"],
+  ["accept", "Accept", "Accept booking", "Admin confirms the booking. This decision is recorded in audit history.", "overview"],
+  ["assign", "Assign", "Assign technician", "Choose Me (Admin), a technician, or Unassigned. A technician must accept before diagnosis.", "overview"],
+  ["diagnosis", "Diagnosis", "Diagnosis", "Check the unit and save the diagnosis before preparing the quote.", "diagnosis"],
+  ["quote", "Quote", "Prepare quote", "Send one locked quote after diagnosis.", "payment"],
+  ["waiting", "Waiting", "Waiting for customer", "The customer approves or rejects the quote once.", "payment"],
+  ["schedule", "Schedule", "Schedule repair", "Confirm the repair schedule after quote approval.", "overview"],
+  ["start", "Start", "Start repair", "Start only at the confirmed schedule step.", "overview"],
+  ["finish", "Finish", "Finish repair", "Repair the unit, record parts, proof, and the final summary. Waiting for parts stays in this step.", "diagnosis"],
+  ["submit", "Submit", "Submit finished work", "Submit the finished work for Admin approval. Submitted work locks until approval or send-back.", "diagnosis"],
+  ["approve", "Approve", "Admin approval", "Admin approves the finished work or sends it back with a reason.", "overview"],
+  ["payment", "Payment", "Payment", "Settle payment as paid or waived with confirmation. This cannot be undone in place.", "payment"],
+  ["claim", "Claim", "Claim release", "Verify the customer claim code and release the unit.", "overview"],
+  ["complete", "Complete", "Complete booking", "Payment and claim release complete the booking.", "history"],
+  ["archive", "Archive", "Completed archive", "Finished work is read-only unless Admin reopens it with a reason and audit history.", "history"]
+].map(([key, shortLabel, label, description, adminTab]) => ({ key, shortLabel, label, description, adminTab }));
 
 export const REPAIR_TERMINAL_STATUSES = new Set(["completed", "cancelled", "rejected"]);
 export const REPAIR_ARCHIVED_STATUSES = REPAIR_TERMINAL_STATUSES;
 
-const STATUS_STEP_INDEX = new Map();
-REPAIR_PROCESS_STEPS.forEach((step, index) => {
-  step.statuses.forEach((status) => STATUS_STEP_INDEX.set(status, index));
-});
+const STATUS_STEP_INDEX = {
+  pending: 2,
+  reviewing: 3,
+  quoted: 6,
+  rejected: 6,
+  approved: 7,
+  scheduled: 8,
+  in_progress: 9,
+  waiting_parts: 9,
+  for_approval: 11,
+  ready_for_pickup: 12,
+  completed: 15,
+  cancelled: 15
+};
 
 const STATUS_LABELS = {
   pending: "Pending",
@@ -99,8 +69,29 @@ export function repairStatusLabel(status = "") {
 
 export function repairProcessStepIndex(status = "") {
   const value = text(status).toLowerCase();
-  if (value === "cancelled") return -1;
-  return STATUS_STEP_INDEX.get(value) ?? 0;
+  return STATUS_STEP_INDEX[value] ?? 0;
+}
+
+export function assignmentDecisionComplete(repair = {}) {
+  const assignment = repair.assignment || {};
+  if (assignment.assigneeType === "technician") return assignment.responseStatus === "accepted";
+  if (assignment.assigneeType === "admin") return true;
+  return Boolean(assignment.assignedAt) && assignment.responseStatus !== "declined";
+}
+
+export function sequentialStepIndex(repair = {}) {
+  const status = text(repair.status || "pending").toLowerCase();
+  if (status === "reviewing") {
+    if (!assignmentDecisionComplete(repair)) return 3; // assign
+    if (!text(repair.technicianNotes)) return 4; // diagnosis
+    return 5; // quote
+  }
+  if (["in_progress", "waiting_parts"].includes(status)) {
+    return text(repair.finalSummary) ? 10 : 9; // submit after finish summary, else finish
+  }
+  if (status === "ready_for_pickup") return isPaymentSettled(repair) ? 13 : 12; // claim after payment
+  if (["completed", "cancelled", "rejected"].includes(status)) return 15; // archive current/closed
+  return repairProcessStepIndex(status);
 }
 
 export function quoteTotalOf(repair = {}) {
@@ -127,7 +118,7 @@ function transitionRule({ from, to, role, repair }) {
   if (from === to) return { kind: "note", label: "Add process note" };
 
   if (admin) {
-    if (from === "pending" && to === "reviewing") return { kind: "advance", label: "Accept booking" };
+    if (from === "pending" && to === "reviewing") return { kind: "advance", label: "Accept booking", irreversible: true };
     if (from === "quoted" && to === "reviewing") {
       return { kind: "reopen", label: "Withdraw quote and reopen review", requiresReason: true, irreversible: true };
     }
@@ -139,13 +130,13 @@ function transitionRule({ from, to, role, repair }) {
         ? { kind: "advance", label: "Confirm schedule" }
         : null;
     }
-    if (["approved", "scheduled"].includes(from) && to === "in_progress") {
+    if (from === "scheduled" && to === "in_progress") {
       return { kind: "advance", label: "Start repair", irreversible: true };
     }
     if (from === "in_progress" && to === "waiting_parts") return { kind: "pause", label: "Waiting for parts" };
     if (from === "waiting_parts" && to === "in_progress") return { kind: "resume", label: "Resume repair" };
-    if (["in_progress", "waiting_parts"].includes(from) && to === "ready_for_pickup") {
-      return { kind: "advance", label: "Ready for pickup", irreversible: true, requiresSummary: true };
+    if (["in_progress", "waiting_parts"].includes(from) && to === "for_approval") {
+      return { kind: "advance", label: "Submit finished work", irreversible: true, requiresSummary: true };
     }
     if (from === "ready_for_pickup" && to === "in_progress") {
       return { kind: "reopen", label: "Reopen repair before pickup", requiresReason: true, irreversible: true };
@@ -170,7 +161,7 @@ function transitionRule({ from, to, role, repair }) {
   }
 
   if (technician) {
-    if (["approved", "scheduled"].includes(from) && to === "in_progress") {
+    if (from === "scheduled" && to === "in_progress") {
       return { kind: "advance", label: "Start repair", irreversible: true };
     }
     if (from === "in_progress" && to === "waiting_parts") return { kind: "pause", label: "Waiting for parts" };
@@ -215,6 +206,12 @@ export function assertRepairStatusTransition({
     }
     if (to === "completed") {
       throw new ApiError(409, "Completion is locked to payment settlement plus claim-code release.");
+    }
+    if (from === "approved" && to === "in_progress") {
+      throw new ApiError(409, "Schedule step is not finished. Confirm the schedule first, then start repair.");
+    }
+    if (["in_progress", "waiting_parts"].includes(from) && to === "ready_for_pickup") {
+      throw new ApiError(409, "Submit finished work first. Admin approval opens Payment; ready cannot skip Submit/Approve.");
     }
     if (from === "for_approval") {
       throw new ApiError(409, "This job is locked for Admin final approval. Approve it or send it back with a note.");
@@ -270,7 +267,7 @@ export function assertRepairTransition({ previousStatus, nextStatus, role, note,
 
 const ACTION_RULES = {
   booking_edit: { statuses: [], message: "Submitted booking details are locked. Message FixHub for a correction; Admin records it in chat/audit." },
-  quote_prepare: { statuses: ["reviewing"], message: "Quote editing is locked. Accept/review the booking first; an approved or pending quote cannot be edited in place." },
+  quote_prepare: { statuses: ["reviewing"], message: "Quote is locked until Accept, Assign, and Diagnosis are finished. An approved or pending quote cannot be edited in place." },
   quote_respond: { statuses: ["quoted"], message: "Quote decision is locked. It can be answered once, only while the quote is waiting for the customer." },
   schedule_manage: { statuses: ["approved", "scheduled"], message: "Scheduling is locked until the customer approves the quote, and locks again once repair starts." },
   slot_offer: { statuses: ["approved", "scheduled"], message: "Repair slots can only be offered after quote approval and before repair starts." },
@@ -278,10 +275,10 @@ const ACTION_RULES = {
   diagnosis_edit: { statuses: ["reviewing", "in_progress", "waiting_parts"], message: "Diagnosis/findings are locked outside Review and Repair. Back-view is read-only." },
   parts_manage: { statuses: ["approved", "scheduled", "in_progress", "waiting_parts"], message: "Parts are locked outside Schedule/Repair. Ready, completed, and cancelled records are read-only." },
   payment_manage: { statuses: ["ready_for_pickup"], message: "Final payment is locked until the unit is ready for pickup." },
-  costing_manage: { statuses: ["reviewing", "quoted", "approved", "scheduled", "in_progress", "waiting_parts", "ready_for_pickup"], message: "Costing is locked in the archive. Reopen the booking with a reason before changing money records." },
+  costing_manage: { statuses: ["reviewing", "quoted", "approved", "scheduled", "in_progress", "waiting_parts", "for_approval", "ready_for_pickup"], message: "Costing is locked in the archive. Reopen the booking with a reason before changing money records." },
   warranty_set: { statuses: ["ready_for_pickup"], message: "Warranty dates are locked until payment/pickup. Completed warranty claims use the claim-status path." },
   public_info: { statuses: ["pending", "reviewing", "quoted", "approved", "scheduled", "in_progress", "waiting_parts", "for_approval", "ready_for_pickup"], message: "Archived bookings are read-only. Reopen with a reason before changing tracking details." },
-  assignment_manage: { statuses: ["pending", "reviewing", "quoted", "approved", "scheduled", "in_progress", "waiting_parts"], message: "Assignment is locked once work is for Admin approval, ready, completed, or cancelled." },
+  assignment_manage: { statuses: ["reviewing", "quoted", "approved", "scheduled", "in_progress", "waiting_parts"], message: "Assignment opens after Admin accepts the booking and locks once work is for Admin approval, ready, completed, or cancelled." },
   technician_submit: { statuses: ["in_progress", "waiting_parts"], message: "Technician submit is locked until repair has started. Quote approval and schedule cannot be skipped." }
 };
 
@@ -290,6 +287,12 @@ export function assertRepairProcessAction(repair = {}, action = "") {
   if (!rule) throw new ApiError(500, `Unknown repair process action: ${action}`);
   const status = text(repair.status || "pending").toLowerCase();
   if (!rule.statuses.includes(status)) throw new ApiError(409, rule.message);
+  if (action === "diagnosis_edit" && status === "reviewing" && !assignmentDecisionComplete(repair)) {
+    throw new ApiError(409, "Assign step is not finished. Choose Me (Admin), Unassigned, or wait for the technician to accept before diagnosis.");
+  }
+  if (action === "quote_prepare" && !assignmentDecisionComplete(repair)) {
+    throw new ApiError(409, "Assign step is not finished. Diagnosis and quote stay hidden until assignment is decided.");
+  }
   return true;
 }
 
@@ -368,7 +371,7 @@ export function processLocks(repair = {}) {
     partsLocked: !["approved", "scheduled", "in_progress", "waiting_parts"].includes(status),
     paymentLocked: status !== "ready_for_pickup" || isPaymentSettled(repair),
     paymentSettled: isPaymentSettled(repair),
-    assignmentLocked: !["pending", "reviewing", "quoted", "approved", "scheduled", "in_progress", "waiting_parts"].includes(status),
+    assignmentLocked: !["reviewing", "quoted", "approved", "scheduled", "in_progress", "waiting_parts"].includes(status),
     archiveLocked: archived,
     customerSubmitLocked: true,
     customerQuoteLocked: status !== "quoted",
@@ -377,7 +380,7 @@ export function processLocks(repair = {}) {
     publicInfo: archived,
     parts: !["approved", "scheduled", "in_progress", "waiting_parts"].includes(status),
     warranty: status !== "ready_for_pickup",
-    assignment: !["pending", "reviewing", "quoted", "approved", "scheduled", "in_progress", "waiting_parts"].includes(status),
+    assignment: !["reviewing", "quoted", "approved", "scheduled", "in_progress", "waiting_parts"].includes(status),
     quotePrepare: status !== "reviewing",
     quoteRespond: status !== "quoted" || repair.quote?.status !== "pending_customer",
     schedule: !["approved", "scheduled"].includes(status),
@@ -387,65 +390,81 @@ export function processLocks(repair = {}) {
 
 function nextActionFor(repair = {}, role = "") {
   const status = text(repair.status || "pending").toLowerCase();
+  const step = REPAIR_PROCESS_STEPS[sequentialStepIndex(repair)]?.key || "pending";
+  const assignedTech = repair.assignment?.assigneeType === "technician" && repair.assignment?.responseStatus === "accepted";
   if (role === "admin") {
-    const byStatus = {
-      pending: "Accept booking",
-      reviewing: "Send quote",
-      quoted: "Waiting for customer quote decision",
-      approved: "Schedule or start repair",
-      scheduled: "Start repair",
-      in_progress: "Finish repair or wait for parts",
-      waiting_parts: "Resume repair when parts arrive",
-      for_approval: "Admin final approval",
-      ready_for_pickup: isPaymentSettled(repair) ? "Verify claim code" : "Settle payment, then verify claim code",
-      completed: "Completed archive — read-only",
-      cancelled: "Cancelled archive — read-only",
-      rejected: "Quote rejected — reopen only with reason"
+    const byStep = {
+      pending: "Open booking",
+      open: "Open booking",
+      accept: "Accept booking",
+      assign: repair.assignment?.responseStatus === "pending" ? "Waiting for technician to accept assignment" : "Assign technician",
+      diagnosis: "Save diagnosis",
+      quote: "Send quote",
+      waiting: "Waiting for customer quote decision",
+      schedule: "Confirm schedule",
+      start: "Start repair",
+      finish: status === "waiting_parts" ? "Resume repair when parts arrive" : "Finish repair",
+      submit: assignedTech ? "Waiting for technician to submit finished work" : "Submit finished work",
+      approve: "Approve finished work",
+      payment: "Settle payment",
+      claim: "Verify claim code",
+      complete: "Complete booking",
+      archive: status === "completed" ? "Completed archive — read-only" : status === "rejected" ? "Quote rejected archive — read-only" : "Cancelled archive — read-only"
     };
-    return byStatus[status] || "Review booking";
+    return byStep[step] || "Review booking";
   }
   if (role === "technician") {
-    const byStatus = {
-      pending: "Waiting for Admin review",
-      reviewing: "Waiting for quote",
-      quoted: "Waiting for customer quote decision",
-      approved: "Start repair when ready",
-      scheduled: "Start repair at schedule",
-      in_progress: "Update work or submit for Admin approval",
-      waiting_parts: "Resume when parts arrive",
-      for_approval: "Waiting for Admin final approval",
-      ready_for_pickup: "Admin handles payment and pickup",
-      completed: "Completed",
-      cancelled: "Cancelled",
-      rejected: "Quote rejected"
+    if (repair.assignment?.responseStatus === "pending") return "Accept or decline assignment";
+    const byStep = {
+      pending: "Waiting for Admin to open booking",
+      open: "Waiting for Admin to open booking",
+      accept: "Waiting for Admin to accept booking",
+      assign: "Waiting for assignment",
+      diagnosis: "Diagnosis step",
+      quote: "Waiting for quote",
+      waiting: "Waiting for customer quote decision",
+      schedule: "Waiting for schedule confirmation",
+      start: "Start repair",
+      finish: status === "waiting_parts" ? "Resume repair when parts arrive" : "Finish repair",
+      submit: "Submit finished work",
+      approve: "Waiting for Admin approval",
+      payment: "Admin handles payment",
+      claim: "Admin handles claim release",
+      complete: "Completed",
+      archive: status === "completed" ? "Completed archive" : status === "rejected" ? "Quote rejected archive" : "Cancelled archive"
     };
-    return byStatus[status] || "View assigned job";
+    return byStep[step] || "View assigned job";
   }
-  const byStatus = {
-    pending: "Booking submitted and locked",
-    reviewing: "FixHub is reviewing your unit",
-    quoted: "Approve or reject the quote once",
-    approved: "Choose schedule if offered",
-    scheduled: "Schedule confirmed",
-    in_progress: "Repair in progress",
-    waiting_parts: "Waiting for parts",
-    for_approval: "Admin is checking finished work",
-    ready_for_pickup: isPaymentSettled(repair) ? "Show your claim code at pickup" : "Payment is settled at pickup; claim code unlocks after payment",
-    completed: "Completed archive",
-    cancelled: "Cancelled archive",
-    rejected: "Quote rejected; message FixHub to reopen"
+  const byStep = {
+    pending: "Booking submitted",
+    open: "FixHub will open your booking",
+    accept: "Waiting for FixHub to accept your booking",
+    assign: "FixHub is assigning your repair",
+    diagnosis: "FixHub is diagnosing your unit",
+    quote: "FixHub is preparing your quote",
+    waiting: "Approve or reject the quote once",
+    schedule: "Choose or confirm your repair schedule",
+    start: "Schedule confirmed — repair starts next",
+    finish: status === "waiting_parts" ? "Waiting for parts" : "Repair in progress",
+    submit: "Finished work is being submitted for Admin approval",
+    approve: "Admin is checking finished work",
+    payment: "Payment is settled at pickup; claim code unlocks after payment",
+    claim: "Show your claim code at pickup",
+    complete: "Completed",
+    archive: status === "completed" ? "Completed archive" : status === "rejected" ? "Quote rejected archive" : "Cancelled archive"
   };
-  return byStatus[status] || "View booking";
+  return byStep[step] || "View booking";
 }
 
 export function buildRepairProcess(repair = {}, role = "customer") {
   const status = text(repair.status || "pending").toLowerCase();
-  const currentIndex = repairProcessStepIndex(status);
+  const currentIndex = sequentialStepIndex(repair);
   const closed = ["cancelled", "rejected"].includes(status);
   const steps = REPAIR_PROCESS_STEPS.map((step, index) => {
     let state = "locked";
-    if (status === "completed") state = "completed";
-    else if (closed) state = index < currentIndex ? "completed" : index === currentIndex ? "closed" : "locked";
+    if (status === "completed") state = index < currentIndex ? "completed" : "current";
+    else if (status === "rejected") state = index < 6 ? "completed" : index === 6 ? "closed" : index === 15 ? "current" : "locked";
+    else if (status === "cancelled") state = index === 15 ? "closed" : "locked";
     else if (index < currentIndex) state = "completed";
     else if (index === currentIndex) state = "current";
     return {
@@ -461,10 +480,11 @@ export function buildRepairProcess(repair = {}, role = "customer") {
     };
   });
   return {
-    version: 1,
+    version: 2,
+    sequential: true,
     status,
     statusLabel: repairStatusLabel(status),
-    currentStep: closed && status === "cancelled" ? "cancelled" : REPAIR_PROCESS_STEPS[Math.max(0, currentIndex)]?.key || "submitted",
+    currentStep: REPAIR_PROCESS_STEPS[currentIndex]?.key || "pending",
     currentStepIndex: currentIndex,
     closed,
     archived: REPAIR_TERMINAL_STATUSES.has(status),
@@ -498,14 +518,14 @@ export function appendRepairProcessHistory(repair, actor, {
   irreversible = false
 } = {}) {
   if (!repair) return;
-  const stepIndex = repairProcessStepIndex(toStatus);
+  const stepIndex = sequentialStepIndex({ ...(repair || {}), status: toStatus });
   repair.processHistory = [
     ...(repair.processHistory || []),
     {
       action: text(action) || "process_updated",
       fromStatus: text(fromStatus),
       toStatus: text(toStatus),
-      step: stepIndex >= 0 ? REPAIR_PROCESS_STEPS[stepIndex]?.key || "" : "cancelled",
+      step: REPAIR_PROCESS_STEPS[stepIndex]?.key || "archive",
       reason: text(reason),
       summary: text(summary),
       actorUser: actor?._id || null,

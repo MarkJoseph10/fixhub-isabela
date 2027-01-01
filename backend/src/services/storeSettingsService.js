@@ -143,8 +143,8 @@ const defaultSettings = {
   mobileApp: {
     // Force policy (MJ Jan 1): minimum always equals latest, so any
     // build below the latest release is blocked, never "Later".
-    androidLatestVersion: "1.3.1",
-    androidMinimumVersion: "1.3.1",
+    androidLatestVersion: "1.3.3",
+    androidMinimumVersion: "1.3.3",
     androidUpdateUrl: "",
     androidUpdateMessage: ""
   },
