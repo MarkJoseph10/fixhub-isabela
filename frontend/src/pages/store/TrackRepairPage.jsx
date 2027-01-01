@@ -172,14 +172,14 @@ export default function TrackRepairPage() {
                   <div className="flex justify-between gap-3 border-t border-white/10 pt-1 text-base font-extrabold text-white"><dt>Total</dt><dd>{peso(quoteTotal)}</dd></div>
                 </dl>
                 {repair.quote?.freeReason ? <p className="mt-1">Free / warranty: {repair.quote.freeReason}</p> : null}
-                {repair.quote?.status === "approved" ? <p className="mt-2 text-emerald-100">Approved na.</p> : null}
-                {repair.quote?.status === "rejected" ? <p className="mt-2 text-rose-100">Rejected. Chat FixHub kung gusto mo ipa-revise.</p> : null}
+                {repair.quote?.status === "approved" ? <p className="mt-2 text-emerald-100">Approved.</p> : null}
+                {repair.quote?.status === "rejected" ? <p className="mt-2 text-rose-100">Rejected. Chat FixHub if you want a revised quote.</p> : null}
                 {canDecideQuote ? (
                   <div className="mt-3 space-y-3">
                     <p>Approve first before we start. One decision only.</p>
                     <div>
-                      <label htmlFor="track-quote-note" className={labelClass}>Note (required kung Reject)</label>
-                      <textarea id="track-quote-note" rows={2} value={quoteNote} onChange={(e) => setQuoteNote(e.target.value)} className={inputClass} placeholder="Optional kung Approve" />
+                      <label htmlFor="track-quote-note" className={labelClass}>Note (required if you reject)</label>
+                      <textarea id="track-quote-note" rows={2} value={quoteNote} onChange={(e) => setQuoteNote(e.target.value)} className={inputClass} placeholder="Optional if you approve" />
                     </div>
                     <button type="button" disabled={Boolean(actionBusy)} onClick={() => setConfirm({ kind: "approve" })} className="inline-flex min-h-[52px] w-full items-center justify-center rounded-full bg-brand-500 px-6 py-3 text-base font-extrabold text-white transition hover:bg-brand-600 disabled:opacity-60">
                       Approve {peso(quoteTotal)}

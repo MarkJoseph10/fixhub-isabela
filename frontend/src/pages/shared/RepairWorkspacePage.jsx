@@ -1245,9 +1245,8 @@ export default function RepairWorkspacePage({ mode = "customer", adminView = "",
         setError("");
         setMessage("");
         try {
-          await api.patch(`/repairs/${repair._id}/booking-confirmation`, {
-            bookingConfirmationStatus: "confirmed"
-          });
+          // One request: the backend marks the booking confirmed in the
+          // same save as the Accept step (no half-accepted state).
           const { data } = await api.patch(`/repairs/${repair._id}/status`, {
             status: "reviewing",
             note: "Booking accepted. Unit will be checked first.",
@@ -2357,7 +2356,9 @@ export default function RepairWorkspacePage({ mode = "customer", adminView = "",
               ) : null}
               {isAdminDetail ? (
                 <>
-                  {showStepPage ? <RepairProcessWizard repair={selectedRepair} role="admin" /> : null}
+                  {/* MJ Jan 1, 2027: no Admin step/progress guide display.
+                      Sequential one-page/one-button flow and backend
+                      process locks stay; customer/technician guide stays. */}
                   {showStepPage && (seqIn("start", "waiting") || (sequentialStep === "submit" && selectedRepair.assignment?.assigneeType === "technician" && selectedRepair.assignment?.responseStatus === "accepted")) ? (
                     <section id="sequential-current-screen" className="fx-card scroll-mt-24 rounded-[24px] p-4" aria-label="Current step">
                       <h2 className="text-xl font-extrabold text-white">

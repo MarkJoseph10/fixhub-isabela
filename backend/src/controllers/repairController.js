@@ -1598,8 +1598,15 @@ export const updateRepairStatus = asyncHandler(async (req, res) => {
   }
 
   repairRequest.status = nextStatus;
-  if (previousStatus === "pending" && nextStatus === "reviewing" && !repairRequest.adminOpenedAt) {
-    repairRequest.adminOpenedAt = new Date();
+  if (previousStatus === "pending" && nextStatus === "reviewing") {
+    // Accept is one atomic save: opening + booking confirmation move
+    // together, so a failed second request can never leave a booking
+    // half-accepted (confirmed but still Pending, or the reverse).
+    if (!repairRequest.adminOpenedAt) repairRequest.adminOpenedAt = new Date();
+    if (repairRequest.bookingConfirmationStatus !== "confirmed") {
+      repairRequest.bookingConfirmationStatus = "confirmed";
+      repairRequest.confirmedAt = repairRequest.confirmedAt || new Date();
+    }
   }
 
   // Named correction paths reset only the fields that belong to the

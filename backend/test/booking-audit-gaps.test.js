@@ -70,7 +70,12 @@ test("HTTP: guest actions, dedupe race, schedule/quote/assign/diagnosis/progress
       return list.json.repairRequests[0]._id;
     };
     const driveToQuote = async (repairId, { laborFee = 500, partsFee = 1000 } = {}) => {
-      assert.equal((await req("PATCH", `/repairs/${repairId}/status`, { token: admin, body: { status: "reviewing", summary: "Accept booking", confirmIrreversible: true } })).status, 200);
+      const accepted = await req("PATCH", `/repairs/${repairId}/status`, { token: admin, body: { status: "reviewing", summary: "Accept booking", confirmIrreversible: true } });
+      assert.equal(accepted.status, 200, accepted.text);
+      // Atomic accept: one request confirms the booking too (no
+      // half-accepted state from a failed second request).
+      assert.equal(accepted.json.repairRequest.bookingConfirmationStatus, "confirmed");
+      assert.ok(accepted.json.repairRequest.confirmedAt);
       assert.equal((await req("POST", `/technicians/repairs/${repairId}/assign`, { token: admin, body: { assigneeType: "admin", confirmIrreversible: true } })).status, 200);
       assert.equal((await req("PATCH", `/repairs/${repairId}/finalize`, { token: admin, body: { technicianNotes: "Diagnosis saved." } })).status, 200);
       const quoted = await req("PATCH", `/repairs/${repairId}/quote`, { token: admin, body: { laborFee, partsFee, otherFee: 0, confirmIrreversible: true } });

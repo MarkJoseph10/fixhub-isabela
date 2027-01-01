@@ -62,7 +62,7 @@ test("source: wizard, locks, archives/chat/logout/one-line preserved", async () 
   assert.match(wizard, /What did you find\?/);
   assert.doesNotMatch(wizard, /\bLock\b|Locked step|Server locked|View locked/);
   const workspace = await read("../../frontend/src/pages/shared/RepairWorkspacePage.jsx");
-  assert.match(workspace, /RepairProcessWizard repair=\{selectedRepair\} role="admin"/);
+  assert.doesNotMatch(workspace, /RepairProcessWizard[^>]*role="admin"/); // MJ: no Admin step guide
   assert.match(workspace, /RepairProcessWizard repair=\{selectedRepair\} role="customer"/);
   assert.match(workspace, /BookingWizard/);
   const bookingWizard = await read("../../frontend/src/components/repair/BookingWizard.jsx");

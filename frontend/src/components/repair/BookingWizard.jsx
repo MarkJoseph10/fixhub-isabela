@@ -312,7 +312,7 @@ export default function BookingWizard({
 
       {page === 1 ? (
         <div className="mt-4 space-y-3">
-          <p className="text-sm leading-6 text-slate-300">A clear picture helps FixHub check the problem faster. Up to 4 files. Pwede ring skip.</p>
+          <p className="text-sm leading-6 text-slate-300">A clear picture helps FixHub check the problem faster. Up to 4 files. You can skip this.</p>
           <ChatPendingAttachments files={files} onRemove={(index) => setFiles((current) => current.filter((_, i) => i !== index))} />
           <MediaButtons onFiles={(picked) => setFiles((current) => [...current, ...picked].slice(0, 4))} />
         </div>
@@ -320,7 +320,7 @@ export default function BookingWizard({
 
       {page === 2 ? (
         <div className="mt-4 space-y-3">
-          {account ? <p className="text-sm text-slate-400">From your account — check na lang kung tama.</p> : null}
+          {account ? <p className="text-sm text-slate-400">From your account. Please check if correct.</p> : null}
           <div>
             <label htmlFor="bw-name" className={labelClass}>Your name</label>
             <input id="bw-name" required value={form.name} onChange={(e) => update("name", e.target.value)} className={inputClass} placeholder="Juan Dela Cruz" autoComplete="name" />

@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
-import { Link } from "react-router-dom";
+import { Link, useNavigate } from "react-router-dom";
 import {
   Archive,
   Ban,
@@ -26,11 +26,12 @@ import { useNotifications } from "../../context/NotificationContext";
 import { fetchRepairRequests } from "../../services/repairService";
 import { peso } from "../../utils/commerce";
 import { getRepairTitle } from "../../utils/repairs";
+import ConfirmSheet from "../../components/repair/ConfirmSheet";
 
-// Admin dashboard (Jan 1, 2027 workflow pass): new bookings first with
-// one-tap Accept / Details / Message / Call, then counts, then the
-// page groups with secondary groups minimized. Every button opens its
-// own clean page; nothing secondary is stacked on the dashboard.
+// Admin dashboard: new bookings first (Accept asks first on a short
+// confirm sheet, then opens Step 2 Who will fix it? — no silent
+// one-tap shortcut), Details / Message / Call stay, then counts, then
+// the page groups with secondary groups minimized.
 const GROUPS = [
   {
     title: "Work today",
@@ -58,7 +59,7 @@ const GROUPS = [
     items: [
       { to: "/admin/inventory", label: "Inventory", caption: "Parts, stock, cost", icon: Boxes },
       { to: "/admin/estimate", label: "Estimate rates", caption: "Price ranges you set", icon: Calculator },
-      { to: "/admin/costing", label: "Costing / profit", caption: "Kita per job and totals", icon: TrendingUp },
+      { to: "/admin/costing", label: "Costing / profit", caption: "Profit per job and totals", icon: TrendingUp },
       { to: "/admin/backup", label: "Backup", caption: "Export or restore records", icon: Download }
     ]
   },
@@ -76,6 +77,7 @@ const GROUPS = [
 const OPEN_STATUSES = new Set(["pending", "reviewing", "quoted", "approved", "scheduled", "in_progress", "waiting_parts", "ready_for_pickup", "for_approval"]);
 
 export default function AdminHomePage() {
+  const navigate = useNavigate();
   const { unreadChatCount } = useChat();
   const { unreadCount } = useNotifications();
   const [counts, setCounts] = useState(null);
@@ -84,6 +86,8 @@ export default function AdminHomePage() {
   const [loadError, setLoadError] = useState("");
   const [actionMessage, setActionMessage] = useState("");
   const [acceptingId, setAcceptingId] = useState("");
+  const [acceptTarget, setAcceptTarget] = useState(null);
+  const [pendingTotal, setPendingTotal] = useState(0);
   const [openGroups, setOpenGroups] = useState(() => new Set(["Work today"]));
 
   const loadDashboard = useCallback(async () => {
@@ -113,7 +117,9 @@ export default function AdminHomePage() {
       newUsersToday: usersRes.status === "fulfilled" ? usersRes.value.data.stats?.newToday || 0 : 0,
       totalUsers: usersRes.status === "fulfilled" ? usersRes.value.data.stats?.totalUsers : undefined
     });
-    setNewBookings(repairs.filter((r) => r.status === "pending").slice(0, 3));
+    const pending = repairs.filter((r) => r.status === "pending");
+    setPendingTotal(pending.length);
+    setNewBookings(pending.slice(0, 3));
     if (activityRes.status === "fulfilled") {
       setRecentActivity(activityRes.value.data.logs || activityRes.value.data.activityLogs || []);
     }
@@ -134,26 +140,29 @@ export default function AdminHomePage() {
     setAcceptingId(repair._id);
     setActionMessage("");
     try {
-      await api.patch(`/repairs/${repair._id}/booking-confirmation`, {
-        bookingConfirmationStatus: "confirmed"
-      });
+      // One request: backend confirms the booking in the same save.
       await api.patch(`/repairs/${repair._id}/status`, {
         status: "reviewing",
-        note: "Booking accepted. Unit will be checked first."
+        note: "Booking accepted. Unit will be checked first.",
+        summary: "Admin accepted the booking from the dashboard. Assign is next.",
+        confirmIrreversible: true
       });
-      setActionMessage(`Accepted: ${repair.requestNumber}. Message the customer or start diagnosis from Repairs.`);
-      await loadDashboard();
+      setAcceptTarget(null);
+      // Straight to the next step page: Who will fix it?
+      navigate(`/admin/repairs/${repair._id}/overview`);
     } catch (requestError) {
+      setAcceptTarget(null);
       setActionMessage(
         requestError.response?.data?.message || "Booking could not be accepted. Open the repair and try again."
       );
+      await loadDashboard();
     } finally {
       setAcceptingId("");
     }
   }
 
   const tiles = [
-    { to: "/admin/repairs", label: "New bookings", value: newBookings.length, alert: newBookings.length > 0 },
+    { to: "/admin/repairs", label: "New bookings", value: pendingTotal, alert: pendingTotal > 0 },
     { to: "/admin/messages", label: "Unread chats", value: unreadChatCount, alert: unreadChatCount > 0 },
     { to: "/admin/repairs", label: "Pending / active", value: counts?.openRepairs },
     { to: "/admin/repairs", label: "Ready for pickup", value: counts?.readyPickup },
@@ -183,7 +192,7 @@ export default function AdminHomePage() {
         <p className="fx-eyebrow">Admin dashboard</p>
         <h1 className="mt-2 text-3xl font-black tracking-tight">What needs doing?</h1>
         <p className="mt-2 max-w-2xl text-sm leading-6 text-slate-400">
-          New bookings and unread chats first. Accept in one tap, then message or start diagnosis.
+          New bookings and unread chats first. Tap Accept, check, confirm. One step at a time.
         </p>
       </div>
 
@@ -200,7 +209,7 @@ export default function AdminHomePage() {
 
       {newBookings.length ? (
         <section aria-label="New bookings" className="space-y-3">
-          <h2 className="fx-eyebrow">New bookings ({newBookings.length})</h2>
+          <h2 className="fx-eyebrow">New bookings ({pendingTotal})</h2>
           {newBookings.map((repair) => (
             <article key={repair._id} className="fx-card rounded-[24px] border-emerald-300/25 p-4">
               <div className="flex flex-wrap items-start justify-between gap-2">
@@ -222,7 +231,7 @@ export default function AdminHomePage() {
                 <button
                   type="button"
                   disabled={acceptingId === repair._id}
-                  onClick={() => acceptBooking(repair)}
+                  onClick={() => setAcceptTarget(repair)}
                   className="inline-flex min-h-[52px] flex-[1.25] items-center justify-center gap-1.5 whitespace-nowrap rounded-full bg-emerald-500 px-3 py-3 text-[13px] font-bold text-white disabled:opacity-60"
                 >
                   {acceptingId === repair._id ? <LoaderCircle size={16} className="animate-spin" /> : <CheckCircle2 size={16} />}
@@ -253,8 +262,31 @@ export default function AdminHomePage() {
               </div>
             </article>
           ))}
+          {pendingTotal > newBookings.length ? (
+            <Link
+              to="/admin/repairs"
+              className="flex min-h-[52px] items-center justify-center rounded-full border border-white/15 bg-white/5 px-4 py-3 text-sm font-semibold text-white"
+            >
+              See all {pendingTotal} new bookings
+            </Link>
+          ) : null}
         </section>
       ) : null}
+
+      <ConfirmSheet
+        open={Boolean(acceptTarget)}
+        title="Accept booking?"
+        summary={acceptTarget ? (
+          <p>
+            Accept {getRepairTitle(acceptTarget)} from {acceptTarget.customerName || acceptTarget.customer?.name || "customer"}?
+            Next: Who will fix it?
+          </p>
+        ) : null}
+        confirmLabel="Accept booking"
+        busy={Boolean(acceptTarget && acceptingId === acceptTarget._id)}
+        onBack={() => setAcceptTarget(null)}
+        onConfirm={() => acceptTarget && acceptBooking(acceptTarget)}
+      />
 
       <section className="grid grid-cols-2 gap-3 lg:grid-cols-3" aria-label="Today at a glance">
         {tiles.map((tile) => (

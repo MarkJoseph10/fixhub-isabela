@@ -20,7 +20,9 @@ const UI_FILES = [
 const TAGLISH = [
   "Sino gagawa", "Ano nakita", "Magkano", "Kailan gagawin", "Hintay",
   "Hindi pa", "Ano ang sira", "Picture ng sira", "Sino ka", "Check muna",
-  "Hindi kaya", "Unassigned muna", "Parts arrived na", "Kulang pa"
+  "Hindi kaya", "Unassigned muna", "Parts arrived na", "Kulang pa",
+  "Pwede ring", "na lang kung", "Approved na", "kung gusto",
+  "required kung", "Optional kung", "Kita per job"
 ];
 
 test("acceptance steps use short English questions, Step X of 6", async () => {
@@ -54,4 +56,23 @@ test("pending card is simple: device, problem, customer, big Open", async () => 
   assert.ok(workspace.includes("Tap Open. One step at a time."), "short pending subtitle");
   assert.ok(workspace.includes('title="Check, then Accept"'), "short accept card");
   assert.ok(workspace.includes('label: "Accept booking"'), "one accept main button");
+});
+
+test("dashboard Accept asks first, one request, then Step 2 page", async () => {
+  const home = await read(UI_FILES[5]);
+  // No silent one-tap accept: card button opens the confirm sheet.
+  assert.ok(home.includes("onClick={() => setAcceptTarget(repair)}"), "card opens confirm sheet");
+  assert.ok(home.includes('<ConfirmSheet'), "shared portal confirm sheet");
+  assert.ok(home.includes('title="Accept booking?"'), "confirm sheet title");
+  assert.ok(home.includes("Next: Who will fix it?"), "sheet names next step");
+  assert.ok(home.includes("navigate(`/admin/repairs/${repair._id}/overview`)"), "goes to Step 2 page");
+  // Atomic accept: no separate booking-confirmation request first.
+  assert.ok(!home.includes("/booking-confirmation"), "single accept request");
+  const workspace = await read(UI_FILES[3]);
+  const accept = workspace.slice(workspace.indexOf("function handleAcceptBooking"), workspace.indexOf("function handleReopenBooking"));
+  assert.ok(!accept.includes("/booking-confirmation"), "workspace single accept request");
+  assert.ok(accept.includes("confirmIrreversible: true"), "confirm required");
+  // New bookings count is the real pending total, not the 3 shown.
+  assert.ok(home.includes("value: pendingTotal"), "true pending count");
+  assert.ok(home.includes("See all {pendingTotal} new bookings"), "see-all link");
 });

@@ -54,7 +54,7 @@ test("unassigned and Me (Admin) still show assign choices, nothing removed", asy
 
 test("admin, customer, technician progress UI + assigned summary", async () => {
   const workspace = await read("../../frontend/src/pages/shared/RepairWorkspacePage.jsx");
-  assert.match(workspace, /RepairProcessWizard repair=\{selectedRepair\} role="admin"/);
+  assert.doesNotMatch(workspace, /RepairProcessWizard[^>]*role="admin"/); // MJ: no Admin step guide
   assert.match(workspace, /RepairProcessWizard repair=\{selectedRepair\} role="customer"/);
   assert.doesNotMatch(workspace, /Technician assigned summary/);
   assert.match(workspace, /Open booking/);
