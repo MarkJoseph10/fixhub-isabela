@@ -335,7 +335,7 @@ test("frontend wiring: every Phase 3 feature has a page, route, and nav entry", 
   assert.ok(workspace.includes("Phase3RepairPanel"));
   assert.ok(workspace.includes("isAdminMode ?"));
   const track = read("frontend/src/pages/store/TrackRepairPage.jsx");
-  for (const marker of ["process", "Locked step process", "publicNote", "etaAt", "underWarranty", "photos"]) {
+  for (const marker of ["process", "Repair progress", "publicNote", "etaAt", "underWarranty", "photos"]) {
     assert.ok(track.includes(marker), marker);
   }
   const customers = read("frontend/src/pages/admin/CustomersPage.jsx");

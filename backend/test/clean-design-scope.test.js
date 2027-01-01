@@ -53,8 +53,8 @@ test("previous default theme restored; force update no Later intact", async () =
   assert.ok(html.includes('themes[saved] ? saved : "navy"'));
   assert.ok(!html.includes("#F6F7F9"));
   const settings = await read("../src/services/storeSettingsService.js");
-  assert.ok(settings.includes('androidLatestVersion: "1.3.0"'));
-  assert.ok(settings.includes('androidMinimumVersion: "1.3.0"'));
+  assert.ok(settings.includes('androidLatestVersion: "1.3.1"'));
+  assert.ok(settings.includes('androidMinimumVersion: "1.3.1"'));
 });
 
 test("customer/admin old design: important actions labeled and visible, nothing removed", async () => {

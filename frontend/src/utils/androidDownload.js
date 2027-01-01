@@ -1,7 +1,7 @@
 import { resolveApiOrigin } from "../api/baseUrl";
 
 export const DEFAULT_ANDROID_DOWNLOAD_FILENAME = "fixhub-release.apk";
-export const ANDROID_APP_VERSION = "1.3.0";
+export const ANDROID_APP_VERSION = "1.3.1";
 export const ANDROID_APK_SIZE = "11 MB";
 
 export function resolveAndroidDownloadUrl(settings) {

@@ -47,7 +47,7 @@ export default function NativeAppUpdatePrompt() {
   const previewVersion = previewParams?.get("previewForceUpdate") || "";
   const previewState = previewParams?.get("previewUpdateState") || "";
   const [currentVersion, setCurrentVersion] = useState(
-    previewState === "updated" ? "1.3.0" : previewVersion
+    previewState === "updated" ? "1.3.1" : previewVersion
   );
     const [update, dispatch] = useReducer(reduceUpdateState, undefined, () => {
     const initial = createUpdateState();
@@ -63,7 +63,7 @@ export default function NativeAppUpdatePrompt() {
         totalBytes: 11_200_000,
         percent: 100,
         filePath: "/preview/fixhub.apk",
-        versionName: "1.3.0"
+        versionName: "1.3.1"
       };
     }
     if (previewState === "error") {
@@ -80,12 +80,12 @@ export default function NativeAppUpdatePrompt() {
         totalBytes: 11_200_000,
         percent: 100,
         filePath: "/preview/fixhub.apk",
-        versionName: "1.3.0",
+        versionName: "1.3.1",
         notice: "Install was cancelled, so FixHub was not updated. Tap Install to try again."
       };
     }
     if (previewState === "restarting") {
-      return { ...initial, phase: "restarting", versionName: "1.3.0", fromVersion: previewVersion };
+      return { ...initial, phase: "restarting", versionName: "1.3.1", fromVersion: previewVersion };
     }
     return initial;
   });
@@ -95,7 +95,7 @@ export default function NativeAppUpdatePrompt() {
   // "Updated to vX" banner after a verified install (native versionCode
   // actually increased). Shown once, then acked natively.
   const [justUpdated, setJustUpdated] = useState(
-    previewState === "updated" ? { versionName: "1.3.0", fromVersion: previewVersion || "1.2.9" } : null
+    previewState === "updated" ? { versionName: "1.3.1", fromVersion: previewVersion || "1.3.0" } : null
   );
 
   // Single install-truth check used on mount, on resume, and while the
@@ -217,7 +217,7 @@ export default function NativeAppUpdatePrompt() {
         done += 1_400_000;
         if (done >= 11_200_000) {
           window.clearInterval(previewTimerRef.current);
-          dispatch({ type: "downloaded", path: "/preview/fixhub.apk", bytes: 11_200_000, versionName: latestVersion || "1.3.0" });
+          dispatch({ type: "downloaded", path: "/preview/fixhub.apk", bytes: 11_200_000, versionName: latestVersion || "1.3.1" });
         } else {
           dispatch({ type: "progress", bytesDownloaded: done, totalBytes: 11_200_000 });
         }

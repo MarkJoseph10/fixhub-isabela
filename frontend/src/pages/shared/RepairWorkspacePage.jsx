@@ -16,7 +16,6 @@ import {
   Filter,
   ImagePlus,
   LoaderCircle,
-  Lock,
   MapPin,
   MessageSquare,
   PackageSearch,
@@ -1897,6 +1896,25 @@ export default function RepairWorkspacePage({ mode = "customer", adminView = "",
   const canManageServicePoints = Boolean(selectedRepair?.permissions?.canManageServicePoints && (isAdminMode || isSellerMode));
   const selectedRepairSuggestedActions = selectedRepair?.suggestedActions || [];
   const processLocks = selectedRepair?.process?.locks || selectedRepair?.permissions?.locks || {};
+  // Progress display (MJ, Jan 1, 2027): future steps/pages stay hidden
+  // on the main page; the progress indicator still shows every step
+  // minimized (completed/current/upcoming). Only the current step's
+  // actions plus a minimized completed summary are shown. Backend
+  // no-skip / no-basta-undo protections are unchanged.
+  const STEP_INDEX_BY_STATUS = { pending: 0, reviewing: 1, quoted: 2, rejected: 2, approved: 3, scheduled: 3, in_progress: 4, waiting_parts: 4, for_approval: 4, ready_for_pickup: 5, completed: 6, cancelled: 6 };
+  const currentStepIndex = STEP_INDEX_BY_STATUS[selectedRepair?.status] ?? 0;
+  const stepReached = (index) => currentStepIndex >= index;
+  const ADMIN_TAB_MIN_STEP = { overview: 0, customer: 0, diagnosis: 1, payment: 0, warranty: 4, messages: 0, history: 0 };
+  const isFutureAdminTab = Boolean(isAdminDetail && selectedRepair && (ADMIN_TAB_MIN_STEP[detailTab] ?? 0) > currentStepIndex);
+  const visibleAdminTabs = [
+    ["overview", "Overview / Status"],
+    ["customer", "Customer / Unit"],
+    ["diagnosis", "Diagnosis / Parts"],
+    ["payment", "Payment / Costing"],
+    ["warranty", "Warranty / Photos"],
+    ["messages", "Messages / Templates"],
+    ["history", "History"]
+  ].filter(([tab]) => !selectedRepair || (ADMIN_TAB_MIN_STEP[tab] ?? 0) <= currentStepIndex);
   const allowedTransitions = selectedRepair?.process?.allowedTransitions || [];
   const allowedTransitionValues = new Set(allowedTransitions.map((transition) => transition.to));
   const paymentSettled = ["paid", "waived"].includes(selectedRepair?.quote?.paymentStatus);
@@ -1908,7 +1926,7 @@ export default function RepairWorkspacePage({ mode = "customer", adminView = "",
     if (category === "after_repair" || category === "proof_of_completion") return !["in_progress", "waiting_parts", "for_approval", "ready_for_pickup"].includes(status);
     return true;
   };
-  const visibleUploadGroups = attachmentGroupsForMode.filter((group) => {
+  const visibleUploadGroups = attachmentGroupsForMode.filter((group) => !uploadLocked(group.uploadCategory)).filter((group) => {
     if (isCustomerMode) {
       return group.uploadCategory === "reported_issue";
     }
@@ -2081,15 +2099,7 @@ export default function RepairWorkspacePage({ mode = "customer", adminView = "",
               backTo="/admin/repairs"
               backLabel="Pending bookings"
               ariaLabel="Repair job pages"
-              items={[
-                ["overview", "Overview / Status"],
-                ["customer", "Customer / Unit"],
-                ["diagnosis", "Diagnosis / Parts"],
-                ["payment", "Payment / Costing"],
-                ["warranty", "Warranty / Photos"],
-                ["messages", "Messages / Templates"],
-                ["history", "History"]
-              ].map(([tab, label]) => ({ to: `/admin/repairs/${repairParam}/${tab}`, label }))}
+              items={visibleAdminTabs.map(([tab, label]) => ({ to: `/admin/repairs/${repairParam}/${tab}`, label }))}
             />
           ) : null}
         </div>
@@ -2209,7 +2219,7 @@ export default function RepairWorkspacePage({ mode = "customer", adminView = "",
 
             <label className="flex items-start gap-3 rounded-2xl border border-amber-300/30 bg-amber-400/10 p-4 text-sm leading-6 text-amber-100">
               <input type="checkbox" checked={bookingConfirm} onChange={(event) => setBookingConfirm(event.target.checked)} className="mt-1 h-5 w-5 shrink-0" />
-              <span><strong className="text-white">Confirm booking summary:</strong> device, issue, contact, and preferred time are correct. After submit, booking details lock; corrections go through chat/Admin audit. Double-tap will not create a duplicate.</span>
+              <span><strong className="text-white">Confirm booking summary:</strong> device, issue, contact, and preferred time are correct. After submit, booking details stay as sent; corrections go through chat/Admin audit. Double-tap will not create a duplicate.</span>
             </label>
             <div className="flex flex-wrap justify-end gap-3">
               <button type="button" onClick={() => { setBookingForm(initialBookingForm); setBookingFiles([]); setBookingConfirm(false); setBookingSubmissionKey(`booking-${Date.now()}-${Math.random().toString(36).slice(2, 10)}`); }} className="rounded-full border border-white/10 bg-white/5 px-4 py-2 text-sm text-slate-200 transition hover:bg-white/10">
@@ -2432,6 +2442,17 @@ export default function RepairWorkspacePage({ mode = "customer", adminView = "",
               className="m-0 min-w-0 space-y-6 border-0 p-0"
               aria-label={isAdminMode && selectedIsArchived ? "Archived repair record, read-only" : undefined}
             >
+              {isFutureAdminTab ? (
+                <>
+                  <RepairProcessWizard repair={selectedRepair} role="admin" />
+                  <section className="fx-card rounded-[24px] p-4" aria-label="Current step">
+                    <p className="text-sm leading-6 text-slate-300">That part comes later in the process. Finish the current step first.</p>
+                    <Link to={`/admin/repairs/${selectedRepair._id}/overview`} className="mt-3 inline-flex min-h-[48px] items-center justify-center rounded-full bg-brand-500 px-5 py-2.5 text-sm font-bold text-white">
+                      Go to current step
+                    </Link>
+                  </section>
+                </>
+              ) : null}
               {isAdminDetail && detailTab === "overview" ? (
                 <section className="fx-card rounded-[24px] p-4" aria-label="Next action">
                   <p className="fx-eyebrow">Next action</p>
@@ -2508,7 +2529,7 @@ export default function RepairWorkspacePage({ mode = "customer", adminView = "",
                   {["approved", "scheduled"].includes(selectedRepair.status) ? (
                     <label className="mt-3 flex items-start gap-3 rounded-2xl border border-amber-300/30 bg-amber-400/10 p-3 text-sm leading-6 text-amber-100">
                       <input type="checkbox" checked={nextStepConfirm} onChange={(event) => setNextStepConfirm(event.target.checked)} className="mt-1 h-5 w-5 shrink-0" />
-                      <span>Confirm start summary: quote is approved, schedule step is done, and repair will lock schedule/quote editing.</span>
+                      <span>Confirm start summary: quote is approved, schedule step is done, and repair starts now.</span>
                     </label>
                   ) : null}
                   <p className="mt-2 text-xs text-slate-400">
@@ -2676,7 +2697,7 @@ export default function RepairWorkspacePage({ mode = "customer", adminView = "",
                         <StatusBadge status={selectedRepair.status} label={getCustomerFriendlyStatusLabel(selectedRepair.status)} />
                         <span className="rounded-full border border-white/10 bg-white/5 px-3 py-1.5 text-xs text-slate-200">{humanizePickupMethod(selectedRepair.pickupMethod)}</span>
                         {selectedRepair.dispute?.status === "open" ? <span className="rounded-full border border-rose-400/20 bg-rose-500/10 px-3 py-1.5 text-xs text-rose-100">Dispute open</span> : null}
-                        {selectedRepair.claim?.hasOtp || selectedRepair.claim?.otp ? <span className="rounded-full border border-cyan-400/20 bg-cyan-500/10 px-3 py-1.5 text-xs text-cyan-100">Claim code {selectedRepair.claim?.otp ? "unlocked" : "locked until payment"}</span> : null}
+                        {selectedRepair.claim?.hasOtp || selectedRepair.claim?.otp ? <span className="rounded-full border border-cyan-400/20 bg-cyan-500/10 px-3 py-1.5 text-xs text-cyan-100">Claim code {selectedRepair.claim?.otp ? "ready" : "appears after payment"}</span> : null}
                       </div>
                       <div className={classNames("mt-5 grid gap-4 xl:grid-cols-3", isNativeApp ? "gap-2" : "")}>
                         <div className={classNames("border border-white/10 bg-white/5", isNativeApp ? "rounded-[20px] p-3" : "rounded-[24px] p-4")}>
@@ -2882,8 +2903,8 @@ export default function RepairWorkspacePage({ mode = "customer", adminView = "",
                     <SectionCard
                       sectionId="repair-workflow-stage"
                       eyebrow="Workflow stage"
-                      title="Locked process actions"
-                      description="Only the allowed next step, pause/resume, cancel, or Admin reopen path is enabled. Future steps stay locked."
+                      title="Process actions"
+                      description="Only the next step for now is shown here: advance, pause/resume, cancel, or Admin reopen."
                     >
                       <form
                         className="space-y-4 rounded-[24px] border border-white/10 bg-white/5 p-4"
@@ -2898,7 +2919,7 @@ export default function RepairWorkspacePage({ mode = "customer", adminView = "",
                               summary: workflowStatusNote || selectedRepair.finalSummary,
                               confirmIrreversible: workflowConfirm
                             }),
-                            "Locked process step updated."
+                            "Process step updated."
                           );
                         }}
                       >
@@ -2912,8 +2933,8 @@ export default function RepairWorkspacePage({ mode = "customer", adminView = "",
                               ["waiting_parts", "Waiting parts"],
                               ["ready_for_pickup", "Ready for pickup"],
                               ["cancelled", "Cancel booking"]
-                            ].map(([value, label]) => {
-                              const allowed = allowedTransitionValues.has(value);
+                            ].filter(([value]) => allowedTransitionValues.has(value)).map(([value, label]) => {
+                              const allowed = true;
                               return (
                               <button
                                 key={value}
@@ -2925,7 +2946,7 @@ export default function RepairWorkspacePage({ mode = "customer", adminView = "",
                                   ? "inline-flex min-h-[48px] items-center gap-2 whitespace-nowrap rounded-full bg-brand-500 px-4 py-2 text-sm font-semibold text-white"
                                   : "inline-flex min-h-[48px] items-center gap-2 whitespace-nowrap rounded-full border border-white/10 bg-white/5 px-4 py-2 text-sm text-white transition hover:bg-white/10 disabled:cursor-not-allowed disabled:opacity-45"}
                               >
-                                {!allowed ? <Lock size={14} /> : null}{label}
+                                {label}
                               </button>
                               );
                             })}
@@ -2936,7 +2957,7 @@ export default function RepairWorkspacePage({ mode = "customer", adminView = "",
                         </Field>
                         <label className="flex items-start gap-3 rounded-2xl border border-amber-300/30 bg-amber-400/10 p-3 text-sm leading-6 text-amber-100">
                           <input type="checkbox" checked={workflowConfirm} onChange={(event) => setWorkflowConfirm(event.target.checked)} className="mt-1 h-5 w-5 shrink-0" />
-                          <span>I confirm this locked-step summary. The server will block skipping or basta undo.</span>
+                          <span>I confirm this step summary. Finished steps cannot be skipped or undone basta-basta.</span>
                         </label>
                         <div className="flex justify-end">
                           <button
@@ -2945,7 +2966,7 @@ export default function RepairWorkspacePage({ mode = "customer", adminView = "",
                             className="inline-flex items-center gap-2 rounded-full bg-brand-500 px-4 py-2 text-sm font-semibold text-white transition hover:bg-brand-600 disabled:cursor-not-allowed disabled:opacity-60"
                           >
                             {busyKey === "repair-workflow-stage" ? <LoaderCircle size={15} className="animate-spin" /> : <Settings2 size={15} />}
-                            Apply locked step
+                            Apply step
                           </button>
                         </div>
                       </form>
@@ -2959,7 +2980,7 @@ export default function RepairWorkspacePage({ mode = "customer", adminView = "",
                       title="Admin correction path"
                       description="Corrections use only allowed cancel/reopen transitions with reason, confirmation summary, and audit history."
                     >
-                      <CollapsiblePanel title="Advanced: locked correction" description="Open only for cancel/reopen corrections. No arbitrary status jump.">
+                      <CollapsiblePanel title="Advanced correction" description="Open only for cancel/reopen corrections, with reason and audit history.">
                       <div className="mb-4 grid gap-3 md:grid-cols-3">
                         <div className="rounded-[22px] border border-white/10 bg-white/5 p-4">
                           <p className="text-xs uppercase tracking-[0.28em] text-slate-400">Customer</p>
@@ -2992,11 +3013,11 @@ export default function RepairWorkspacePage({ mode = "customer", adminView = "",
                                 summary: statusNote,
                                 confirmIrreversible: statusConfirm
                               }),
-                              "Locked correction saved."
+                              "Correction saved."
                             );
                           }}
                         >
-                          <p className="text-sm font-semibold text-white">Locked correction</p>
+                          <p className="text-sm font-semibold text-white">Correction</p>
                           <div className="mt-4 space-y-4">
                             <Field label="Next status">
                               <select value={statusOverrideValue} onChange={(event) => setStatusOverrideValue(event.target.value)} className={inputClassName()}>
@@ -3027,7 +3048,7 @@ export default function RepairWorkspacePage({ mode = "customer", adminView = "",
                   ) : null}
 
 
-                  {showTab("payment") ? (
+                  {showTab("payment") && stepReached(1) ? (
                   <SectionCard
                     sectionId="repair-quote"
                     eyebrow="Quotation"
@@ -3047,11 +3068,8 @@ export default function RepairWorkspacePage({ mode = "customer", adminView = "",
                       </div>
                     ) : null}
 
-                    {isAdminMode && !canManageQuote ? (
-                      <div className="mt-5 flex items-start gap-3 rounded-[24px] border border-amber-300/30 bg-amber-400/10 p-4 text-sm leading-6 text-amber-100">
-                        <Lock size={18} className="mt-1 shrink-0" />
-                        <span><strong className="text-white">Quote editing locked.</strong> Quote can be prepared only during Review. After sending, customer decision locks it; Admin correction needs withdraw/reopen with reason.</span>
-                      </div>
+                    {isAdminMode && !canManageQuote && selectedRepair.quote?.status && selectedRepair.quote.status !== "none" ? (
+                      <p className="mt-5 text-sm leading-6 text-slate-300">Quote summary above is final for this step. Corrections need withdraw/reopen with a reason.</p>
                     ) : null}
 
                     {canManageQuote ? (
@@ -3070,7 +3088,7 @@ export default function RepairWorkspacePage({ mode = "customer", adminView = "",
                               technicianNotes: quoteForm.technicianNotes,
                               confirmIrreversible: quoteConfirm
                             }),
-                            "Repair quote sent and locked for customer decision."
+                            "Repair quote sent for customer decision."
                           );
                         }}
                       >
@@ -3093,11 +3111,6 @@ export default function RepairWorkspacePage({ mode = "customer", adminView = "",
                           <Field label="Estimated completion">
                             <input type="datetime-local" value={quoteForm.estimatedCompletionAt} onChange={(event) => setQuoteForm((current) => ({ ...current, estimatedCompletionAt: event.target.value }))} className={inputClassName()} />
                           </Field>
-                          <Field label="Payment">
-                            <div className="flex min-h-[48px] items-center gap-2 rounded-2xl border border-amber-300/30 bg-amber-400/10 px-4 py-3 text-sm font-semibold text-amber-100">
-                              <Lock size={15} /> Locked until Ready
-                            </div>
-                          </Field>
                         </div>
                         <CollapsiblePanel title="More options" description="Quote note for the customer (optional).">
                           <Field label="Quote note (optional)">
@@ -3106,12 +3119,12 @@ export default function RepairWorkspacePage({ mode = "customer", adminView = "",
                         </CollapsiblePanel>
                         <label className="flex items-start gap-3 rounded-2xl border border-amber-300/30 bg-amber-400/10 p-3 text-sm leading-6 text-amber-100">
                           <input type="checkbox" checked={quoteConfirm} onChange={(event) => setQuoteConfirm(event.target.checked)} className="mt-1 h-5 w-5 shrink-0" />
-                          <span>Confirm quote summary: total {peso(draftQuoteTotal)}. Once sent, quote locks until customer decides or Admin withdraws with reason.</span>
+                          <span>Confirm quote summary: total {peso(draftQuoteTotal)}. Once sent, it stays until the customer decides or Admin withdraws with a reason.</span>
                         </label>
                         <div className="flex justify-end">
                           <button type="submit" disabled={busyKey === "repair-quote-save" || !quoteConfirm} className="inline-flex min-h-[48px] items-center gap-2 whitespace-nowrap rounded-full bg-brand-500 px-4 py-2 text-sm font-semibold text-white transition hover:bg-brand-600 disabled:cursor-not-allowed disabled:opacity-60">
                             {busyKey === "repair-quote-save" ? <LoaderCircle size={15} className="animate-spin" /> : <CreditCard size={15} />}
-                            Send locked quote
+                            Send quote
                           </button>
                         </div>
                       </form>
@@ -3126,13 +3139,13 @@ export default function RepairWorkspacePage({ mode = "customer", adminView = "",
                         </Field>
                         <label className="mt-4 flex items-start gap-3 rounded-2xl border border-amber-300/30 bg-slate-950/30 p-3 text-sm leading-6 text-amber-100">
                           <input type="checkbox" checked={quoteDecisionConfirm} onChange={(event) => setQuoteDecisionConfirm(event.target.checked)} className="mt-1 h-5 w-5 shrink-0" />
-                          <span>Confirm quote summary: total {peso(selectedRepair.quote?.approvedAmount || selectedRepair.quote?.total || 0)}. My decision locks after submit and cannot be changed in place.</span>
+                          <span>Confirm quote summary: total {peso(selectedRepair.quote?.approvedAmount || selectedRepair.quote?.total || 0)}. My decision is final after submit and cannot be changed in place.</span>
                         </label>
                         <div className="mt-4 flex flex-wrap justify-end gap-3">
                           <button
                             type="button"
                             disabled={busyKey === "repair-quote-approve" || !quoteDecisionConfirm}
-                            onClick={() => runAction("repair-quote-approve", () => respondRepairQuote(selectedRepair._id, { decision: "approve", note: quoteResponseNote, confirmIrreversible: quoteDecisionConfirm }), "Repair quote approved and locked.")}
+                            onClick={() => runAction("repair-quote-approve", () => respondRepairQuote(selectedRepair._id, { decision: "approve", note: quoteResponseNote, confirmIrreversible: quoteDecisionConfirm }), "Repair quote approved.")}
                             className="inline-flex min-h-[56px] items-center gap-2 rounded-full bg-brand-500 px-6 py-3 text-base font-semibold text-white transition hover:bg-brand-600 disabled:cursor-not-allowed disabled:opacity-60"
                           >
                             {busyKey === "repair-quote-approve" ? <LoaderCircle size={15} className="animate-spin" /> : <CheckCircle2 size={15} />}
@@ -3141,7 +3154,7 @@ export default function RepairWorkspacePage({ mode = "customer", adminView = "",
                           <button
                             type="button"
                             disabled={busyKey === "repair-quote-reject" || !quoteDecisionConfirm || !quoteResponseNote.trim()}
-                            onClick={() => runAction("repair-quote-reject", () => respondRepairQuote(selectedRepair._id, { decision: "reject", note: quoteResponseNote, confirmIrreversible: quoteDecisionConfirm }), "Repair quote rejected and locked.")}
+                            onClick={() => runAction("repair-quote-reject", () => respondRepairQuote(selectedRepair._id, { decision: "reject", note: quoteResponseNote, confirmIrreversible: quoteDecisionConfirm }), "Repair quote rejected.")}
                             className="inline-flex min-h-[56px] items-center gap-2 rounded-full border border-rose-400/20 bg-rose-500/10 px-6 py-3 text-base font-semibold text-rose-100 transition hover:bg-rose-500/20 disabled:cursor-not-allowed disabled:opacity-60"
                           >
                             {busyKey === "repair-quote-reject" ? <LoaderCircle size={15} className="animate-spin" /> : <X size={15} />}
@@ -3151,18 +3164,19 @@ export default function RepairWorkspacePage({ mode = "customer", adminView = "",
                       </div>
                     ) : null}
 
-                    <div className="mt-5 rounded-[26px] border border-white/10 bg-slate-950/30 p-5" aria-label="Payment and pickup lock">
+                    {selectedRepair.status === "ready_for_pickup" || paymentSettled ? (
+                    <div className="mt-5 rounded-[26px] border border-white/10 bg-slate-950/30 p-5" aria-label="Payment and pickup">
                       <div className="flex flex-wrap items-start justify-between gap-3">
                         <div>
                           <p className="text-xs font-bold uppercase tracking-[0.2em] text-slate-400">Payment / pickup</p>
-                          <h3 className="mt-1 font-extrabold text-white">{selectedRepair.status === "ready_for_pickup" ? "Payment step is open" : paymentSettled ? "Payment settled and locked" : "Payment locked until Ready"}</h3>
+                          <h3 className="mt-1 font-extrabold text-white">{paymentSettled ? "Payment settled" : "Payment step"}</h3>
                           <p className="mt-1 text-sm leading-6 text-slate-300">
                             Amount due {peso(selectedRepair.quote?.approvedAmount || selectedRepair.quote?.total || 0)} - Status {selectedRepair.quote?.paymentStatus || "unpaid"}
-                            {selectedRepair.quote?.paymentMethod ? ` - ${selectedRepair.quote.paymentMethod}` : ""}. Claim code unlocks only after paid/waived.
+                            {selectedRepair.quote?.paymentMethod ? ` - ${selectedRepair.quote.paymentMethod}` : ""}. Claim code appears after paid/waived.
                           </p>
                         </div>
                         <span className="inline-flex min-h-[44px] items-center gap-2 whitespace-nowrap rounded-full border border-amber-300/30 bg-amber-400/10 px-4 py-2 text-sm font-bold text-amber-100">
-                          <Lock size={15} /> {paymentSettled ? "Settled" : selectedRepair.status === "ready_for_pickup" ? "Current step" : "Locked"}
+                          {paymentSettled ? "Settled" : "Current step"}
                         </span>
                       </div>
                       {isAdminMode && selectedRepair.status === "ready_for_pickup" && !paymentSettled ? (
@@ -3203,7 +3217,7 @@ export default function RepairWorkspacePage({ mode = "customer", adminView = "",
                           </Field>
                           <label className="flex items-start gap-3 rounded-2xl border border-amber-300/30 bg-amber-400/10 p-3 text-sm leading-6 text-amber-100">
                             <input type="checkbox" checked={paymentConfirm} onChange={(event) => setPaymentConfirm(event.target.checked)} className="mt-1 h-5 w-5 shrink-0" />
-                            <span>Confirm payment summary: {peso(selectedRepair.quote?.approvedAmount || 0)} will be marked {finalizeForm.paymentStatus}. Paid/waived locks and cannot be undone in place.</span>
+                            <span>Confirm payment summary: {peso(selectedRepair.quote?.approvedAmount || 0)} will be marked {finalizeForm.paymentStatus}. Paid/waived cannot be undone in place.</span>
                           </label>
                           <div className="flex justify-end">
                             <button type="submit" disabled={busyKey === "repair-payment" || !paymentConfirm} className="inline-flex min-h-[52px] items-center gap-2 whitespace-nowrap rounded-full bg-emerald-500 px-5 py-3 text-sm font-bold text-white disabled:opacity-60">
@@ -3213,24 +3227,22 @@ export default function RepairWorkspacePage({ mode = "customer", adminView = "",
                           </div>
                         </form>
                       ) : isCustomerMode ? (
-                        <p className="mt-3 text-sm leading-6 text-slate-300">Payment is view-only here. FixHub marks it paid/waived at pickup; your claim code appears only after settlement.</p>
+                        <p className="mt-3 text-sm leading-6 text-slate-300">FixHub marks payment paid/waived at pickup; your claim code appears after settlement.</p>
                       ) : null}
                     </div>
+                    ) : null}
                   </SectionCard>
                   ) : null}
 
-                  {showTab("overview") && (isAdminMode || isCustomerMode) ? (
+                  {showTab("overview") && (isAdminMode || isCustomerMode) && (stepReached(3) || canManageSlots) ? (
                     <SectionCard
                       sectionId="repair-schedule"
                       eyebrow="Schedule"
                       title={isCustomerMode ? "Choose your repair time" : "Scheduling and booking slots"}
                       description={isCustomerMode ? "Once the estimate is approved, choose the available repair time that works best for you." : "The shop can offer, block, edit, or cancel time slots. Overlap protection is enforced on the server, and customers can book the exact slot that matches the approved repair flow."}
                     >
-                      {!canManageSlots && !(isCustomerMode && selectedRepair.status === "approved" && availableSlots.length) ? (
-                        <div className="flex items-start gap-3 rounded-[22px] border border-amber-300/30 bg-amber-400/10 p-4 text-sm leading-6 text-amber-100">
-                          <Lock size={18} className="mt-1 shrink-0" />
-                          <span><strong className="text-white">Schedule locked.</strong> {selectedRepair.scheduledAt ? `Booked time: ${formatRepairDateTime(selectedRepair.scheduledAt)}.` : "Schedule opens only after the customer approves the quote."} Changes need Admin with a reason.</span>
-                        </div>
+                      {!canManageSlots && !(isCustomerMode && selectedRepair.status === "approved" && availableSlots.length) && selectedRepair.scheduledAt ? (
+                        <p className="text-sm leading-6 text-slate-300">Booked time: <strong className="text-white">{formatRepairDateTime(selectedRepair.scheduledAt)}</strong>. Changes need Admin with a reason.</p>
                       ) : null}
                       {canManageSlots && !isAdminDetail ? (
                         <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-4">
@@ -3500,13 +3512,13 @@ export default function RepairWorkspacePage({ mode = "customer", adminView = "",
                           </Field>
                           <label className="mt-4 flex items-start gap-3 rounded-2xl border border-amber-300/30 bg-slate-950/30 p-3 text-sm leading-6 text-amber-100">
                             <input type="checkbox" checked={slotConfirm} onChange={(event) => setSlotConfirm(event.target.checked)} className="mt-1 h-5 w-5 shrink-0" />
-                            <span>Confirm schedule summary. The booked time locks; changes need Admin with a reason.</span>
+                            <span>Confirm schedule summary. Changes to the booked time need Admin with a reason.</span>
                           </label>
                           <div className="mt-4 flex justify-end">
                             <button
                               type="button"
                               disabled={busyKey === "repair-slot-book" || !selectedSlotId || !slotConfirm || selectedRepair.status !== "approved"}
-                              onClick={() => runAction("repair-slot-book", () => bookRepairSlot(selectedRepair._id, selectedSlotId, { note: slotBookingNote, confirmIrreversible: slotConfirm }), "Repair slot booked and locked.")}
+                              onClick={() => runAction("repair-slot-book", () => bookRepairSlot(selectedRepair._id, selectedSlotId, { note: slotBookingNote, confirmIrreversible: slotConfirm }), "Repair slot booked.")}
                               className="inline-flex min-h-[56px] items-center gap-2 rounded-full bg-brand-500 px-6 py-3 text-base font-semibold text-white transition hover:bg-brand-600 disabled:cursor-not-allowed disabled:opacity-60"
                             >
                               {busyKey === "repair-slot-book" ? <LoaderCircle size={15} className="animate-spin" /> : <CalendarRange size={15} />}
@@ -3536,7 +3548,7 @@ export default function RepairWorkspacePage({ mode = "customer", adminView = "",
                                 disabled={!selectedRepair?._id || uploadLocked(group.uploadCategory)}
                                 busy={busyKey === `upload-${group.uploadCategory}`}
                                 helper={uploadLocked(group.uploadCategory)
-                                  ? "Locked at this step. Earlier media stays viewable; use chat for corrections."
+                                  ? "Earlier media stays viewable in the media record; use chat for corrections."
                                   : group.uploadCategory === "reported_issue"
                                     ? "Use this for additional damage photos, issue videos, or customer follow-up proof."
                                     : group.uploadCategory === "before_repair"
@@ -3563,7 +3575,7 @@ export default function RepairWorkspacePage({ mode = "customer", adminView = "",
                               disabled={!selectedRepair?._id || uploadLocked(group.uploadCategory)}
                               busy={busyKey === `upload-${group.uploadCategory}`}
                               helper={uploadLocked(group.uploadCategory)
-                                ? "Locked at this step. Earlier media stays viewable; use chat for corrections."
+                                ? "Earlier media stays viewable in the media record; use chat for corrections."
                                 : group.uploadCategory === "reported_issue"
                                   ? "Use this for additional damage photos, issue videos, or customer follow-up proof."
                                   : group.uploadCategory === "before_repair"
@@ -3586,10 +3598,7 @@ export default function RepairWorkspacePage({ mode = "customer", adminView = "",
                   {(canManageCompletion || isAdminMode) && showTab("diagnosis") ? (
                     <SectionCard sectionId="repair-completion" eyebrow="Diagnosis / Parts" title="Findings, parts used, and completion" description="Technician notes, final summary, and parts used. Payment is in Payment / Costing; warranty is in Warranty / Photos.">
                       {!canManageCompletion ? (
-                        <div className="mb-4 flex items-start gap-3 rounded-[22px] border border-amber-300/30 bg-amber-400/10 p-4 text-sm leading-6 text-amber-100">
-                          <Lock size={18} className="mt-1 shrink-0" />
-                          <span><strong className="text-white">Diagnosis editing locked.</strong> Findings open during Review and Repair only. Back-view stays read-only; corrections need Admin reopen with reason.</span>
-                        </div>
+                        <p className="mb-4 text-sm leading-6 text-slate-300">Findings summary for this step. Corrections need Admin reopen with a reason.</p>
                       ) : null}
                       <form
                         className="space-y-4"
@@ -3617,7 +3626,7 @@ export default function RepairWorkspacePage({ mode = "customer", adminView = "",
                         </Field>
                         <Field label="Next state after save">
                           <div className="flex flex-wrap gap-2">
-                            {[["keep", "Keep current step"], ["ready_for_pickup", "Ready for pickup"]].map(([value, label]) => (
+                            {[["keep", "Keep current step"], ...(["in_progress", "waiting_parts"].includes(selectedRepair.status) ? [["ready_for_pickup", "Ready for pickup"]] : [])].map(([value, label]) => (
                               <button
                                 key={value}
                                 type="button"
@@ -3633,28 +3642,34 @@ export default function RepairWorkspacePage({ mode = "customer", adminView = "",
                             ))}
                           </div>
                         </Field>
+                        {!processLocks.parts ? (
                         <div>
-                          <p className="text-xs uppercase tracking-[0.28em] text-slate-400">Parts and inventory links {processLocks.parts ? "(locked until quote approval)" : ""}</p>
-                          <fieldset disabled={!canManageCompletion || Boolean(processLocks.parts)} className="m-0 mt-3 min-w-0 border-0 p-0">
+                          <p className="text-xs uppercase tracking-[0.28em] text-slate-400">Parts and inventory links</p>
+                          <fieldset disabled={!canManageCompletion} className="m-0 mt-3 min-w-0 border-0 p-0">
                             <PartEditor value={finalizeForm.partsUsed} onChange={(nextParts) => setFinalizeForm((current) => ({ ...current, partsUsed: nextParts }))} productOptions={catalogProducts} />
                           </fieldset>
                         </div>
+                        ) : (selectedRepair.partsUsed || []).length ? (
+                          <p className="text-sm text-slate-300">Parts used: {(selectedRepair.partsUsed || []).map((part) => `${part.name} x${part.quantity}`).join(", ")}</p>
+                        ) : null}
                         {finalizeForm.status === "ready_for_pickup" ? (
                           <label className="flex items-start gap-3 rounded-2xl border border-amber-300/30 bg-amber-400/10 p-3 text-sm leading-6 text-amber-100">
                             <input type="checkbox" checked={finalizeConfirm} onChange={(event) => setFinalizeConfirm(event.target.checked)} className="mt-1 h-5 w-5 shrink-0" />
-                            <span>Confirm ready summary. Repair editing locks and Payment / pickup opens; completion still needs payment + claim code.</span>
+                            <span>Confirm ready summary. Next is Payment / pickup; completion still needs payment + claim code.</span>
                           </label>
                         ) : null}
+                        {canManageCompletion ? (
                         <div className="flex justify-end">
                           <button
                             type="submit"
-                            disabled={busyKey === "repair-finalize" || !canManageCompletion || (finalizeForm.status === "ready_for_pickup" && (!finalizeConfirm || !finalizeForm.finalSummary.trim()))}
+                            disabled={busyKey === "repair-finalize" || (finalizeForm.status === "ready_for_pickup" && (!finalizeConfirm || !finalizeForm.finalSummary.trim()))}
                             className="inline-flex items-center gap-2 rounded-full bg-brand-500 px-4 py-2 text-sm font-semibold text-white transition hover:bg-brand-600 disabled:cursor-not-allowed disabled:opacity-60"
                           >
                             {busyKey === "repair-finalize" ? <LoaderCircle size={15} className="animate-spin" /> : <CheckCircle2 size={15} />}
                             Save findings and parts
                           </button>
                         </div>
+                        ) : null}
                       </form>
                     </SectionCard>
                   ) : null}
@@ -3670,10 +3685,7 @@ export default function RepairWorkspacePage({ mode = "customer", adminView = "",
                         </p>
                       </div>
                       ) : (
-                        <div className="flex items-start gap-3 rounded-[22px] border border-amber-300/30 bg-amber-400/10 p-4 text-sm leading-6 text-amber-100">
-                          <Lock size={18} className="mt-1 shrink-0" />
-                          <span><strong className="text-white">Claim code locked.</strong> Payment must be paid or waived first. {isCustomerMode ? "Your code will appear here after settlement." : "Settle payment in Payment tab, then ask the customer for the code."}</span>
-                        </div>
+                        <p className="text-sm leading-6 text-slate-300">{isCustomerMode ? "Your claim code appears here after payment is settled." : "Settle payment in the Payment tab, then ask the customer for the code."}</p>
                       )}
                       {canOperatorManage && selectedRepair.status === "ready_for_pickup" && paymentSettled ? (
                         <div className="mt-4 space-y-4">
@@ -3833,7 +3845,7 @@ export default function RepairWorkspacePage({ mode = "customer", adminView = "",
                         </Field>
                         <label className="flex items-start gap-3 rounded-2xl border border-amber-300/30 bg-amber-400/10 p-3 text-sm leading-6 text-amber-100">
                           <input type="checkbox" checked={bookingOpsConfirm} onChange={(event) => setBookingOpsConfirm(event.target.checked)} className="mt-1 h-5 w-5 shrink-0" />
-                          <span>Confirm booking/deposit summary. No-show, cancelled-by-customer, received, and refunded states lock in audit history.</span>
+                          <span>Confirm booking/deposit summary. No-show, cancelled-by-customer, received, and refunded states stay in audit history.</span>
                         </label>
                       </div>
                       <div className="flex flex-wrap items-center gap-2">
@@ -3856,7 +3868,7 @@ export default function RepairWorkspacePage({ mode = "customer", adminView = "",
                   {isAdminMode && showTab("payment") ? (
                     <SectionCard eyebrow="Deposit" title="Deposit status" description="Nothing is charged automatically. This only records what you agreed with the customer.">
                       <div className="mb-3 grid gap-3 md:grid-cols-2">
-                        <Field label="Deposit amount (₱)" helper="Required before marking received. Amount locks after received/refunded.">
+                        <Field label="Deposit amount (₱)" helper="Required before marking received. Amount stays after received/refunded.">
                           <input type="number" min="0" step="0.01" disabled={["received", "refunded"].includes(selectedRepair.depositStatus)} value={depositAmountInput} onChange={(event) => setDepositAmountInput(event.target.value)} className={inputClassName()} placeholder="Exact amount agreed" />
                         </Field>
                         <Field label="Reason" helper="Required for refund or requesting again after refund.">
@@ -3912,7 +3924,7 @@ export default function RepairWorkspacePage({ mode = "customer", adminView = "",
                   </SectionCard>
                   ) : null}
 
-                  {isAdminMode && (!isAdminDetail || ["diagnosis", "payment", "warranty", "messages"].includes(detailTab)) ? (
+                  {isAdminMode && !isFutureAdminTab && (!isAdminDetail || ["diagnosis", "payment", "warranty", "messages"].includes(detailTab)) ? (
                     <Suspense fallback={null}>
                     <Phase3RepairPanel
                       key={`${selectedRepair._id}-${detailTab}`}
@@ -3991,11 +4003,11 @@ export default function RepairWorkspacePage({ mode = "customer", adminView = "",
                         {isAdminMode ? (
                           <div className="mt-4 space-y-4">
                             <HistoryList
-                              title="Locked process history"
+                              title="Process history"
                               items={(selectedRepair.process?.history || []).slice().reverse().map((item, index) => ({
                                 _id: item._id || `process-${index}-${item.createdAt || ""}`,
                                 label: `${item.action} (${item.fromStatus || "start"} -> ${item.toStatus || selectedRepair.status})`,
-                                message: [item.summary, item.reason ? `Reason: ${item.reason}` : "", item.irreversible ? "Irreversible / locked" : ""].filter(Boolean).join(" "),
+                                message: [item.summary, item.reason ? `Reason: ${item.reason}` : "", item.irreversible ? "Final step" : ""].filter(Boolean).join(" "),
                                 actorName: item.actorName,
                                 actorRole: item.actorRole,
                                 createdAt: item.createdAt

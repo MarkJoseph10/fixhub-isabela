@@ -79,10 +79,10 @@ test("force popup UI: in-app Updating progress then Install, never external brow
   assert.match(read("frontend/android/app/src/main/AndroidManifest.xml"), /REQUEST_INSTALL_PACKAGES/);
   assert.match(read("frontend/android/app/src/main/java/com/fixhub/app/MainActivity.java"), /registerPlugin\(FixHubUpdaterPlugin\.class\)/);
   // Version bump for the fixed build; latest and minimum are the same.
-  assert.match(read("frontend/android/app/build.gradle"), /versionCode 22/);
-  assert.match(read("frontend/android/app/build.gradle"), /versionName "1\.3\.0"/);
-  assert.match(read("backend/src/services/storeSettingsService.js"), /androidLatestVersion: "1\.3\.0"/);
-  assert.match(read("frontend/src/context/StoreSettingsContext.jsx"), /androidLatestVersion: "1\.3\.0"/);
+  assert.match(read("frontend/android/app/build.gradle"), /versionCode 23/);
+  assert.match(read("frontend/android/app/build.gradle"), /versionName "1\.3\.1"/);
+  assert.match(read("backend/src/services/storeSettingsService.js"), /androidLatestVersion: "1\.3\.1"/);
+  assert.match(read("frontend/src/context/StoreSettingsContext.jsx"), /androidLatestVersion: "1\.3\.1"/);
   const banner = read("frontend/src/components/layout/WebUpdateBanner.jsx");
   assert.match(banner, /A newer FixHub version is ready/);
   assert.match(banner, /window\.location\.reload\(\)/);
@@ -91,8 +91,8 @@ test("force popup UI: in-app Updating progress then Install, never external brow
   assert.match(settings, /blocking/);
   // Defaults: minimum equals latest (= current release) in both layers,
   // so the current build passes even on fallback settings.
-  assert.match(read("backend/src/services/storeSettingsService.js"), /androidMinimumVersion: "1\.3\.0"/);
-  assert.match(read("frontend/src/context/StoreSettingsContext.jsx"), /androidMinimumVersion: "1\.3\.0"/);
+  assert.match(read("backend/src/services/storeSettingsService.js"), /androidMinimumVersion: "1\.3\.1"/);
+  assert.match(read("frontend/src/context/StoreSettingsContext.jsx"), /androidMinimumVersion: "1\.3\.1"/);
   // Admin form: minimum follows latest, warning when set below latest.
   assert.match(settings, /minimumBelowLatest/);
   assert.match(settings, /no Later/);
@@ -104,28 +104,28 @@ test("server effective minimum = latest: old DB row cannot keep Later open", asy
   // Live DB row before this fix: latest 1.2.6 / minimum 1.2.0.
   assert.deepEqual(
     effectiveMobileAppVersions({ androidLatestVersion: "1.2.6", androidMinimumVersion: "1.2.0" }),
-    { androidLatestVersion: "1.3.0", androidMinimumVersion: "1.3.0" },
+    { androidLatestVersion: "1.3.1", androidMinimumVersion: "1.3.1" },
     "shipped release wins and minimum is forced to it"
   );
   assert.deepEqual(
     effectiveMobileAppVersions({ androidLatestVersion: "1.3.0", androidMinimumVersion: "1.2.0" }),
-    { androidLatestVersion: "1.3.0", androidMinimumVersion: "1.3.0" }
+    { androidLatestVersion: "1.3.1", androidMinimumVersion: "1.3.1" }
   );
   // Invalid/blank stored values fall back to shipped defaults: the
   // current build is never false-locked by a bad row.
   assert.deepEqual(
     effectiveMobileAppVersions({ androidLatestVersion: "latest", androidMinimumVersion: "" }),
-    { androidLatestVersion: "1.3.0", androidMinimumVersion: "1.3.0" }
+    { androidLatestVersion: "1.3.1", androidMinimumVersion: "1.3.1" }
   );
   assert.deepEqual(effectiveMobileAppVersions({}), {
-    androidLatestVersion: "1.3.0",
-    androidMinimumVersion: "1.3.0"
+    androidLatestVersion: "1.3.1",
+    androidMinimumVersion: "1.3.1"
   });
   const pub = serializePublicStoreSettings({
     mobileApp: { androidLatestVersion: "1.2.6", androidMinimumVersion: "1.2.0" }
   });
-  assert.equal(pub.mobileApp.androidLatestVersion, "1.3.0");
-  assert.equal(pub.mobileApp.androidMinimumVersion, "1.3.0", "old installed builds gate on this minimum");
+  assert.equal(pub.mobileApp.androidLatestVersion, "1.3.1");
+  assert.equal(pub.mobileApp.androidMinimumVersion, "1.3.1", "old installed builds gate on this minimum");
 });
 
 test("admin settings API: minimum/latest validated, public payload exposes gate", async () => {
@@ -168,8 +168,8 @@ test("admin settings API: minimum/latest validated, public payload exposes gate"
     }
     const pub = await request("GET", "/settings/public");
     assert.equal(pub.status, 200, pub.text);
-    assert.equal(pub.json.mobileApp.androidMinimumVersion, "1.3.0");
-    assert.equal(pub.json.mobileApp.androidLatestVersion, "1.3.0");
+    assert.equal(pub.json.mobileApp.androidMinimumVersion, "1.3.1");
+    assert.equal(pub.json.mobileApp.androidLatestVersion, "1.3.1");
 
     // In-app updater contract: metadata pins size+SHA-256 of the exact
     // served bytes, and Range resumes a partial download (206).
@@ -221,8 +221,8 @@ test("admin settings API: minimum/latest validated, public payload exposes gate"
     });
     assert.equal(ok.status, 200, ok.text);
     const pubAfter = await request("GET", "/settings/public");
-    assert.equal(pubAfter.json.mobileApp.androidLatestVersion, "1.3.0");
-    assert.equal(pubAfter.json.mobileApp.androidMinimumVersion, "1.3.0", "minimum forced to latest");
+    assert.equal(pubAfter.json.mobileApp.androidLatestVersion, "1.3.1");
+    assert.equal(pubAfter.json.mobileApp.androidMinimumVersion, "1.3.1", "minimum forced to latest");
 
     // Raising only the latest drags the minimum with it.
     const raiseLatest = await request("PUT", "/settings", {

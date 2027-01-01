@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { Copy, ExternalLink, LoaderCircle, Lock, PackagePlus, RotateCcw, Save, Trash2 } from "lucide-react";
+import { Copy, ExternalLink, Info, LoaderCircle, PackagePlus, RotateCcw, Save, Trash2 } from "lucide-react";
 import api from "../../api/client";
 import { MediaButtons, validateMediaFile } from "../common/MediaPicker";
 import { compressImageFile } from "../../utils/imageCompress";
@@ -173,9 +173,9 @@ export default function Phase3RepairPanel({ repair, onUpdated, sections }) {
   const locks = repair.process?.locks || repair.permissions?.locks || {};
   const archived = ["completed", "cancelled", "rejected"].includes(repair.status);
   const paymentSettled = ["paid", "waived"].includes(repair.quote?.paymentStatus);
-  const lockBanner = (text) => (
+  const noteBanner = (text) => (
     <div className="mt-3 flex items-start gap-2 rounded-2xl border border-amber-300/30 bg-amber-400/10 p-3 text-sm leading-6 text-amber-100">
-      <Lock size={16} className="mt-1 shrink-0" /><span>{text}</span>
+      <Info size={16} className="mt-1 shrink-0" /><span>{text}</span>
     </div>
   );
 
@@ -190,7 +190,7 @@ export default function Phase3RepairPanel({ repair, onUpdated, sections }) {
           This note is what the customer sees on Track repair, even without an account. It is a public
           status note, not chat. For a conversation, use the chat above; the customer can reply there.
         </p>
-        {locks.publicInfo ? lockBanner("Public tracking is locked in the archive. Reopen with a reason for a correction.") : null}
+        {locks.publicInfo ? noteBanner("Archived record summary. Reopen with a reason for a correction.") : null}
         <div className="mt-4 grid gap-4 sm:grid-cols-2">
           <div className="sm:col-span-2">
             <label className={opsLabelClass} htmlFor="p3-public-note">Note for the customer</label>
@@ -297,13 +297,12 @@ export default function Phase3RepairPanel({ repair, onUpdated, sections }) {
       </details>
       ) : null}
 
-      {show("parts") ? (
+      {show("parts") && (!locks.parts || (repair.partsUsed || []).length) ? (
       <section className={opsCardClass}>
         <h2 className="text-xl font-semibold text-white">Parts from inventory</h2>
         <p className="mt-1 text-sm leading-6 text-slate-400">
           Linking a part deducts it from stock automatically. Removing it returns the stock.
         </p>
-        {locks.parts ? lockBanner("Parts are locked until quote approval and lock again at Ready/archive.") : null}
         {(repair.partsUsed || []).length ? (
           <ul className="mt-4 grid gap-2">
             {repair.partsUsed.map((part) => (
@@ -312,9 +311,10 @@ export default function Phase3RepairPanel({ repair, onUpdated, sections }) {
                   {part.name} x{part.quantity} - {peso(Number(part.quantity || 0) * Number(part.cost || 0))}
                   {part.stockDeducted ? <span className="ml-2 text-xs text-emerald-300">stock deducted</span> : null}
                 </span>
+                {!locks.parts ? (
                 <button
                   type="button"
-                  disabled={busy === `unlink-${part._id}` || Boolean(locks.parts)}
+                  disabled={busy === `unlink-${part._id}`}
                   onClick={() =>
                     run(`unlink-${part._id}`, async () => (await api.delete(`/repairs/${repair._id}/parts/${part._id}`)).data)
                   }
@@ -322,12 +322,15 @@ export default function Phase3RepairPanel({ repair, onUpdated, sections }) {
                 >
                   <Trash2 size={14} /> Remove
                 </button>
+                ) : null}
               </li>
             ))}
           </ul>
         ) : (
           <p className="mt-3 text-sm text-slate-400">No parts linked yet.</p>
         )}
+        {!locks.parts ? (
+        <>
         <div className="mt-4 grid gap-3 sm:grid-cols-[1fr_120px_auto]">
           <div>
             <label className={opsLabelClass} htmlFor="p3-part">Inventory part</label>
@@ -381,13 +384,15 @@ export default function Phase3RepairPanel({ repair, onUpdated, sections }) {
             The inventory is empty. Add parts first in Admin, Inventory.
           </p>
         ) : null}
+        </>
+        ) : null}
       </section>
       ) : null}
 
       {show("costing") ? (
       <section className={opsCardClass}>
         <h2 className="text-xl font-semibold text-white">Job costing / profit</h2>
-        {archived ? lockBanner("Costing is read-only in the archive.") : repair.status !== "ready_for_pickup" ? lockBanner("Total paid is locked until Ready for pickup; use the Payment step so quote payment and costing stay aligned.") : paymentSettled ? lockBanner("Payment is settled and locked. Total paid cannot be edited in place.") : null}
+        {archived ? noteBanner("Archived costing summary.") : repair.status !== "ready_for_pickup" ? noteBanner("Total paid is recorded in the Payment step, so quote payment and costing stay aligned.") : paymentSettled ? noteBanner("Payment settled. Total paid stays as recorded; corrections need Admin reopen with a reason.") : null}
         <div className="mt-3 grid grid-cols-2 gap-3 text-sm sm:grid-cols-4">
           {[
             ["Parts cost", costing.partsCost],
@@ -405,7 +410,7 @@ export default function Phase3RepairPanel({ repair, onUpdated, sections }) {
           {[
             ["laborCharge", "Labor charge (₱)"],
             ["otherCost", "Other cost (₱, transport etc.)"],
-            ["totalPaid", "Total paid by customer (₱)"]
+            ...(repair.status === "ready_for_pickup" || archived || paymentSettled ? [["totalPaid", "Total paid by customer (₱)"]] : [])
           ].map(([field, label]) => (
             <div key={field}>
               <label className={opsLabelClass} htmlFor={`p3-cost-${field}`}>{label}</label>
@@ -420,6 +425,7 @@ export default function Phase3RepairPanel({ repair, onUpdated, sections }) {
               />
             </div>
           ))}
+          {repair.status === "ready_for_pickup" || archived || paymentSettled ? (
           <div>
             <label className={opsLabelClass} htmlFor="p3-paid-at">Date paid</label>
             <input
@@ -431,10 +437,12 @@ export default function Phase3RepairPanel({ repair, onUpdated, sections }) {
               className={opsInputClass}
             />
           </div>
+          ) : null}
         </div>
+        {!archived ? (
         <button
           type="button"
-          disabled={busy === "costing" || archived}
+          disabled={busy === "costing"}
           onClick={() =>
             run("costing", async () =>
               (await api.patch(`/repairs/${repair._id}/costing`, {
@@ -449,10 +457,11 @@ export default function Phase3RepairPanel({ repair, onUpdated, sections }) {
         >
           <Save size={15} /> Save costing
         </button>
+        ) : null}
       </section>
       ) : null}
 
-      {show("warranty") ? (
+      {show("warranty") && ["ready_for_pickup", "completed"].includes(repair.status) ? (
       <section className={opsCardClass}>
         <div className="flex flex-wrap items-center justify-between gap-2">
           <h2 className="text-xl font-semibold text-white">Warranty</h2>
@@ -464,7 +473,7 @@ export default function Phase3RepairPanel({ repair, onUpdated, sections }) {
                 : "No warranty dates yet"}
           </span>
         </div>
-        {locks.warranty ? lockBanner("Warranty window opens only at Ready for pickup. After completion, only claim status/note can move.") : null}
+        {repair.status === "completed" ? noteBanner("Completed summary. Only claim status/note can still move.") : null}
         <div className="mt-4 grid gap-4 sm:grid-cols-2">
           <div>
             <label className={opsLabelClass} htmlFor="p3-w-start">Warranty start</label>
@@ -528,7 +537,7 @@ export default function Phase3RepairPanel({ repair, onUpdated, sections }) {
         <p className="mt-1 text-sm leading-6 text-slate-400">
           Tap Add picture, Take photo, or Add video. They appear on public tracking only when customer consent is on.
         </p>
-        {archived || repair.status === "ready_for_pickup" ? lockBanner("Before/after photos are locked at this step. Earlier photos stay viewable; reopen with a reason for a correction.") : null}
+        {archived || repair.status === "ready_for_pickup" ? noteBanner("Photo summary for this step. Earlier photos stay viewable; reopen with a reason for a correction.") : null}
         <div className="mt-4 flex gap-2" role="group" aria-label="Photo kind">
           {[["before", "Before repair"], ["after", "After repair"]].map(([value, label]) => (
             <button
@@ -602,7 +611,8 @@ export default function Phase3RepairPanel({ repair, onUpdated, sections }) {
                       <img src={resolveMediaUrl(item.url)} alt={item.originalName || `${label} photo ${index + 1}`} className="h-24 w-28 rounded-2xl border border-white/10 object-cover" loading="lazy" decoding="async" />
                     )}
                     <figcaption className="mt-1.5 flex flex-wrap gap-1">
-                      <label className={`inline-flex min-h-[36px] items-center justify-center rounded-full border border-white/10 bg-slate-950/60 px-2.5 py-1 text-xs font-semibold text-white transition ${archived || repair.status === "ready_for_pickup" ? "cursor-not-allowed opacity-50" : "cursor-pointer hover:bg-white/10"}`}>
+                      {archived || repair.status === "ready_for_pickup" ? null : (
+                      <label className="inline-flex min-h-[36px] cursor-pointer items-center justify-center rounded-full border border-white/10 bg-slate-950/60 px-2.5 py-1 text-xs font-semibold text-white transition hover:bg-white/10">
                         Replace
                         <input
                           disabled={archived || repair.status === "ready_for_pickup"}
@@ -616,9 +626,11 @@ export default function Phase3RepairPanel({ repair, onUpdated, sections }) {
                           }}
                         />
                       </label>
+                      )}
+                      {archived || repair.status === "ready_for_pickup" ? null : (
                       <button
                         type="button"
-                        disabled={busy === `remove-photo-${kind}-${index}` || archived || repair.status === "ready_for_pickup"}
+                        disabled={busy === `remove-photo-${kind}-${index}`}
                         onClick={() =>
                           run(`remove-photo-${kind}-${index}`, async () =>
                             (await api.post(`/repairs/${repair._id}/photos/remove`, { kind, url: item.url })).data
@@ -628,6 +640,7 @@ export default function Phase3RepairPanel({ repair, onUpdated, sections }) {
                       >
                         <Trash2 size={12} /> Remove
                       </button>
+                      )}
                     </figcaption>
                   </figure>
                 ))}

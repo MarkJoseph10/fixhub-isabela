@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import { Link } from "react-router-dom";
-import { Ban, CheckCircle2, CircleDot, Lock } from "lucide-react";
+import { Ban, CheckCircle2, ChevronDown, Circle, CircleDot } from "lucide-react";
 import { formatRepairDateTime, getRepairStatusLabel } from "../../utils/repairs";
 import { peso } from "../../utils/commerce";
 
@@ -89,7 +89,7 @@ function stepSummary(stepKey, repair) {
         ["Amount due", peso(quoteTotal)],
         ["Payment", repair?.quote?.paymentStatus || "unpaid"],
         ["Method", repair?.quote?.paymentMethod || "Not set"],
-        ["Claim code", repair?.claim?.otp ? "Unlocked for customer" : repair?.claim?.hasOtp ? "Locked until payment is settled" : "Not generated yet"]
+        ["Claim code", repair?.claim?.otp ? "Shown to customer" : repair?.claim?.hasOtp ? "Appears after payment is settled" : "Not generated yet"]
       ];
     case "completed":
       return [
@@ -103,99 +103,121 @@ function stepSummary(stepKey, repair) {
   }
 }
 
+// Progress display (MJ, Jan 1, 2027): the indicator shows every step
+// minimized - completed, current, upcoming - but future steps are not
+// pages here. Only the current step and a minimized completed summary
+// are shown; upcoming steps appear in the indicator only. Backend
+// no-skip / no-basta-undo protections are unchanged.
+const DISPLAY_STATE = { completed: "completed", current: "current", closed: "closed", locked: "upcoming" };
+
 export default function RepairProcessWizard({ repair, role = "customer" }) {
   const process = useMemo(() => repair?.process || fallbackProcess(repair), [repair]);
-  const [viewStep, setViewStep] = useState(process.currentStep);
+  const [showCompleted, setShowCompleted] = useState(false);
 
   useEffect(() => {
-    setViewStep(process.currentStep);
+    setShowCompleted(false);
   }, [repair?._id, repair?.status, process.currentStep]);
 
   if (!repair) return null;
-  const selected = process.steps.find((step) => step.key === viewStep) || process.steps.find((step) => step.key === process.currentStep) || process.steps[0];
-  const selectedSummary = stepSummary(selected?.key, repair);
+  const steps = process.steps.map((step) => ({ ...step, displayState: DISPLAY_STATE[step.state] || "upcoming" }));
+  const current = steps.find((step) => step.state === "current") || steps.find((step) => step.key === process.currentStep) || steps[0];
+  const completedSteps = steps.filter((step) => step.state === "completed");
   const isAdmin = role === "admin";
 
   return (
-    <section className="fx-card rounded-[24px] p-4" aria-label="Locked repair process">
-      <div className="flex flex-wrap items-start justify-between gap-3">
-        <div className="min-w-0">
-          <p className="fx-eyebrow">Locked step process</p>
-          <h2 className="mt-1 text-lg font-extrabold text-white">No skipping. No basta undo.</h2>
-          <p className="mt-1 text-sm text-slate-300">
-            Next: <strong className="text-white">{process.nextAction}</strong>. Completed steps can be viewed back, but editing stays locked.
-          </p>
-        </div>
-        <span className="inline-flex min-h-[44px] items-center gap-2 rounded-full border border-amber-300/30 bg-amber-400/10 px-4 py-2 text-sm font-bold text-amber-100">
-          <Lock size={15} /> Server locked
-        </span>
+    <section className="fx-card rounded-[24px] p-4" aria-label="Repair progress">
+      <div className="min-w-0">
+        <p className="fx-eyebrow">Repair progress</p>
+        <h2 className="mt-1 text-lg font-extrabold text-white">Now: {current?.label}</h2>
+        <p className="mt-1 text-sm text-slate-300">
+          Next: <strong className="text-white">{process.nextAction}</strong>
+        </p>
       </div>
 
-      <div className="mt-4 flex gap-2 overflow-x-auto pb-2" role="list" aria-label="Repair steps">
-        {process.steps.map((step, index) => {
-          const active = selected?.key === step.key;
-          const Icon = step.state === "completed" ? CheckCircle2 : step.state === "closed" ? Ban : step.state === "current" ? CircleDot : Lock;
+      <ol className="mt-4 flex flex-wrap gap-1.5" aria-label="Repair steps progress">
+        {steps.map((step, index) => {
+          const Icon = step.displayState === "completed" ? CheckCircle2 : step.displayState === "closed" ? Ban : step.displayState === "current" ? CircleDot : Circle;
           return (
-            <button
+            <li
               key={step.key}
-              type="button"
-              role="listitem"
-              disabled={!step.viewable}
-              aria-current={step.state === "current" ? "step" : undefined}
-              aria-label={`${index + 1}. ${step.label}: ${step.state}`}
-              onClick={() => setViewStep(step.key)}
-              className={`inline-flex min-h-[52px] shrink-0 items-center gap-2 whitespace-nowrap rounded-full border px-4 py-2 text-sm font-bold transition disabled:cursor-not-allowed disabled:opacity-55 ${
-                active
+              aria-current={step.displayState === "current" ? "step" : undefined}
+              aria-label={`${index + 1}. ${step.label}: ${step.displayState}`}
+              className={`inline-flex min-h-[36px] shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full border px-3 py-1.5 text-xs font-bold ${
+                step.displayState === "current"
                   ? "border-brand-400/50 bg-brand-500 text-white"
-                  : step.state === "completed"
+                  : step.displayState === "completed"
                     ? "border-emerald-300/30 bg-emerald-400/10 text-emerald-100"
-                    : step.state === "current"
-                      ? "border-cyan-300/40 bg-cyan-400/10 text-cyan-100"
-                      : step.state === "closed"
-                        ? "border-rose-300/30 bg-rose-400/10 text-rose-100"
-                        : "border-white/10 bg-white/5 text-slate-300"
+                    : step.displayState === "closed"
+                      ? "border-rose-300/30 bg-rose-400/10 text-rose-100"
+                      : "border-white/10 bg-white/5 text-slate-400"
               }`}
             >
-              <Icon size={16} />
-              <span>{index + 1}. {step.shortLabel}</span>
-              <span className="text-[10px] uppercase tracking-[0.14em] opacity-80">{step.state}</span>
-            </button>
+              <Icon size={14} />
+              <span>{step.shortLabel}</span>
+              <span className="text-[9px] uppercase tracking-[0.14em] opacity-80">{step.displayState}</span>
+            </li>
           );
         })}
-      </div>
+      </ol>
+
+      {completedSteps.length ? (
+        <div className="mt-2 rounded-[20px] border border-white/10 bg-slate-950/30">
+          <button
+            type="button"
+            aria-expanded={showCompleted}
+            onClick={() => setShowCompleted((value) => !value)}
+            className="flex min-h-[48px] w-full items-center justify-between gap-3 px-4 py-3 text-left text-sm font-bold text-white"
+          >
+            <span>Completed: {completedSteps.map((step) => step.shortLabel).join(" · ")}</span>
+            <ChevronDown size={16} className={showCompleted ? "rotate-180 transition" : "transition"} />
+          </button>
+          {showCompleted ? (
+            <div className="space-y-4 px-4 pb-4">
+              {completedSteps.map((step) => (
+                <div key={step.key}>
+                  <p className="flex items-center gap-2 text-sm font-extrabold text-emerald-100">
+                    <CheckCircle2 size={15} /> {step.label}
+                  </p>
+                  <dl className="mt-2 grid gap-2 sm:grid-cols-2">
+                    {stepSummary(step.key, repair).map(([label, value]) => (
+                      <div key={label} className="rounded-2xl border border-white/10 bg-white/5 p-3">
+                        <dt className="text-[11px] font-bold uppercase tracking-[0.18em] text-slate-400">{label}</dt>
+                        <dd className="mt-1 break-words text-sm font-semibold text-white">{value}</dd>
+                      </div>
+                    ))}
+                  </dl>
+                </div>
+              ))}
+              <p className="text-xs leading-5 text-slate-400">Completed steps stay saved as summary. Corrections go through Admin with a reason and audit history.</p>
+            </div>
+          ) : null}
+        </div>
+      ) : null}
 
       <div className="mt-3 rounded-[20px] border border-white/10 bg-slate-950/30 p-4" aria-live="polite">
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div>
-            <p className="text-xs font-bold uppercase tracking-[0.2em] text-slate-400">{selected?.state} step</p>
-            <h3 className="mt-1 font-extrabold text-white">{selected?.label}</h3>
-            {selected?.description ? <p className="mt-1 text-sm leading-6 text-slate-300">{selected.description}</p> : null}
+            <p className="text-xs font-bold uppercase tracking-[0.2em] text-slate-400">Current step</p>
+            <h3 className="mt-1 font-extrabold text-white">{current?.label}</h3>
+            {current?.description ? <p className="mt-1 text-sm leading-6 text-slate-300">{current.description}</p> : null}
           </div>
-          {isAdmin && selected?.adminTab ? (
+          {isAdmin && current?.adminTab ? (
             <Link
-              to={`/admin/repairs/${repair._id}/${selected.adminTab}`}
+              to={`/admin/repairs/${repair._id}/${current.adminTab}`}
               className="inline-flex min-h-[48px] items-center justify-center whitespace-nowrap rounded-full border border-white/15 bg-white/5 px-4 py-2 text-sm font-bold text-white"
             >
-              {selected.state === "current" ? "Open current step" : "View locked step"}
+              Open current step
             </Link>
           ) : null}
         </div>
         <dl className="mt-4 grid gap-3 sm:grid-cols-2">
-          {selectedSummary.map(([label, value]) => (
+          {stepSummary(current?.key, repair).map(([label, value]) => (
             <div key={label} className="rounded-2xl border border-white/10 bg-white/5 p-3">
               <dt className="text-[11px] font-bold uppercase tracking-[0.18em] text-slate-400">{label}</dt>
               <dd className="mt-1 break-words text-sm font-semibold text-white">{value}</dd>
             </div>
           ))}
         </dl>
-        <p className="mt-3 flex items-start gap-2 text-sm leading-6 text-amber-100">
-          <Lock size={16} className="mt-1 shrink-0" />
-          <span>
-            {selected?.state === "current"
-              ? "Only this current step can be edited. Future steps stay locked until this step is finished."
-              : "Back-view is read-only. Corrections need the Admin reopen/cancel path with reason, confirmation summary, and audit history."}
-          </span>
-        </p>
       </div>
     </section>
   );

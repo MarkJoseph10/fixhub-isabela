@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { Link } from "react-router-dom";
-import { LoaderCircle, Lock, SearchCheck, Wrench } from "lucide-react";
+import { Ban, CheckCircle2, Circle, CircleDot, LoaderCircle, SearchCheck, Wrench } from "lucide-react";
 import api from "../../api/client";
 import GuestRepairChat from "../../components/chat/GuestRepairChat";
 import { resolveMediaUrl } from "../../utils/media";
@@ -149,27 +149,31 @@ export default function TrackRepairPage() {
             ) : null}
             {repair.process?.steps?.length ? (
               <div className="mt-5 border-t border-white/10 pt-5">
-                <p className="flex items-center gap-2 text-sm font-bold text-white"><Lock size={15} /> Locked step process</p>
-                <p className="mt-1 text-sm text-slate-300">Next: {repair.process.nextAction}. Future steps stay locked until the current step finishes.</p>
-                <ol className="mt-4 flex gap-2 overflow-x-auto pb-2" aria-label="Locked repair progress">
-                  {repair.process.steps.map((step, index) => (
-                    <li key={step.key} className={`inline-flex min-h-[48px] shrink-0 items-center gap-2 whitespace-nowrap rounded-full border px-4 py-2 text-sm font-bold ${
-                      step.state === "completed"
-                        ? "border-emerald-300/40 bg-emerald-400/15 text-emerald-100"
-                        : step.state === "current"
-                          ? "border-brand-500 bg-brand-500 text-white"
-                          : step.state === "closed"
-                            ? "border-rose-300/30 bg-rose-400/10 text-rose-100"
-                            : "border-white/10 bg-white/5 text-slate-400"
-                    }`}>
-                      {step.state === "locked" ? <Lock size={14} /> : null}
-                      {index + 1}. {step.shortLabel} · {step.state}
-                    </li>
-                  ))}
+                <p className="text-sm font-bold text-white">Repair progress</p>
+                <p className="mt-1 text-sm text-slate-300">Next: {repair.process.nextAction}</p>
+                <ol className="mt-4 flex flex-wrap gap-1.5" aria-label="Repair steps progress">
+                  {repair.process.steps.map((step) => {
+                    const displayState = step.state === "locked" ? "upcoming" : step.state;
+                    const Icon = displayState === "completed" ? CheckCircle2 : displayState === "closed" ? Ban : displayState === "current" ? CircleDot : Circle;
+                    return (
+                      <li key={step.key} aria-current={displayState === "current" ? "step" : undefined} className={`inline-flex min-h-[36px] shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full border px-3 py-1.5 text-xs font-bold ${
+                        displayState === "completed"
+                          ? "border-emerald-300/40 bg-emerald-400/15 text-emerald-100"
+                          : displayState === "current"
+                            ? "border-brand-500 bg-brand-500 text-white"
+                            : displayState === "closed"
+                              ? "border-rose-300/30 bg-rose-400/10 text-rose-100"
+                              : "border-white/10 bg-white/5 text-slate-400"
+                      }`}>
+                        <Icon size={14} />
+                        {step.shortLabel} · {displayState}
+                      </li>
+                    );
+                  })}
                 </ol>
                 {repair.status === "ready_for_pickup" ? (
                   <p className="mt-2 text-sm leading-6 text-amber-100">
-                    {repair.quote?.paymentSettled ? "Payment settled. Claim code is available through your account/chat verification." : "Payment is not settled yet. Claim code stays locked until paid/waived."}
+                    {repair.quote?.paymentSettled ? "Payment settled. Claim code is available through your account/chat verification." : "Payment is not settled yet. Your claim code appears after payment is settled."}
                   </p>
                 ) : null}
               </div>

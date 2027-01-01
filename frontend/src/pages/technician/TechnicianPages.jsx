@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
 import { Link, useNavigate, useParams, useSearchParams } from "react-router-dom";
-import { CheckCircle2, LoaderCircle, Lock, MessageSquare, Wallet, XCircle } from "lucide-react";
+import { CheckCircle2, LoaderCircle, MessageSquare, Wallet, XCircle } from "lucide-react";
 import api from "../../api/client";
 import AccountCard from "../../components/layout/AccountCard";
 import { ThemeGrid } from "../../components/layout/ThemePicker";
@@ -191,21 +191,22 @@ export function TechnicianJobPage() {
         {["approved", "scheduled"].includes(job.status) ? (
           <label className="mt-3 flex items-start gap-3 rounded-2xl border border-amber-300/30 bg-amber-400/10 p-3 text-sm leading-6 text-amber-100">
             <input type="checkbox" checked={startConfirm} onChange={(e) => setStartConfirm(e.target.checked)} className="mt-1 h-5 w-5 shrink-0" />
-            <span>Confirm start summary: quote approved and repair step is opening. Quote/schedule editing locks.</span>
+            <span>Confirm start summary: quote is approved and the repair step starts now.</span>
           </label>
         ) : null}
         <div className="mt-3 flex flex-wrap gap-2">
-          {TECH_STATUSES.map(([value, label]) => (
+          {TECH_STATUSES.filter(([value]) => job.status === value || allowed.has(value)).map(([value, label]) => (
             <button key={value} type="button" disabled={busy === value || job.status === value || !allowed.has(value) || (value === "in_progress" && ["approved", "scheduled"].includes(job.status) && !startConfirm)}
               className={job.status === value ? "fx-btn-primary" : "fx-btn-ghost"}
               onClick={() => act(value, () => updateRepairStatus(job._id, { status: value, note: `Technician status: ${label}.`, summary: `Technician moved job to ${label}.`, confirmIrreversible: startConfirm }), `Status: ${label}.`)}>
-              {!allowed.has(value) && job.status !== value ? <Lock size={15} /> : null}{label}
+              {label}
             </button>
           ))}
           <Link to={`/technician/messages?repairId=${job._id}`} className="fx-btn-ghost"><MessageSquare size={16} /> Chat on this job</Link>
         </div>
       </section>
 
+      {canSubmit || job.status === "for_approval" ? (
       <section className="fx-card p-4 sm:p-5" aria-label="Proof and submit">
         <h2 className="font-extrabold">Work notes and proof</h2>
         <label className="mt-3 block text-sm font-bold" htmlFor="tech-work-notes">Work notes</label>
@@ -213,7 +214,6 @@ export function TechnicianJobPage() {
           className="mt-1 w-full border p-3" placeholder="What was done, parts used, test result…" />
         <div className="mt-3">
           <p className="mb-2 text-sm font-bold">Add proof photo/video ({proof.length} uploaded)</p>
-          {!canSubmit && job.status !== "for_approval" ? <p className="mb-2 flex items-center gap-2 text-sm font-semibold text-amber-100"><Lock size={15} /> Proof/submit locked until Repair step.</p> : null}
           {canSubmit || job.status === "for_approval" ? <MediaButtons onFiles={async (files) => {
             const compressed = await compressImageFiles(files).catch(() => files);
             const form = new FormData();
@@ -226,13 +226,14 @@ export function TechnicianJobPage() {
           : <a key={a._id || a.url} href={a.url} className="fx-btn-ghost">Open proof video</a>)}</div> : null}
         <label className="mt-4 flex items-start gap-3 rounded-2xl border border-amber-300/30 bg-amber-400/10 p-3 text-sm leading-6 text-amber-100">
           <input type="checkbox" checked={submitConfirm} onChange={(e) => setSubmitConfirm(e.target.checked)} className="mt-1 h-5 w-5 shrink-0" />
-          <span>Confirm work summary. Submitted work locks until Admin approves for pickup or sends it back with a note.</span>
+          <span>Confirm work summary. After submit, Admin approves for pickup or sends it back with a note.</span>
         </label>
         <button type="button" disabled={busy === "submit" || !canSubmit || !submitConfirm} className="fx-btn-primary mt-4 w-full"
           onClick={() => act("submit", () => submitForApproval(job._id, { workNotes, confirmIrreversible: submitConfirm }), "Submitted. Waiting for Admin final approval.")}>
           {job.status === "for_approval" ? "Waiting Admin approval" : "Submit for Admin approval"}
         </button>
       </section>
+      ) : null}
     </div>
   );
 }

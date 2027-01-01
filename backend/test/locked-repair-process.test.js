@@ -47,18 +47,35 @@ test("pure: state machine, wizard, payment locks", async () => {
 
 test("source: wizard, locks, archives/chat/logout/one-line preserved", async () => {
   const wizard = await read("../../frontend/src/components/repair/RepairProcessWizard.jsx");
-  assert.match(wizard, /completed\/current\/locked|No skipping\. No basta undo/);
-  assert.match(wizard, /Back-view is read-only/);
+  // Progress display (MJ): indicator shows completed/current/upcoming
+  // minimized; future steps are not pages, completed is a minimized
+  // summary, and no lock display anywhere in the wizard.
+  assert.match(wizard, /completed, current, upcoming/);
+  assert.match(wizard, /DISPLAY_STATE.*locked: "upcoming"/);
+  assert.match(wizard, /Completed: \{completedSteps/);
+  assert.match(wizard, /Current step/);
   assert.match(wizard, /whitespace-nowrap/);
+  assert.doesNotMatch(wizard, /\bLock\b|Locked step|Server locked|View locked/);
   const workspace = await read("../../frontend/src/pages/shared/RepairWorkspacePage.jsx");
   assert.match(workspace, /RepairProcessWizard repair=\{selectedRepair\} role="admin"/);
   assert.match(workspace, /RepairProcessWizard repair=\{selectedRepair\} role="customer"/);
   assert.match(workspace, /submissionKey/);
-  assert.match(workspace, /Claim code locked/);
-  assert.match(workspace, /Locked process history/);
+  assert.match(workspace, /claim code appears here after payment is settled/);
+  assert.match(workspace, /Process history/);
+  // Future steps/pages hidden on the main page, current actions only.
+  assert.match(workspace, /visibleAdminTabs/);
+  assert.match(workspace, /isFutureAdminTab/);
+  assert.match(workspace, /stepReached\(1\)/);
+  assert.match(workspace, /stepReached\(3\) \|\| canManageSlots/);
+  assert.doesNotMatch(workspace, /Locked process actions|Quote editing locked|Schedule locked|Payment locked|Diagnosis editing locked|Claim code locked/);
   assert.doesNotMatch(workspace, /Hard status override/);
   const tech = await read("../../frontend/src/pages/technician/TechnicianPages.jsx");
   assert.match(tech, /RepairProcessWizard/);
+  assert.doesNotMatch(tech, /\bLock\b|locked until/);
+  const track = await read("../../frontend/src/pages/store/TrackRepairPage.jsx");
+  assert.match(track, /Repair progress/);
+  assert.match(track, /"upcoming"/);
+  assert.doesNotMatch(track, /\bLock\b|Locked step/);
   assert.doesNotMatch(tech, /\["ready_for_pickup", "Ready for pickup"\]/);
 });
 
