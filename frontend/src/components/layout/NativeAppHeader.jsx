@@ -30,7 +30,7 @@ function getRouteMeta(pathname, storeName) {
   if (pathname === "/admin/repairs/completed") return { title: "Completed archive", subtitle: "Finished jobs, read-only" };
   if (pathname === "/admin/repairs/cancelled") return { title: "Cancelled archive", subtitle: "Cancelled jobs, read-only" };
   if (pathname.startsWith("/admin/repairs/")) return { title: "Repair job", subtitle: "One page per job task" };
-  if (pathname.startsWith("/admin/repairs")) return { title: "Pending bookings", subtitle: "Hindi pa tapos, tap a job" };
+  if (pathname.startsWith("/admin/repairs")) return { title: "Pending bookings", subtitle: "Tap Open. One step at a time." };
   if (pathname === "/repairs/completed") return { title: "Completed archive", subtitle: "Your finished repairs" };
   if (pathname === "/repairs/cancelled") return { title: "Cancelled archive", subtitle: "Your cancelled repairs" };
   if (pathname.startsWith("/admin/bidding")) return { title: "Bidding admin", subtitle: "Listings, bids, winner" };

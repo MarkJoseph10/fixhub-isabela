@@ -81,13 +81,19 @@ function fallbackProcess(repair) {
 
 const DISPLAY_STATE = { completed: "completed", current: "current", closed: "closed", locked: "upcoming" };
 
-const TAGLISH_STEP_LABELS = {
-  assign: "Sino gagawa?",
-  diagnosis: "Ano nakita mo?",
-  quote: "Magkano?",
-  waiting: "Hintay kay customer",
-  schedule: "Kailan gagawin?"
+// English only (MJ, Jan 1, 2027). Short question per step; future
+// steps stay hidden (no Next/Done lines).
+const STEP_QUESTIONS = {
+  accept: "Accept this booking?",
+  assign: "Who will fix it?",
+  diagnosis: "What did you find?",
+  quote: "How much?",
+  waiting: "Waiting for customer",
+  schedule: "When?"
 };
+// Booking setup is 6 steps: Accept, Assign, Diagnosis, Quote,
+// Waiting, Schedule. Later steps keep the full 16-step count.
+const SETUP_STEP = { accept: 1, assign: 2, diagnosis: 3, quote: 4, waiting: 5, schedule: 6 };
 
 export default function RepairProcessWizard({ repair, role = "customer" }) {
   const process = useMemo(() => repair?.process?.steps?.length ? repair.process : fallbackProcess(repair), [repair]);
@@ -95,23 +101,16 @@ export default function RepairProcessWizard({ repair, role = "customer" }) {
   const steps = process.steps.map((step) => ({ ...step, displayState: DISPLAY_STATE[step.state] || "upcoming" }));
   const current = steps.find((step) => step.state === "current") || steps.find((step) => step.key === process.currentStep) || steps[0];
   const currentIndex = Math.max(0, steps.findIndex((step) => step.key === current?.key));
-  const next = steps[currentIndex + 1] || null;
-  const completedSteps = steps.filter((step) => step.state === "completed");
-  const labelFor = (step) => (step ? TAGLISH_STEP_LABELS[step.key] || step.label || step.shortLabel : "");
+  const labelFor = (step) => (step ? STEP_QUESTIONS[step.key] || step.label || step.shortLabel : "");
+  const setupStep = SETUP_STEP[current?.key];
 
   return (
     <section className="fx-card rounded-[24px] p-4" aria-label="Repair progress">
-      <p className="fx-eyebrow">Step {currentIndex + 1} of {steps.length}</p>
+      <p className="fx-eyebrow">{setupStep ? `Step ${setupStep} of 6` : `Step ${currentIndex + 1} of ${steps.length}`}</p>
       <div className="mt-2 h-1.5 overflow-hidden rounded-full bg-white/10" aria-hidden>
-        <div className="h-full rounded-full bg-brand-500 transition-all" style={{ width: `${((currentIndex + 1) / steps.length) * 100}%` }} />
+        <div className="h-full rounded-full bg-brand-500 transition-all" style={{ width: `${setupStep ? (setupStep / 6) * 100 : ((currentIndex + 1) / steps.length) * 100}%` }} />
       </div>
-      <h2 className="mt-2 text-lg font-extrabold text-white">{labelFor(current)}</h2>
-      {next ? <p className="mt-0.5 text-sm text-slate-500">Next: {labelFor(next)}</p> : null}
-      {completedSteps.length ? (
-        <p className="mt-2 truncate text-xs text-slate-400" title={completedSteps.map((step) => step.shortLabel).join(" · ")}>
-          Done: {completedSteps.map((step) => step.shortLabel).join(" · ")}
-        </p>
-      ) : null}
+      <h2 className="mt-2 text-2xl font-extrabold text-white">{labelFor(current)}</h2>
     </section>
   );
 }

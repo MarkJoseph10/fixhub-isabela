@@ -35,7 +35,7 @@ const GROUPS = [
   {
     title: "Work today",
     items: [
-      { to: "/admin/repairs", label: "Pending", caption: "Hindi pa tapos: new to ready pickup", icon: Wrench },
+      { to: "/admin/repairs", label: "Pending", caption: "New to ready for pickup", icon: Wrench },
       { to: "/admin/queue", label: "Walk-in queue", caption: "Issue and serve numbers", icon: Ticket },
       { to: "/admin/bidding", label: "Bidding", caption: "Listings, bids, winner", icon: Gavel },
       { to: "/admin/messages", label: "Messages", caption: "Customer repair chats", icon: MessageSquare },

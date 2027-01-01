@@ -56,10 +56,10 @@ test("source: wizard, locks, archives/chat/logout/one-line preserved", async () 
   // summary, and no lock display anywhere in the wizard.
   assert.match(wizard, /completed.*current.*upcoming/s);
   assert.match(wizard, /DISPLAY_STATE.*locked: "upcoming"/);
-  assert.match(wizard, /Done: \{completedSteps/);
-  assert.match(wizard, /Step \{currentIndex \+ 1\} of \{steps\.length\}/);
-  assert.match(wizard, /next step greyed/);
-  assert.match(wizard, /truncate/);
+  // Jan 1, 2027: future hidden, no Next/Done lines; Step X of 6.
+  assert.doesNotMatch(wizard, /Done: \{|Next: \{/);
+  assert.match(wizard, /Step \$\{setupStep\} of 6/);
+  assert.match(wizard, /What did you find\?/);
   assert.doesNotMatch(wizard, /\bLock\b|Locked step|Server locked|View locked/);
   const workspace = await read("../../frontend/src/pages/shared/RepairWorkspacePage.jsx");
   assert.match(workspace, /RepairProcessWizard repair=\{selectedRepair\} role="admin"/);

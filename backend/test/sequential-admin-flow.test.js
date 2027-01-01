@@ -70,9 +70,11 @@ test("source: one current screen, sticky main, hidden assigned summary, roles", 
 
   const wizard = await read("../../frontend/src/components/repair/RepairProcessWizard.jsx");
   for (const token of ORDER) assert.ok(wizard.includes(`"${token}"`), token);
-  assert.match(wizard, /Step \{currentIndex \+ 1\} of \{steps\.length\}/);
-  assert.match(wizard, /Done: \{completedSteps/);
-  assert.match(wizard, /Next:/);
+  // Jan 1, 2027 simple acceptance: Step X of 6 for setup, future
+  // hidden (no Next/Done lines), short English questions.
+  assert.match(wizard, /Step \$\{setupStep\} of 6/);
+  assert.doesNotMatch(wizard, /Done: \{|Next: \{/);
+  assert.match(wizard, /Who will fix it\?/);
 
   const panel = await read("../../frontend/src/components/technician/AssignTechnicianPanel.jsx");
   assert.doesNotMatch(panel, /Technician assigned summary/);

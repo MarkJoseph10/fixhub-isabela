@@ -89,7 +89,7 @@ export default function TrackRepairPage() {
       setConfirm(null);
     } catch (requestError) {
       setConfirm(null);
-      setActionError(requestError.response?.data?.message || "Hindi na-send. Check connection and try again.");
+      setActionError(requestError.response?.data?.message || "Not sent. Check your connection and try again.");
     } finally {
       setActionBusy("");
     }
@@ -164,7 +164,7 @@ export default function TrackRepairPage() {
             <p className="mt-4 text-sm leading-6 text-slate-300">{repair.issueDescription}</p>
             {(quoteTotal > 0 || repair.quote?.isFreeQuote || repair.quote?.status === "pending_customer") ? (
               <div className="mt-3 rounded-2xl border border-white/10 bg-slate-950/30 p-4 text-sm leading-6 text-slate-200">
-                <p className="font-semibold text-white">Magkano? (Quote)</p>
+                <p className="font-semibold text-white">How much? (Quote)</p>
                 <dl className="mt-2 space-y-1">
                   <div className="flex justify-between gap-3"><dt>Labor</dt><dd>{peso(repair.quote?.laborFee)}</dd></div>
                   <div className="flex justify-between gap-3"><dt>Parts</dt><dd>{peso(repair.quote?.partsFee)}</dd></div>
@@ -176,7 +176,7 @@ export default function TrackRepairPage() {
                 {repair.quote?.status === "rejected" ? <p className="mt-2 text-rose-100">Rejected. Chat FixHub kung gusto mo ipa-revise.</p> : null}
                 {canDecideQuote ? (
                   <div className="mt-3 space-y-3">
-                    <p>Approve muna bago simulan ang repair. Isang decision lang ito.</p>
+                    <p>Approve first before we start. One decision only.</p>
                     <div>
                       <label htmlFor="track-quote-note" className={labelClass}>Note (required kung Reject)</label>
                       <textarea id="track-quote-note" rows={2} value={quoteNote} onChange={(e) => setQuoteNote(e.target.value)} className={inputClass} placeholder="Optional kung Approve" />
@@ -200,8 +200,8 @@ export default function TrackRepairPage() {
             ) : null}
             {canBookSlot ? (
               <div className="mt-3 rounded-2xl border border-white/10 bg-slate-950/30 p-4">
-                <p className="font-semibold text-white">Kailan gagawin?</p>
-                <p className="mt-1 text-sm text-slate-300">Pili ng oras:</p>
+                <p className="font-semibold text-white">When?</p>
+                <p className="mt-1 text-sm text-slate-300">Pick a time:</p>
                 <div className="mt-3 space-y-2">
                   {availableSlots.map((slot) => (
                     <button key={slot._id} type="button" aria-pressed={selectedSlotId === slot._id} onClick={() => setSelectedSlotId(slot._id)} className={`block min-h-[52px] w-full rounded-2xl border px-4 py-3 text-left text-sm font-semibold transition ${selectedSlotId === slot._id ? "border-brand-400/60 bg-brand-500/20 text-white" : "border-white/10 bg-white/5 text-slate-200 hover:bg-white/10"}`}>

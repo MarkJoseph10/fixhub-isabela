@@ -1,0 +1,36 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>FixHub Admin — Simple booking acceptance (sample)</title>
+<style>
+*{box-sizing:border-box}body{margin:0;font-family:system-ui,sans-serif;background:#050b16;color:#fff}
+.wrap{max-width:1100px;margin:auto;padding:24px}.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:20px}
+.phone{background:#0a1526;border:1px solid #ffffff22;border-radius:28px;padding:20px;min-height:560px;display:flex;flex-direction:column}
+.bar{height:8px;background:#ffffff1a;border-radius:99px;overflow:hidden;margin:14px 0}.bar i{display:block;height:100%;background:linear-gradient(90deg,#38bdf8,#2563eb)}
+.step{color:#7dd3fc;font-size:12px;letter-spacing:.18em;font-weight:700}h1{font-size:28px;margin:8px 0}h2{font-size:24px;margin:6px 0}
+.sub{color:#94a3b8}.card{background:#ffffff0d;border:1px solid #ffffff1f;border-radius:20px;padding:16px;margin:10px 0}
+.pill{display:inline-block;background:#064e3b;color:#6ee7b7;border-radius:99px;padding:4px 12px;font-size:12px;font-weight:700}
+.big{margin-top:auto;width:100%;min-height:60px;border:0;border-radius:99px;background:linear-gradient(90deg,#38bdf8,#1d4ed8);color:#fff;font-size:18px;font-weight:800}
+.choice{width:100%;min-height:60px;border-radius:18px;border:2px solid #ffffff2a;background:#ffffff0d;color:#fff;font-size:17px;font-weight:700;margin:6px 0;text-align:left;padding:0 18px}
+.choice.on{border-color:#38bdf8;background:#0c4a6e}input,textarea{width:100%;background:#ffffff0d;border:1px solid #ffffff2a;border-radius:16px;color:#fff;padding:16px;font-size:18px}
+.small{color:#94a3b8;font-size:14px}.row{display:flex;justify-content:space-between;color:#cbd5e1}
+</style></head><body><div class="wrap"><h1>FixHub Admin — booking acceptance</h1>
+<p class="sub">Sample only. English only. One page, one big button. Future steps hidden.</p><div class="grid">
+<section class="phone"><p class="step">PENDING</p><h2>New bookings</h2><p class="sub">Tap Open. One step at a time.</p>
+<div class="card"><span class="pill">New</span><h2>Samsung Galaxy A15</h2><p>Cracked LCD, lines on screen</p><p class="small">Maria Clara</p><button class="big">Open</button></div>
+<div class="card"><span class="pill">New</span><h2>Infinix Smart 8</h2><p>Battery drains fast</p><p class="small">Juan Dela Cruz</p><button class="big">Open</button></div></section>
+<section class="phone"><p class="step">STEP 1 OF 6</p><div class="bar"><i style="width:17%"></i></div><h2>Accept this booking?</h2>
+<div class="card"><p><b>Samsung Galaxy A15</b></p><p>Cracked LCD, lines on screen</p><p class="small">Maria Clara · 0918 333 4444</p></div>
+<p class="small">Back to list · More</p><button class="big">Accept booking</button></section>
+<section class="phone"><p class="step">STEP 2 OF 6</p><div class="bar"><i style="width:33%"></i></div><h2>Who will fix it?</h2>
+<button class="choice on">Me</button><button class="choice">Technician</button><button class="choice">Decide later</button>
+<button class="big">Save</button></section>
+<section class="phone"><p class="step">STEP 3 OF 6</p><div class="bar"><i style="width:50%"></i></div><h2>What did you find?</h2>
+<textarea rows="5">LCD is cracked. Touch still works. Needs LCD replacement.</textarea><button class="big">Save</button></section>
+<section class="phone"><p class="step">STEP 4 OF 6</p><div class="bar"><i style="width:67%"></i></div><h2>How much?</h2>
+<div class="card"><div class="row"><span>Parts</span><b>PHP 1,200</b></div><div class="row"><span>Labor</span><b>PHP 300</b></div><hr><div class="row"><span>Total</span><b>PHP 1,500</b></div></div>
+<button class="big">Send quote</button></section>
+<section class="phone"><p class="step">STEP 5 OF 6</p><div class="bar"><i style="width:83%"></i></div><h2>Waiting for customer</h2>
+<div class="card"><p>Quote sent: <b>PHP 1,500</b></p><p class="small">Nothing to tap. We tell you when the customer answers.</p></div>
+<button class="big">Message customer</button></section>
+<section class="phone"><p class="step">STEP 6 OF 6</p><div class="bar"><i style="width:100%"></i></div><h2>When?</h2>
+<input type="date" value="2027-01-02"><p></p><input type="time" value="10:00"><button class="big">Confirm schedule</button></section>
+</div></div></body></html>

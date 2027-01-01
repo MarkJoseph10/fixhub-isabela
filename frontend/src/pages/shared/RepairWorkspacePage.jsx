@@ -858,86 +858,44 @@ function StatusBadge({ status, label }) {
 
 function QueueCard({ repairRequest, isActive, onClick, isCustomerMode = false, onAccept, onMessage, onReopen, accepting = false }) {
   const isNativeApp = Capacitor.isNativePlatform();
-  const flags = [
-    repairRequest.queueFlags?.isUnassigned ? "Unassigned" : "",
-    repairRequest.queueFlags?.isOverdue ? "Overdue" : "",
-    repairRequest.queueFlags?.isWaitingCustomerApproval ? "Waiting approval" : "",
-    repairRequest.queueFlags?.isWaitingParts ? "Waiting parts" : "",
-    repairRequest.queueFlags?.isReadyForPickup ? "Ready for pickup" : "",
-    repairRequest.queueFlags?.isDisputed ? "Disputed" : ""
-  ].filter(Boolean);
-
   const isNewBooking = !isCustomerMode && repairRequest.status === "pending";
-  const isArchived = isArchivedRepairStatus(repairRequest.status);
+  // Simple card (MJ, Jan 1, 2027): device, problem, customer, one big
+  // Open button. ID, phone, schedule and flags stay in the opened job
+  // (More), nothing is removed.
+  const statusLabel = isCustomerMode
+    ? getCustomerFriendlyStatusLabel(repairRequest.status)
+    : isNewBooking ? "New" : getRepairStatusLabel(repairRequest.status);
+  const photo = repairRequest.attachments?.reportedIssue?.find((a) => a.type === "image");
   return (
     <div
       className={classNames(
         "fx-cv-sm w-full border text-left",
-        isNativeApp ? "rounded-[20px] p-3" : "rounded-[26px] p-4",
+        isNativeApp ? "rounded-[20px] p-4" : "rounded-[26px] p-5",
         isNewBooking ? "border-emerald-300/35 bg-emerald-400/10" : isActive ? "border-brand-400/40 bg-brand-500/15" : "border-white/10 bg-white/5"
       )}
-      >
-      <button type="button" onClick={onClick} className="block w-full text-left" aria-label={`View ${getRepairTitle(repairRequest)}`}>
-
-        <div className="flex items-start justify-between gap-3">
-          <div className="min-w-0 flex-1">
-            <div className="flex flex-wrap items-center gap-2">
-              <p className="truncate text-sm font-semibold text-white">{getRepairTitle(repairRequest)}</p>
-              <StatusBadge status={repairRequest.status} label={isCustomerMode ? getCustomerFriendlyStatusLabel(repairRequest.status) : undefined} />
-            </div>
-            <p className="mt-1 text-xs uppercase tracking-[0.2em] text-slate-400">{repairRequest.requestNumber}</p>
-          </div>
-          <p className={classNames("text-slate-500", isNativeApp ? "text-[10px]" : "text-[11px]")}>{formatRepairDateTime(repairRequest.updatedAt)}</p>
+    >
+      <button type="button" onClick={onClick} className="block w-full text-left" aria-label={`Open ${getRepairTitle(repairRequest)}`}>
+        <div className="flex flex-wrap items-center gap-2">
+          <p className="text-lg font-extrabold text-white">{getRepairTitle(repairRequest)}</p>
+          <StatusBadge status={repairRequest.status} label={statusLabel} />
         </div>
-        {repairRequest.attachments?.reportedIssue?.find((a) => a.type === "image") ? (
-          <img src={resolveMediaUrl(repairRequest.attachments.reportedIssue.find((a) => a.type === "image").url)} alt="" loading="lazy" className="mt-3 h-24 w-full rounded-2xl object-cover" />
+        {photo ? (
+          <img src={resolveMediaUrl(photo.url)} alt="" loading="lazy" className="mt-3 h-28 w-full rounded-2xl object-cover" />
         ) : null}
-        <div className={classNames("mt-4 grid", isNativeApp ? "gap-2" : "gap-3 sm:grid-cols-2")}>
-          <div>
-            <p className="text-xs uppercase tracking-[0.2em] text-slate-500">Issue</p>
-            <p className={classNames("mt-1 line-clamp-2 text-slate-300", isNativeApp ? "text-xs leading-5" : "text-sm leading-6")}>{repairRequest.issueDescription || "No issue description yet."}</p>
-          </div>
-          <div>
-            <p className="text-xs uppercase tracking-[0.2em] text-slate-500">Schedule</p>
-            <p className={classNames("mt-1 text-slate-300", isNativeApp ? "text-xs leading-5" : "text-sm leading-6")}>{getRepairScheduleLabel(repairRequest)}</p>
-            <p className={classNames("mt-1 text-slate-500", isNativeApp ? "text-[11px]" : "text-xs")}>{isCustomerMode ? getCustomerFriendlyWaitingText(repairRequest) : getRepairWaitingBadge(repairRequest)}</p>
-          </div>
-        </div>
-        <div className={classNames("mt-4 flex flex-wrap items-center gap-2 text-slate-400", isNativeApp ? "text-[11px]" : "text-xs")}>
-          {isCustomerMode ? (
-            <>
-              <span>{"FixHub Isabela, Aurora"}</span>
-              <span className="text-slate-600">|</span>
-              <span>{repairRequest.branchLabel || humanizePickupMethod(repairRequest.pickupMethod)}</span>
-            </>
-          ) : (
-            <>
-              <span>{repairRequest.customerName || repairRequest.customerName || repairRequest.customer?.name || repairRequest.customer?.email || "Customer"}</span>
-              <span className="text-slate-600">|</span>
-              <span>{repairRequest.contactNumber || repairRequest.branchLabel || "Aurora, Isabela"}</span>
-            </>
-          )}
-          {flags.length ? (
-            <>
-              <span className="text-slate-600">|</span>
-            {flags.map((flag) => (
-              <span key={flag} className="rounded-full border border-white/10 bg-white/5 px-2 py-1 text-[10px] uppercase tracking-[0.18em] text-slate-300">
-                {flag}
-              </span>
-            ))}
-          </>
-        ) : null}
-      </div>
+        <p className="mt-2 line-clamp-2 text-base leading-6 text-slate-200">{repairRequest.issueDescription || "No problem written yet."}</p>
+        <p className="mt-2 text-sm text-slate-400">
+          {isCustomerMode
+            ? "FixHub Isabela, Aurora"
+            : repairRequest.customerName || repairRequest.customer?.name || repairRequest.customer?.email || "Customer"}
+        </p>
       </button>
-      <div className="mt-3">
-        <button
-          type="button"
-          onClick={onClick}
-          className="inline-flex min-h-[48px] w-full items-center justify-center gap-1.5 rounded-full bg-brand-500 px-4 py-2.5 text-sm font-semibold text-white transition hover:bg-brand-600"
-        >
-          Open
-        </button>
-      </div>
+      <button
+        type="button"
+        onClick={onClick}
+        className="mt-4 inline-flex min-h-[56px] w-full items-center justify-center rounded-full bg-brand-500 px-4 py-3 text-base font-extrabold text-white transition hover:bg-brand-600"
+      >
+        Open
+      </button>
     </div>
   );
 }
@@ -1280,7 +1238,7 @@ export default function RepairWorkspacePage({ mode = "customer", adminView = "",
   function handleAcceptBooking(repair) {
     askConfirm({
       title: "Accept booking?",
-      summary: <p>Accept {getRepairTitle(repair)} ni {repair.customerName || repair.customer?.name || "customer"}? Next: Sino gagawa? (Assign). This stays in history and is not undone in place.</p>,
+      summary: <p>Accept {getRepairTitle(repair)} from {repair.customerName || repair.customer?.name || "customer"}? Next: Who will fix it?</p>,
       confirmLabel: "Accept booking",
       run: async () => {
         setBusyKey(`accept-${repair._id}`);
@@ -1297,7 +1255,7 @@ export default function RepairWorkspacePage({ mode = "customer", adminView = "",
             confirmIrreversible: true
           });
           if (data.repairRequest) syncUpdatedRepair(data.repairRequest);
-          setMessage(`Booking accepted: ${repair.requestNumber || getRepairTitle(repair)}. Sino gagawa? is the next step.`);
+          setMessage("Booking accepted. Next: Who will fix it?");
         } catch (requestError) {
           setError(extractErrorMessage(requestError, "Booking could not be accepted. Try again."));
         } finally {
@@ -1436,7 +1394,7 @@ export default function RepairWorkspacePage({ mode = "customer", adminView = "",
       return {
         eyebrow: "Repair control center",
         title: "Pending bookings",
-        description: "Hindi pa tapos: new, accepted, diagnosis/repair, waiting parts, and ready for pickup. Completed and cancelled bookings move to their own archives."
+        description: "New to ready for pickup. Done and cancelled bookings are in their archives."
       };
     }
     if (isSellerMode) {
@@ -2010,13 +1968,13 @@ export default function RepairWorkspacePage({ mode = "customer", adminView = "",
       const byStep = {
         accept: { label: "Accept booking", onClick: () => handleAcceptBooking(selectedRepair) },
         assign: selectedRepair.assignment?.responseStatus === "pending"
-          ? { label: "Waiting for technician · Change assignment", onClick: () => setMoreView("assign") }
-          : { label: "Save assignment", onClick: clickSequentialMain },
-        diagnosis: { label: "Save diagnosis", onClick: clickSequentialMain, disabled: !finalizeForm.technicianNotes.trim() || (diagnosisChanged && !diagnosisEditReason.trim()) },
+          ? { label: "Waiting for technician", onClick: () => setMoreView("assign") }
+          : { label: "Save", onClick: clickSequentialMain },
+        diagnosis: { label: "Save", onClick: clickSequentialMain, disabled: !finalizeForm.technicianNotes.trim() || (diagnosisChanged && !diagnosisEditReason.trim()) },
         quote: { label: "Send quote", onClick: clickSequentialMain, disabled: draftQuoteTotal <= 0 && !(quoteFree && freeReason.trim()) },
         // Waiting (Admin): no main button. Chat icon only, secondary.
         waiting: null,
-        schedule: { label: "Confirm schedule", onClick: clickSequentialMain, disabled: !scheduleForm.scheduledAt || scheduleIsPast },
+        schedule: { label: "Confirm", onClick: clickSequentialMain, disabled: !scheduleForm.scheduledAt || scheduleIsPast },
         start: { label: "Start repair", onClick: () => askConfirm({
           title: "Start repair?",
           summary: <p>Quote is approved, schedule is confirmed{selectedRepair.scheduledAt ? ` for ${formatRepairDateTime(selectedRepair.scheduledAt)}` : ""}, and repair starts now.</p>,
@@ -2071,7 +2029,7 @@ export default function RepairWorkspacePage({ mode = "customer", adminView = "",
                     ? `${selectedRepair.requestNumber} · ${selectedRepair.customerName || selectedRepair.customer?.name || "Customer"} · ${selectedRepair.contactNumber || "no contact number"}`
                     : "Loading this repair..."
                   : archiveGroup === "pending"
-                    ? "Hindi pa tapos. Open a booking, then finish one step at a time."
+                    ? "Tap Open. One step at a time."
                     : "Read-only archive. Tap a job to review it, or reopen it if the unit comes back."}
               </p>
             </div>
@@ -2389,7 +2347,7 @@ export default function RepairWorkspacePage({ mode = "customer", adminView = "",
                   <RepairProcessWizard repair={selectedRepair} role="customer" />
                   {!seqIn("waiting", "schedule", "payment", "claim", "archive") ? (
                     <section id="sequential-current-screen" className="fx-card scroll-mt-24 rounded-[24px] p-4" aria-label="Current step">
-                      <h2 className="text-xl font-extrabold text-white">Hintay kay FixHub</h2>
+                      <h2 className="text-xl font-extrabold text-white">Waiting for FixHub</h2>
                       <p className="mt-1 text-sm leading-6 text-slate-300">{getCustomerFriendlyWaitingText(selectedRepair)}</p>
                       <p className="mt-2 text-sm text-slate-400">{getRepairTitle(selectedRepair)} • {selectedRepair.requestNumber}</p>
                       {customerLatestUpdate ? <p className="mt-2 text-sm text-slate-300">Latest: {customerLatestUpdate.label}</p> : null}
@@ -2403,7 +2361,7 @@ export default function RepairWorkspacePage({ mode = "customer", adminView = "",
                   {showStepPage && (seqIn("start", "waiting") || (sequentialStep === "submit" && selectedRepair.assignment?.assigneeType === "technician" && selectedRepair.assignment?.responseStatus === "accepted")) ? (
                     <section id="sequential-current-screen" className="fx-card scroll-mt-24 rounded-[24px] p-4" aria-label="Current step">
                       <h2 className="text-xl font-extrabold text-white">
-                        {sequentialStep === "waiting" ? "Hintay kay customer" : sequentialStep === "start" ? "Start repair" : sequentialStep === "archive" ? "Archive" : "Submit finished work"}
+                        {sequentialStep === "waiting" ? "Waiting for customer" : sequentialStep === "start" ? "Start repair" : sequentialStep === "archive" ? "Archive" : "Submit finished work"}
                       </h2>
                       <p className="mt-1 text-sm leading-6 text-slate-300">
                         {getRepairTitle(selectedRepair)} • {selectedRepair.requestNumber} • {selectedRepair.customerName || selectedRepair.customer?.name || "Customer"}
@@ -2454,7 +2412,7 @@ export default function RepairWorkspacePage({ mode = "customer", adminView = "",
                     </Suspense>
                   ) : null}
                   {showMoreSection("details") ? (
-                    <SectionCard eyebrow="Customer / Unit" title="Who and what unit" description="Customer contact and the exact unit received.">
+                    <SectionCard eyebrow="Booking" title="Customer and unit">
                       <div className="grid gap-4 xl:grid-cols-2">
                         <div className="rounded-[24px] border border-white/10 bg-white/5 p-4">
                           <p className="text-xs uppercase tracking-[0.2em] text-slate-500">Customer</p>
@@ -2467,7 +2425,7 @@ export default function RepairWorkspacePage({ mode = "customer", adminView = "",
                           </div>
                         </div>
                         <div className="rounded-[24px] border border-white/10 bg-white/5 p-4">
-                          <p className="text-xs uppercase tracking-[0.2em] text-slate-500">Unit and issue</p>
+                          <p className="text-xs uppercase tracking-[0.2em] text-slate-500">Problem</p>
                           <p className="mt-3 text-lg font-semibold text-white">{getRepairTitle(selectedRepair)}</p>
                           <p className="mt-3 text-sm leading-7 text-slate-300">{selectedRepair.issueDescription}</p>
                           <div className="mt-4 space-y-2 text-sm text-slate-400">
@@ -2623,32 +2581,20 @@ export default function RepairWorkspacePage({ mode = "customer", adminView = "",
               ) : null}
 
               {isAdminDetail && showStepPage && sequentialStep === "accept" ? (
-                <SectionCard
-                  eyebrow="Customer / Unit"
-                  title="Who and what unit"
-                  description="Customer contact and the exact unit received. Pictures are in More → Pictures / videos."
-                >
+                <SectionCard eyebrow="Booking" title="Check, then Accept">
                   <div className="grid gap-4 xl:grid-cols-2">
                     <div className="rounded-[24px] border border-white/10 bg-white/5 p-4">
                       <p className="text-xs uppercase tracking-[0.2em] text-slate-500">Customer</p>
                       <div className="mt-3 space-y-3 text-sm text-slate-300">
-                        <p>Name: {selectedRepair.customerName || selectedRepair.customer?.name || selectedRepair.customer?.email || "Customer"}</p>
-                        <p>Primary contact: {selectedRepair.contactNumber || "Not set"}</p>
-                        <p>Alternate: {selectedRepair.alternateContact || "Not provided"}</p>
-                        <p>Service method: {humanizePickupMethod(selectedRepair.pickupMethod)}</p>
-                        <p>Schedule: {getRepairScheduleLabel(selectedRepair)}</p>
+                        <p className="text-base font-bold text-white">{selectedRepair.customerName || selectedRepair.customer?.name || selectedRepair.customer?.email || "Customer"}</p>
+                        <p>{selectedRepair.contactNumber || "No contact number"}</p>
                       </div>
                     </div>
                     <div className="rounded-[24px] border border-white/10 bg-white/5 p-4">
-                      <p className="text-xs uppercase tracking-[0.2em] text-slate-500">Unit and issue</p>
+                      <p className="text-xs uppercase tracking-[0.2em] text-slate-500">Problem</p>
                       <p className="mt-3 text-lg font-semibold text-white">{getRepairTitle(selectedRepair)}</p>
                       <p className="mt-3 text-sm leading-7 text-slate-300">{selectedRepair.issueDescription}</p>
-                      <div className="mt-4 space-y-2 text-sm text-slate-400">
-                        <p>Type: {selectedRepair.device?.type || "Not set"}</p>
-                        <p>Serial: {selectedRepair.device?.serialNumber || "Not set"}</p>
-                        <p>Color: {selectedRepair.device?.color || "Not set"}</p>
-                        <p>Accessories: {selectedRepair.device?.accessories || "Not listed"}</p>
-                      </div>
+
                     </div>
                   </div>
                   {selectedRepair.attachments?.reportedIssue?.length ? (
@@ -2661,7 +2607,7 @@ export default function RepairWorkspacePage({ mode = "customer", adminView = "",
                     </div>
                   ) : null}
                   <button type="button" onClick={() => setMoreView("correction")} className="mt-4 min-h-[44px] text-sm font-semibold text-rose-200 underline underline-offset-4">
-                    Hindi kaya / Cancel booking
+                    Cannot do it / Cancel booking
                   </button>
                 </SectionCard>
               ) : null}
@@ -2892,8 +2838,8 @@ export default function RepairWorkspacePage({ mode = "customer", adminView = "",
                   <SectionCard
                     sectionId="repair-quote"
                     eyebrow="Quote"
-                    title={sequentialStep === "payment" ? "Payment" : "Magkano?"}
-                    description={canManageQuote ? "Prepare the estimate here after check-up. The customer approves or rejects it before repair starts." : isCustomerMode ? "Check the latest estimate, see the total amount, and approve or reject it here when your decision is needed." : "Review the latest repair estimate and respond if approval is waiting."}
+                    title={sequentialStep === "payment" ? "Payment" : "How much?"}
+                    description={canManageQuote ? "Parts + labor. Customer approves first." : "Check the total, then approve or reject."}
                   >
                     {!canManageQuote ? (
                       <dl className="space-y-1 text-sm text-slate-300">
@@ -3110,8 +3056,8 @@ export default function RepairWorkspacePage({ mode = "customer", adminView = "",
                     <SectionCard
                       sectionId="repair-schedule"
                       eyebrow="Schedule"
-                      title="Kailan gagawin?"
-                      description={isCustomerMode ? "Once the estimate is approved, choose the available repair time that works best for you." : "The shop can offer, block, edit, or cancel time slots. Overlap protection is enforced on the server, and customers can book the exact slot that matches the approved repair flow."}
+                      title="When?"
+                      description={isCustomerMode ? "Pick a time that works for you." : "Pick date and time."}
                     >
                       {!canManageSlots && !(isCustomerMode && selectedRepair.status === "approved" && availableSlots.length) && selectedRepair.scheduledAt ? (
                         <p className="text-sm leading-6 text-slate-300">Booked time: <strong className="text-white">{formatRepairDateTime(selectedRepair.scheduledAt)}</strong>. Changes need Admin with a reason.</p>
@@ -3423,12 +3369,12 @@ export default function RepairWorkspacePage({ mode = "customer", adminView = "",
                     </SectionCard>
                   ) : null}
 
-                  {visibleUploadGroups.length && (isSellerMode || (isAdminDetail && showStepPage && seqIn("diagnosis", "finish", "submit")) || (isCustomerMode && showMoreSection("media"))) ? (
+                  {visibleUploadGroups.length && (isSellerMode || (isAdminDetail && showStepPage && seqIn("finish", "submit")) || ((isCustomerMode || isAdminDetail) && showMoreSection("media"))) ? (
                     <SectionCard
                       sectionId="repair-uploads"
                       eyebrow="Uploads"
                       title={isCustomerMode ? "Add more photos or videos" : detailTab === "warranty" ? "After-repair and release proof" : "Diagnosis proof uploads"}
-                      description={isCustomerMode ? "Use this only when you want to send extra issue photos or videos to help the repair desk." : "Add fresh media during diagnosis, before or after work, or completion so the repair record stays easy to verify."}
+                      description="Add picture or video proof."
                     >
                       {isCustomerMode ? (
                           <div className="space-y-4">
@@ -3487,7 +3433,7 @@ export default function RepairWorkspacePage({ mode = "customer", adminView = "",
                   ) : null}
 
                   {(canManageCompletion || isAdminMode) && ((showStepPage && seqIn("diagnosis", "finish", "submit")) || (isAdminMode && showMoreSection("diagnosis"))) ? (
-                    <SectionCard sectionId="repair-completion" eyebrow={(moreView === "diagnosis" || sequentialStep === "diagnosis") ? "Diagnosis" : (moreView !== "diagnosis" && sequentialStep === "submit") ? "Submit" : "Finish"} title={(moreView === "diagnosis" || sequentialStep === "diagnosis") ? "Ano nakita mo?" : (moreView !== "diagnosis" && sequentialStep === "submit") ? "Submit finished work" : "Finish repair"} description={(moreView === "diagnosis" || sequentialStep === "diagnosis") ? "Save the diagnosis first. Quote stays hidden until diagnosis is saved." : (moreView !== "diagnosis" && sequentialStep === "submit") ? "Confirm the finished-work summary. Admin approval is next; payment and claim stay hidden." : "Record final summary, parts, and proof. Submit opens after the finish summary is saved."}>
+                    <SectionCard sectionId="repair-completion" eyebrow={(moreView === "diagnosis" || sequentialStep === "diagnosis") ? "Diagnosis" : (moreView !== "diagnosis" && sequentialStep === "submit") ? "Submit" : "Finish"} title={(moreView === "diagnosis" || sequentialStep === "diagnosis") ? "What did you find?" : (moreView !== "diagnosis" && sequentialStep === "submit") ? "Submit finished work" : "Finish repair"} description={(moreView === "diagnosis" || sequentialStep === "diagnosis") ? "Write what you found. Then tap Save." : (moreView !== "diagnosis" && sequentialStep === "submit") ? "Confirm the finished-work summary. Admin approval is next; payment and claim stay hidden." : "Record final summary, parts, and proof. Submit opens after the finish summary is saved."}>
                       {!canManageCompletion ? (
                         <p className="mb-4 text-sm leading-6 text-slate-300">Findings summary for this step. Corrections need Admin reopen with a reason.</p>
                       ) : null}
@@ -3516,7 +3462,7 @@ export default function RepairWorkspacePage({ mode = "customer", adminView = "",
                                   summary: finalizeForm.finalSummary,
                                   partsUsed: processLocks.parts ? undefined : finalizeForm.partsUsed
                                 };
-                          const doneMessage = (moreView === "diagnosis" || sequentialStep === "diagnosis") ? "Diagnosis saved. Magkano? is next." : (moreView !== "diagnosis" && sequentialStep === "submit") ? "Submitted. Admin approval is next." : "Finish summary saved. Submit is next.";
+                          const doneMessage = (moreView === "diagnosis" || sequentialStep === "diagnosis") ? "Saved. Next: How much?" : (moreView !== "diagnosis" && sequentialStep === "submit") ? "Submitted. Admin approval is next." : "Finish summary saved. Submit is next.";
                           if ((moreView !== "diagnosis" && sequentialStep === "submit")) {
                             askConfirm({
                               title: "Submit finished work?",
@@ -3574,7 +3520,7 @@ export default function RepairWorkspacePage({ mode = "customer", adminView = "",
                         ) : null}
                         {(moreView !== "diagnosis" && sequentialStep === "finish") ? (
                           <div className="flex flex-wrap items-center gap-3 rounded-2xl border border-white/10 bg-white/5 p-3">
-                            <span className="flex-1 text-sm leading-6 text-slate-200">{selectedRepair.status === "waiting_parts" ? "Parts arrived na ba?" : "Kulang pa ng parts?"}</span>
+                            <span className="flex-1 text-sm leading-6 text-slate-200">{selectedRepair.status === "waiting_parts" ? "Parts arrived?" : "Still waiting for parts?"}</span>
                             <button
                               type="button"
                               disabled={busyKey === "repair-waiting-parts"}

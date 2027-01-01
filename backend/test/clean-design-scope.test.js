@@ -69,7 +69,7 @@ test("customer/admin old design: important actions labeled and visible, nothing 
   const adminLayout = await read("../../frontend/src/layouts/AdminLayout.jsx");
   assert.match(adminLayout, /\["\/admin\/technicians", "Technicians"\]/);
   const workspace = await read("../../frontend/src/pages/shared/RepairWorkspacePage.jsx");
-  for (const label of ["Accept booking", "Customer / Unit", "Message", "Call", "Save assignment"]) {
+  for (const label of ["Accept booking", "Check, then Accept", "Message", "Call", "Who will fix it?"]) {
     assert.ok(workspace.includes(label), label);
   }
   const assignPanel = await read("../../frontend/src/components/technician/AssignTechnicianPanel.jsx");

@@ -35,7 +35,7 @@ test("assigned summary hidden, choices behind minimized Change technician", asyn
 test("unassigned and Me (Admin) still show assign choices, nothing removed", async () => {
   const panel = await read("../../frontend/src/components/technician/AssignTechnicianPanel.jsx");
   for (const token of [
-    "Me (Admin)", "Unassigned", "Admin assigns this job to:",
+    "Me (Admin)", "Unassigned", "Pick one:",
     "Choose technician", "Job deadline (optional)",
     "Share customer contact with technician",
     "Reason for changing assignment (required)",
@@ -59,8 +59,9 @@ test("admin, customer, technician progress UI + assigned summary", async () => {
   assert.doesNotMatch(workspace, /Technician assigned summary/);
   assert.match(workspace, /Open booking/);
   assert.match(workspace, /getCustomerFriendlyStatusLabel\(selectedRepair\.status\)/);
-  // Admin next-action button no longer says Assign once assigned.
-  assert.match(workspace, /Save assignment/);
+  // Admin sticky button is short English now (Jan 1, 2027 simple
+  // acceptance); the panel confirm still says Save assignment.
+  assert.match(workspace, /assign: selectedRepair[\s\S]*?label: "Save"/);
 
   const tech = await read("../../frontend/src/pages/technician/TechnicianPages.jsx");
   assert.match(tech, /RepairProcessWizard repair=\{job\} role="technician"/);

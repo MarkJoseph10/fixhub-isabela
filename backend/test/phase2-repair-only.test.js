@@ -284,11 +284,11 @@ test("frontend routes and nav expose repair only; old shop URLs redirect", () =>
   assert.match(home, /custom PC\s+builds/);
   // Grouped presentation: category sections on home; booking is the
   // 4-page BookingWizard with grouped service chips (audit Jan 1:
-  // Ano ang sira? / Picture / Sino ka? / Check muna, no checkbox).
+  // What is broken? / Photo / Who are you? / Check first, no checkbox).
   assert.match(home, /groupRepairServices/);
   assert.match(home, /BookingWizard/);
   const bookingWizard = read("frontend/src/components/repair/BookingWizard.jsx");
-  for (const token of ["Ano ang sira?", "Picture ng sira", "Sino ka?", "Check muna", "Send booking"]) {
+  for (const token of ["What is broken?", "Photo of the problem", "Who are you?", "Check first", "Send booking"]) {
     assert.ok(bookingWizard.includes(token), token);
   }
   assert.doesNotMatch(bookingWizard, /type="checkbox"/);

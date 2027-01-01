@@ -7,7 +7,7 @@ import ConfirmSheet from "./ConfirmSheet";
 import { FALLBACK_REPAIR_SERVICES, groupRepairServices } from "../../utils/repairServices";
 
 // One booking form for guest + account (audit: 4 short pages, same
-// form). 1 Ano ang sira? 2 Picture ng sira 3 Sino ka? 4 Check muna.
+// form). 1 What is broken? 2 Photo 3 Who are you? 4 Check first.
 // No preferred date (schedule is chosen after the quote), no confirm
 // checkbox (Send booking opens a short confirm sheet). Extra fields
 // (serial/color/accessories/alternate contact/pickup method) stay
@@ -19,7 +19,7 @@ const DEVICES = [
   { value: "tablet", label: "Tablet", icon: Tablet, categories: ["phone", "software"] },
   { value: "other", label: "Other", icon: Wrench, categories: ["phone", "laptop", "computer", "software", "other"] }
 ];
-const PAGE_TITLES = ["Ano ang sira?", "Picture ng sira", "Sino ka?", "Check muna"];
+const PAGE_TITLES = ["What is broken?", "Photo of the problem", "Who are you?", "Check first"];
 const inputClass =
   "w-full min-w-0 rounded-xl border border-white/10 bg-slate-950/40 px-3 py-2.5 text-sm text-white outline-none transition focus:border-brand-500/60";
 const labelClass = "mb-1 block text-xs font-medium text-slate-200";
@@ -113,8 +113,8 @@ export default function BookingWizard({
   }
 
   function validatePage(target) {
-    if (target === 0 && !form.issueDescription.trim()) return "Sabihin muna ano ang sira (problem).";
-    if (target === 2 && (!form.name.trim() || !form.contactNumber.trim())) return "Name at contact number muna.";
+    if (target === 0 && !form.issueDescription.trim()) return "Tell us what is broken first.";
+    if (target === 2 && (!form.name.trim() || !form.contactNumber.trim())) return "Name and contact number first.";
     return "";
   }
 
@@ -266,7 +266,7 @@ export default function BookingWizard({
             </div>
           </div>
           <div>
-            <label htmlFor="bw-issue" className={labelClass}>Ano ang problema?</label>
+            <label htmlFor="bw-issue" className={labelClass}>What is the problem?</label>
             <textarea
               id="bw-issue"
               required

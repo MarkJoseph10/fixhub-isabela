@@ -95,7 +95,7 @@ export default function AssignTechnicianPanel({ repair, onChanged, variant = "al
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div>
           <p className="fx-eyebrow">Admin only</p>
-          <h2 className="mt-1 text-lg font-extrabold">{variant === "approve" ? "Approve finished work" : variant === "earnings" ? "Earnings / payout" : variant === "correction" ? "Assignment correction" : "Sino gagawa?"}</h2>
+          <h2 className="mt-1 text-lg font-extrabold">{variant === "approve" ? "Approve finished work" : variant === "earnings" ? "Earnings / payout" : variant === "correction" ? "Assignment correction" : "Who will fix it?"}</h2>
           {!hasTechnician ? (
             <p className="text-sm fx-dim">
               Current: {current.assigneeType === "admin" ? "Me (Admin)" : "Unassigned"}
@@ -125,9 +125,9 @@ export default function AssignTechnicianPanel({ repair, onChanged, variant = "al
       <div id="reassign-technician-options">
       {hasTechnician ? <h3 className="mt-4 font-extrabold">Change technician / reassign</h3> : null}
       <fieldset disabled={assignmentLocked} className="mt-4">
-        <legend className="text-sm font-extrabold">Admin assigns this job to:</legend>
+        <legend className="text-sm font-extrabold">Pick one:</legend>
         <div className="mt-2 grid gap-2 sm:grid-cols-3">
-          {[["admin", "Me (Admin)"], ["technician", "Technician"], ["unassigned", "Unassigned"]].map(([value, label]) => (
+          {[["admin", "Me"], ["technician", "Technician"], ["unassigned", "Decide later"]].map(([value, label]) => (
             <label key={value} className={`flex min-h-[52px] cursor-pointer items-center gap-2 rounded-2xl border p-3 font-bold ${choice === value ? "border-[var(--fx-acc1)] bg-[var(--fx-accsoft)]" : ""}`} style={{ borderColor: choice === value ? undefined : "var(--fx-line)" }}>
               <input type="radio" name={`assignee-${repair._id}`} value={value} checked={choice === value} onChange={() => setChoice(value)} />
               {label}
@@ -243,7 +243,7 @@ export default function AssignTechnicianPanel({ repair, onChanged, variant = "al
       <ConfirmSheet
         open={confirmKind === "assign"}
         title="Save assignment?"
-        summary={<p>{choice === "admin" ? "Ako (Admin) ang gagawa." : choice === "technician" ? "Technician ang gagawa; diagnosis opens after the technician accepts." : "Unassigned muna."}{changingSaved && assignReason.trim() ? ` Reason: ${assignReason.trim()}` : ""}</p>}
+        summary={<p>{choice === "admin" ? "Me (Admin) will fix it." : choice === "technician" ? "Technician will fix it. Diagnosis opens after they accept." : "Decide later."}{changingSaved && assignReason.trim() ? ` Reason: ${assignReason.trim()}` : ""}</p>}
         confirmLabel="Confirm"
         busy={busy === "assign"}
         onBack={() => setConfirmKind("")}
