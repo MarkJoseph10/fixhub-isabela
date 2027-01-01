@@ -880,6 +880,7 @@ function translatePgError(model, error) {
       ["products_slug_unique", "slug"],
       ["orders_order_number_unique", "orderNumber"],
       ["repair_requests_request_number_unique", "requestNumber"],
+      ["repair_requests_submission_dedupe_unique", "submissionDedupeKey"],
       ["newsletter_subscribers_email_unique", "email"]
     ];
     for (const [indexName, field] of known) {

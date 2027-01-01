@@ -1,4 +1,4 @@
-// Sequential Admin flow (Jan 1, 2027, v1.3.3 local): assigned
+// Sequential Admin flow (Jan 1, 2027, v1.3.4 local): assigned
 // summary is hidden after Assign; assignment lives in minimized
 // completed summary and Change technician is a minimized correction.
 // No feature removed: reassign, final approval, payout, and the
@@ -16,14 +16,16 @@ test("assigned summary hidden, choices behind minimized Change technician", asyn
   assert.match(panel, /variant = "all"/);
   assert.match(panel, /Waiting for technician to accept/);
   assert.match(panel, /sequential-main-action/);
-  assert.match(panel, /assignConfirm/);
+  assert.match(panel, /ConfirmSheet/);
+  assert.match(panel, /confirmKind === "assign"/);
+  // Share-contact toggle may stay; assignment confirm is the sheet.
   // Choices render only when unassigned/Me or after expanding reassign.
   assert.match(panel, /const showAssignChoices = showAssignSection && \(!hasTechnician \|\| showReassign\)/);
   assert.match(panel, /\{showAssignChoices \? \(/);
   assert.match(panel, /Change technician/);
   assert.match(panel, /aria-expanded=\{showReassign\}/);
   assert.match(panel, /Change technician \/ reassign/);
-  assert.match(panel, /Save reassignment/);
+  assert.match(panel, /Save assignment/);
   // Saving an assignment collapses back to the summary.
   assert.match(panel, /if \(key === "assign"\) setShowReassign\(false\)/);
   // Technician list is not fetched while the choices are hidden.
@@ -36,7 +38,7 @@ test("unassigned and Me (Admin) still show assign choices, nothing removed", asy
     "Me (Admin)", "Unassigned", "Admin assigns this job to:",
     "Choose technician", "Job deadline (optional)",
     "Share customer contact with technician",
-    "Reason for reassigning accepted job (required)",
+    "Reason for changing assignment (required)",
     "Assign technician",
     // Final approval + payout stay visible outside the hidden choices.
     "Admin final approval", "Approve for pickup", "Send back with note",
@@ -45,7 +47,7 @@ test("unassigned and Me (Admin) still show assign choices, nothing removed", asy
   ]) {
     assert.ok(panel.includes(token), token);
   }
-  const choicesEnd = panel.indexOf("Save reassignment");
+  const choicesEnd = panel.indexOf("Save assignment");
   const approvalStart = panel.indexOf(">Admin final approval<");
   assert.ok(choicesEnd > -1 && approvalStart > choicesEnd, "final approval after assign choices block");
 });
@@ -70,16 +72,16 @@ test("admin, customer, technician progress UI + assigned summary", async () => {
   assert.doesNotMatch(tech, /AssignTechnicianPanel/);
 });
 
-test("v1.3.3 manifests agree, minimum equals latest", async () => {
+test("v1.3.4 manifests agree, minimum equals latest", async () => {
   const gradle = await read("../../frontend/android/app/build.gradle");
-  assert.match(gradle, /versionCode 25/);
-  assert.match(gradle, /versionName "1\.3\.3"/);
+  assert.match(gradle, /versionCode 26/);
+  assert.match(gradle, /versionName "1\.3\.4"/);
   const manual = await read("../../frontend/android/manual-apk-build.py");
-  assert.match(manual, /versionCode", "25"/);
-  assert.match(manual, /"1\.3\.3"/);
+  assert.match(manual, /versionCode", "26"/);
+  assert.match(manual, /"1\.3\.4"/);
   const download = await read("../../frontend/src/utils/androidDownload.js");
-  assert.match(download, /ANDROID_APP_VERSION = "1\.3\.3"/);
+  assert.match(download, /ANDROID_APP_VERSION = "1\.3\.4"/);
   const settings = await read("../../backend/src/services/storeSettingsService.js");
-  assert.match(settings, /androidLatestVersion: "1\.3\.3"/);
-  assert.match(settings, /androidMinimumVersion: "1\.3\.3"/);
+  assert.match(settings, /androidLatestVersion: "1\.3\.4"/);
+  assert.match(settings, /androidMinimumVersion: "1\.3\.4"/);
 });

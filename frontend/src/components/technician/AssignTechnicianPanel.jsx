@@ -3,6 +3,7 @@ import { Link } from "react-router-dom";
 import { CheckCircle2, ChevronDown, LoaderCircle, Lock } from "lucide-react";
 import { assignTechnician, fetchTechniciansAdmin, finalApproval, markPayoutPaid } from "../../services/technicianService";
 import { peso } from "../../utils/commerce";
+import ConfirmSheet from "../repair/ConfirmSheet";
 import { formatRepairDateTime, getRepairStatusLabel } from "../../utils/repairs";
 
 const errText = (e, fallback) => e?.response?.data?.message || fallback;
@@ -42,14 +43,12 @@ export default function AssignTechnicianPanel({ repair, onChanged, variant = "al
   const [assignReason, setAssignReason] = useState("");
   const [paymentMethod, setPaymentMethod] = useState("");
   const [paymentReference, setPaymentReference] = useState("");
-  const [approvalConfirm, setApprovalConfirm] = useState(false);
-  const [payoutConfirm, setPayoutConfirm] = useState(false);
+  const [confirmKind, setConfirmKind] = useState(""); // assign | approve | payout
   const [payoutReference, setPayoutReference] = useState("");
   const [busy, setBusy] = useState("");
   const [error, setError] = useState("");
   const [message, setMessage] = useState("");
   const [showReassign, setShowReassign] = useState(false);
-  const [assignConfirm, setAssignConfirm] = useState(false);
   const showAssignSection = ["all", "assign", "correction"].includes(variant);
   const showApprovalSection = ["all", "approve"].includes(variant);
   const showEarningsSection = ["all", "earnings"].includes(variant);
@@ -70,7 +69,7 @@ export default function AssignTechnicianPanel({ repair, onChanged, variant = "al
     setChoice(repair.assignment?.assigneeType || "unassigned");
     setTechnicianId(repair.assignment?.technician?._id || "");
     setShowReassign(false);
-    setAssignConfirm(false);
+    setConfirmKind("");
   }, [repair._id, repair.assignment?.assigneeType, repair.assignment?.technician?._id]);
 
   async function act(key, fn, done) {
@@ -87,12 +86,16 @@ export default function AssignTechnicianPanel({ repair, onChanged, variant = "al
   const approval = repair.finalApproval || {};
   const assignmentLocked = Boolean(repair.process?.locks?.assignment || repair.permissions?.locks?.assignment);
   const changingAccepted = current.responseStatus === "accepted" && (choice !== current.assigneeType || technicianId !== (current.technician?._id || ""));
+  // Changing an already-saved assignment (incl. Me -> Unassigned)
+  // needs a reason + confirm sheet, never a silent change.
+  const assignmentSaved = Boolean(current.assignedAt);
+  const changingSaved = assignmentSaved && (choice !== (current.assigneeType || "unassigned") || (choice === "technician" && technicianId !== (current.technician?._id || "")));
   return (
     <section id="assign-technician-panel" className="fx-clean-scope fx-card scroll-mt-24 p-4 sm:p-5" aria-label="Assign technician, admin only">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div>
           <p className="fx-eyebrow">Admin only</p>
-          <h2 className="mt-1 text-lg font-extrabold">{variant === "approve" ? "Approve finished work" : variant === "earnings" ? "Earnings / payout" : variant === "correction" ? "Assignment correction" : "Assign technician"}</h2>
+          <h2 className="mt-1 text-lg font-extrabold">{variant === "approve" ? "Approve finished work" : variant === "earnings" ? "Earnings / payout" : variant === "correction" ? "Assignment correction" : "Sino gagawa?"}</h2>
           {!hasTechnician ? (
             <p className="text-sm fx-dim">
               Current: {current.assigneeType === "admin" ? "Me (Admin)" : "Unassigned"}
@@ -163,26 +166,15 @@ export default function AssignTechnicianPanel({ repair, onChanged, variant = "al
         </label>
       </div>
       </fieldset>
-      {changingAccepted && !assignmentLocked ? (
-        <label className="mt-3 block text-sm font-bold">Reason for reassigning accepted job (required)
+      {(changingSaved || changingAccepted) && !assignmentLocked ? (
+        <label className="mt-3 block text-sm font-bold">Reason for changing assignment (required)
           <input value={assignReason} onChange={(e) => setAssignReason(e.target.value)} className="mt-1 w-full border p-2.5 font-normal" placeholder="Technician unavailable, skill mismatch, emergency" />
         </label>
       ) : null}
-      <label className="mt-4 flex items-start gap-3 rounded-2xl border border-amber-300/30 bg-amber-400/10 p-3 text-sm leading-6 text-amber-100">
-        <input type="checkbox" checked={assignConfirm} onChange={(e) => setAssignConfirm(e.target.checked)} className="mt-1 h-5 w-5 shrink-0" />
-        <span>Confirm assignment summary. Diagnosis opens only after this Assign step is decided{choice === "technician" ? " and the technician accepts" : ""}. Corrections need a reason and stay in audit history.</span>
-      </label>
-      <button id="sequential-main-action" type="button" disabled={busy === "assign" || assignmentLocked || !assignConfirm || (choice === "technician" && !technicianId) || (changingAccepted && !assignReason.trim())} className="fx-btn-primary mt-4 w-full sm:w-auto"
-        onClick={() => act("assign", () => assignTechnician(repair._id, {
-          assigneeType: choice,
-          technicianId: choice === "technician" ? technicianId : "",
-          deadlineAt: deadline ? new Date(deadline).toISOString() : null,
-          responseDeadlineHours: responseHours ? Number(responseHours) : null,
-          shareCustomerContact: shareContact,
-          reason: assignReason, confirmIrreversible: assignConfirm
-        }), "Assignment saved. Diagnosis is next after assignment is decided.")}>
+      <button id="sequential-main-action" type="button" aria-hidden={variant === "assign"} tabIndex={variant === "assign" ? -1 : undefined} disabled={busy === "assign" || assignmentLocked || (choice === "technician" && !technicianId) || ((changingSaved || changingAccepted) && !assignReason.trim())} className={variant === "assign" ? "hidden" : "fx-btn-primary mt-4 w-full sm:w-auto"}
+        onClick={() => setConfirmKind("assign")}>
         {busy === "assign" ? <LoaderCircle className="animate-spin" size={16} /> : <CheckCircle2 size={16} />}
-        {hasTechnician ? "Save reassignment" : "Assign technician"}
+        {hasTechnician || assignmentSaved ? "Save assignment" : "Assign technician"}
       </button>
       </div>
       ) : null}
@@ -214,13 +206,9 @@ export default function AssignTechnicianPanel({ repair, onChanged, variant = "al
               <input value={paymentReference} onChange={(e) => setPaymentReference(e.target.value)} className="mt-1 w-full border p-2.5 font-normal" placeholder="Required for non-cash" />
             </label>
           </div>
-          <label className="mt-3 flex items-start gap-3 rounded-2xl border border-amber-300/30 bg-amber-400/10 p-3 text-sm leading-6 text-amber-100">
-            <input type="checkbox" checked={approvalConfirm} onChange={(e) => setApprovalConfirm(e.target.checked)} className="mt-1 h-5 w-5 shrink-0" />
-            <span>Confirm final approval summary: collected {peso(Number(amountCollected || 0))}, parts {peso(Number(partsCost || 0))}. Money split locks; next step is Payment / pickup.</span>
-          </label>
           <div className="mt-3 grid gap-2 sm:grid-cols-2">
-            <button id="sequential-main-action" type="button" disabled={busy === "approve" || !approvalConfirm || amountCollected === ""} className="fx-btn-primary"
-              onClick={() => act("approve", () => finalApproval(repair._id, { action: "approve", amountCollected: Number(amountCollected), partsCost: Number(partsCost || 0), note, paymentMethod, paymentReference, confirmIrreversible: approvalConfirm }), "Approved. Earnings recorded; payment/pickup step is open.")}>
+            <button id="sequential-main-action" type="button" aria-hidden={variant === "approve"} tabIndex={variant === "approve" ? -1 : undefined} disabled={busy === "approve" || amountCollected === ""} className={variant === "approve" ? "hidden" : "fx-btn-primary"}
+              onClick={() => setConfirmKind("approve")}>
               Approve for pickup
             </button>
             <button type="button" disabled={busy === "sendback" || !note.trim()} className="fx-btn-ghost"
@@ -244,18 +232,58 @@ export default function AssignTechnicianPanel({ repair, onChanged, variant = "al
               <label className="block text-sm font-bold">Payout reference (optional)
                 <input value={payoutReference} onChange={(e) => setPayoutReference(e.target.value)} className="mt-1 w-full border p-2.5 font-normal" />
               </label>
-              <label className="flex items-start gap-3 rounded-2xl border border-amber-300/30 bg-amber-400/10 p-3 text-sm leading-6 text-amber-100">
-                <input type="checkbox" checked={payoutConfirm} onChange={(e) => setPayoutConfirm(e.target.checked)} className="mt-1 h-5 w-5 shrink-0" />
-                <span>Confirm payout summary: {peso(approval.technicianShare || 0)} to technician. Paid payout locks.</span>
-              </label>
-              <button type="button" disabled={busy === "payout" || !payoutConfirm} className="fx-btn-ghost"
-                onClick={() => act("payout", () => markPayoutPaid(repair._id, { reference: payoutReference, confirmIrreversible: payoutConfirm }), "Payout marked paid and locked.")}>
+              <button type="button" disabled={busy === "payout"} className="fx-btn-ghost"
+                onClick={() => setConfirmKind("payout")}>
                 Mark technician payout paid
               </button>
             </div>
           ) : null}
         </div>
       ) : null}
+      <ConfirmSheet
+        open={confirmKind === "assign"}
+        title="Save assignment?"
+        summary={<p>{choice === "admin" ? "Ako (Admin) ang gagawa." : choice === "technician" ? "Technician ang gagawa; diagnosis opens after the technician accepts." : "Unassigned muna."}{changingSaved && assignReason.trim() ? ` Reason: ${assignReason.trim()}` : ""}</p>}
+        confirmLabel="Confirm"
+        busy={busy === "assign"}
+        onBack={() => setConfirmKind("")}
+        onConfirm={async () => {
+          setConfirmKind("");
+          await act("assign", () => assignTechnician(repair._id, {
+            assigneeType: choice,
+            technicianId: choice === "technician" ? technicianId : "",
+            deadlineAt: deadline ? new Date(deadline).toISOString() : null,
+            responseDeadlineHours: responseHours ? Number(responseHours) : null,
+            shareCustomerContact: shareContact,
+            reason: assignReason,
+            confirmIrreversible: true
+          }), "Assignment saved. Diagnosis is next after assignment is decided.");
+        }}
+      />
+      <ConfirmSheet
+        open={confirmKind === "approve"}
+        title="Approve finished work?"
+        summary={<p>Collected {peso(Number(amountCollected || 0))}, parts {peso(Number(partsCost || 0))}. Money split locks; next step is Payment / pickup.</p>}
+        confirmLabel="Confirm"
+        busy={busy === "approve"}
+        onBack={() => setConfirmKind("")}
+        onConfirm={async () => {
+          setConfirmKind("");
+          await act("approve", () => finalApproval(repair._id, { action: "approve", amountCollected: Number(amountCollected), partsCost: Number(partsCost || 0), note, paymentMethod, paymentReference, confirmIrreversible: true }), "Approved. Earnings recorded; payment/pickup step is open.");
+        }}
+      />
+      <ConfirmSheet
+        open={confirmKind === "payout"}
+        title="Mark payout paid?"
+        summary={<p>{peso(approval.technicianShare || 0)} to technician. Paid payout locks.</p>}
+        confirmLabel="Confirm"
+        busy={busy === "payout"}
+        onBack={() => setConfirmKind("")}
+        onConfirm={async () => {
+          setConfirmKind("");
+          await act("payout", () => markPayoutPaid(repair._id, { reference: payoutReference, confirmIrreversible: true }), "Payout marked paid and locked.");
+        }}
+      />
     </section>
   );
 }

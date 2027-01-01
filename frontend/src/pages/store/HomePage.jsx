@@ -5,7 +5,6 @@ import {
   ChevronDown,
   CircleCheck,
   Laptop,
-  LoaderCircle,
   MapPin,
   MonitorSmartphone,
   PcCase,
@@ -20,8 +19,7 @@ import { useAuth } from "../../context/AuthContext";
 import { useStoreSettings } from "../../context/StoreSettingsContext";
 import { apiErrorMessage } from "../../utils/apiError";
 import { compressImageFiles } from "../../utils/imageCompress";
-import ChatPendingAttachments from "../../components/common/ChatPendingAttachments";
-import { MediaButtons } from "../../components/common/MediaPicker";
+import BookingWizard from "../../components/repair/BookingWizard";
 import AuctionCard from "../../components/auction/AuctionCard";
 import { loadDeviceToken, loadWatchlist, saveWatchlist, serverOffsetMs } from "../../utils/auctions";
 import {
@@ -59,9 +57,6 @@ const WHAT_WE_DO = [
   { label: "Data backup", category: "software" }
 ];
 
-const inputClass =
-  "w-full min-w-0 rounded-xl border border-white/10 bg-slate-950/40 px-3 py-2.5 text-sm text-white outline-none transition focus:border-brand-500/60";
-const labelClass = "mb-1 block text-xs font-medium text-slate-200";
 
 export default function HomePage() {
   const routerLocation = useLocation();
@@ -69,27 +64,10 @@ export default function HomePage() {
   const { settings } = useStoreSettings();
   const [services, setServices] = useState(FALLBACK_REPAIR_SERVICES);
   const [shop, setShop] = useState(null);
-  const [form, setForm] = useState({
-    name: "",
-    contactNumber: "",
-    deviceType: "phone",
-    brand: "",
-    model: "",
-    serviceLabel: FALLBACK_REPAIR_SERVICES[0].label,
-    issueDescription: "",
-    preferredDateTime: "",
-    pickupMethod: "drop_off"
-  });
+  const [prefill, setPrefill] = useState(null);
   const [endingSoon, setEndingSoon] = useState([]);
   const [auctionOffsetMs, setAuctionOffsetMs] = useState(0);
   const [watchlist, setWatchlist] = useState(() => loadWatchlist());
-  const [submitting, setSubmitting] = useState(false);
-  const [error, setError] = useState("");
-  const [result, setResult] = useState(null);
-  const [bookingPhotos, setBookingPhotos] = useState([]);
-  const [bookingSubmissionKey, setBookingSubmissionKey] = useState(() => `booking-${Date.now()}-${Math.random().toString(36).slice(2, 10)}`);
-  const [bookingConfirm, setBookingConfirm] = useState(false);
-
   useEffect(() => {
     let cancelled = false;
     api
@@ -157,40 +135,20 @@ export default function HomePage() {
   }, []);
 
   // Book-repair links use /?book=1 (not /#book) so they also work in
-  // the APK, where the route itself lives in the hash.
+  // the APK, where the route itself lives in the hash. Estimate
+  // handoff prefills only what the customer already gave.
   useEffect(() => {
     const params = new URLSearchParams(routerLocation.search);
     if (params.get("book")) {
-      // Estimate handoff: prefill only what the customer already gave
-      // (brand/model/device/service picks), never overwrite typed values.
-      const brand = (params.get("brand") || "").slice(0, 60);
-      const model = (params.get("model") || "").slice(0, 60);
-      const deviceType = params.get("deviceType") || "";
-      const serviceKey = params.get("serviceKey") || "";
-      if (brand || model || deviceType || serviceKey) {
-        setForm((current) => {
-          const next = { ...current };
-          if (brand && !current.brand) next.brand = brand;
-          if (model && !current.model) next.model = model;
-          if (["phone", "laptop", "desktop", "tablet", "other"].includes(deviceType)) {
-            next.deviceType = deviceType;
-          }
-          const picked = services.find((item) => item.key === serviceKey);
-          if (picked) next.serviceLabel = picked.label;
-          return next;
-        });
-      }
+      setPrefill({
+        brand: (params.get("brand") || "").slice(0, 60),
+        model: (params.get("model") || "").slice(0, 60),
+        deviceType: params.get("deviceType") || "",
+        serviceKey: params.get("serviceKey") || ""
+      });
       document.getElementById("book")?.scrollIntoView({ behavior: "smooth" });
     }
-    // services identity changes once options load; prefill is idempotent.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [routerLocation.search, services.length]);
-
-  useEffect(() => {
-    if (user?.name) {
-      setForm((current) => ({ ...current, name: current.name || user.name }));
-    }
-  }, [user?.name]);
+  }, [routerLocation.search]);
 
   const facebookUrl = settings.socialLinks?.facebook || "";
   const location = shop?.location || "Aurora, Isabela";
@@ -243,49 +201,33 @@ export default function HomePage() {
       ?.scrollIntoView({ behavior: "smooth", block: "start" });
   }
 
-  function update(field, value) {
-    setForm((current) => ({ ...current, [field]: value }));
-  }
-
-  async function handleSubmit(event) {
-    event.preventDefault();
-    setSubmitting(true);
-    setError("");
-    setResult(null);
+  async function submitBooking(fields, bookingPhotos) {
     try {
       const photos = await compressImageFiles(bookingPhotos);
-      const formWithKey = { ...form, submissionKey: bookingSubmissionKey };
-      const payload = photos.length ? new FormData() : formWithKey;
+      const payload = photos.length ? new FormData() : fields;
       if (payload instanceof FormData) {
-        Object.entries(formWithKey).forEach(([key, value]) => payload.set(key, value));
+        Object.entries(fields).forEach(([key, value]) => payload.set(key, value));
         photos.forEach((file) => payload.append("attachments", file));
       }
       if (user && !isAdmin) {
         const { data } = await api.post("/repairs", payload);
-        setResult({
+        return {
           requestNumber: data.repairRequest?.requestNumber || "",
           message: "Repair booking submitted. You can also follow it under My repairs."
-        });
-      } else {
-        const { data } = await api.post("/repairs/public", payload);
-        if (data.guestToken && data.requestNumber) {
-          window.localStorage.setItem(
-            "fixhub-guest-repair",
-            JSON.stringify({ token: data.guestToken, requestNumber: data.requestNumber })
-          );
-        }
-        setResult({ requestNumber: data.requestNumber || "", message: data.message });
+        };
       }
-      setBookingPhotos([]);
-      setBookingConfirm(false);
-      setBookingSubmissionKey(`booking-${Date.now()}-${Math.random().toString(36).slice(2, 10)}`);
-      setForm((current) => ({ ...current, brand: "", model: "", issueDescription: "", preferredDateTime: "" }));
+      const { data } = await api.post("/repairs/public", payload);
+      if (data.guestToken && data.requestNumber) {
+        window.localStorage.setItem(
+          "fixhub-guest-repair",
+          JSON.stringify({ token: data.guestToken, requestNumber: data.requestNumber })
+        );
+      }
+      return { requestNumber: data.requestNumber || "", message: data.message };
     } catch (requestError) {
-      setError(
-apiErrorMessage(requestError, "Your request was not sent. Please check your connection and try again, or message us through the contact page.")
+      throw new Error(
+        apiErrorMessage(requestError, "Your request was not sent. Please check your connection and try again, or message us through the contact page.")
       );
-    } finally {
-      setSubmitting(false);
     }
   }
 
@@ -381,130 +323,19 @@ apiErrorMessage(requestError, "Your request was not sent. Please check your conn
             No account needed. You will get a request number to track your repair.
           </p>
 
-          {result ? (
-            <div className="mt-3 rounded-xl border border-emerald-300/20 bg-emerald-400/10 p-4 text-sm leading-6 text-emerald-50">
-              <p className="inline-flex items-center gap-2 font-semibold">
-                <CircleCheck size={16} /> Request received
-              </p>
-              <p className="mt-1">{result.message}</p>
-              {result.requestNumber ? (
-                <p className="mt-2">
-                  Request number:{" "}
-                  <span className="rounded-lg bg-slate-950/50 px-2 py-1 font-mono font-semibold text-white">
-                    {result.requestNumber}
-                  </span>
-                </p>
-              ) : null}
-              <p className="mt-2 text-emerald-100/80">
-                Save it with your contact number, then use{" "}
-                <Link to="/track-repair?chat=1" className="font-semibold underline">
-                  Track and chat with FixHub
-                </Link>{" "}
-                for updates and replies.
-              </p>
-            </div>
-          ) : null}
-          {error ? (
-            <div className="mt-3 rounded-xl border border-rose-300/20 bg-rose-400/10 p-4 text-sm leading-6 text-rose-50">
-              {error}
-            </div>
-          ) : null}
-
-          <form onSubmit={handleSubmit} className="mt-3.5 space-y-3">
-            <div className="grid gap-3 [&>*]:min-w-0 sm:grid-cols-2">
-              <div>
-                <label htmlFor="repair-name" className={labelClass}>Your name</label>
-                <input id="repair-name" required value={form.name} onChange={(e) => update("name", e.target.value)} className={inputClass} placeholder="Juan Dela Cruz" autoComplete="name" />
-              </div>
-              <div>
-                <label htmlFor="repair-contact" className={labelClass}>Contact number</label>
-                <input id="repair-contact" required value={form.contactNumber} onChange={(e) => update("contactNumber", e.target.value)} className={inputClass} placeholder="09xx xxx xxxx" autoComplete="tel" inputMode="tel" />
-              </div>
-            </div>
-            <div className="grid grid-cols-3 gap-2.5 [&>*]:min-w-0 sm:gap-3">
-              <div>
-                <label htmlFor="repair-device" className={labelClass}>Device</label>
-                <select id="repair-device" value={form.deviceType} onChange={(e) => update("deviceType", e.target.value)} className={inputClass}>
-                  <option value="phone">Phone</option>
-                  <option value="laptop">Laptop</option>
-                  <option value="computer">Desktop computer</option>
-                  <option value="tablet">Tablet</option>
-                  <option value="other">Other gadget</option>
-                </select>
-              </div>
-              <div>
-                <label htmlFor="repair-brand" className={labelClass}>Brand</label>
-                <input id="repair-brand" value={form.brand} onChange={(e) => update("brand", e.target.value)} className={inputClass} placeholder="e.g. Infinix" />
-              </div>
-              <div>
-                <label htmlFor="repair-model" className={labelClass}>Model</label>
-                <input id="repair-model" value={form.model} onChange={(e) => update("model", e.target.value)} className={inputClass} placeholder="e.g. Smart 8" />
-              </div>
-            </div>
-            <div className="grid gap-3 [&>*]:min-w-0 sm:grid-cols-2">
-              <div>
-                <label htmlFor="repair-service" className={labelClass}>Service needed</label>
-                <select id="repair-service" value={form.serviceLabel} onChange={(e) => update("serviceLabel", e.target.value)} className={inputClass}>
-                  {serviceGroups.map((group) => (
-                    <optgroup key={group.key} label={group.label}>
-                      {group.services.map((service) => (
-                        <option key={service.key || service.label} value={service.label}>{service.label}</option>
-                      ))}
-                    </optgroup>
-                  ))}
-                </select>
-              </div>
-              <div>
-                <label htmlFor="repair-schedule" className={labelClass}>Preferred date and time (optional)</label>
-                <input id="repair-schedule" type="datetime-local" value={form.preferredDateTime} onChange={(e) => update("preferredDateTime", e.target.value)} className={inputClass} />
-              </div>
-            </div>
-            <div>
-              <label htmlFor="repair-issue" className={labelClass}>What is the problem?</label>
-              <textarea
-                id="repair-issue"
-                required
-                rows={2}
-                value={form.issueDescription}
-                onChange={(e) => update("issueDescription", e.target.value)}
-                className={`${inputClass} resize-y`}
-                placeholder="Example: cracked LCD, a computer part to replace, an OS to install, or the parts for a custom PC build."
-              />
-            </div>
-            <div>
-              <p className={labelClass}>Picture or video of the problem (optional, up to 4)</p>
-              <ChatPendingAttachments
-                files={bookingPhotos}
-                onRemove={(index) => setBookingPhotos((current) => current.filter((_, i) => i !== index))}
-              />
-              <MediaButtons
-                onFiles={(picked) => setBookingPhotos((current) => [...current, ...picked].slice(0, 4))}
-              />
-              <p className="mt-1 text-[11px] text-slate-500">A clear picture helps FixHub check the problem faster.</p>
-            </div>
-            <div>
-              <label htmlFor="repair-method" className={labelClass}>How will the unit get to the shop?</label>
-              <select id="repair-method" value={form.pickupMethod} onChange={(e) => update("pickupMethod", e.target.value)} className={inputClass}>
-                <option value="drop_off">I will drop it off</option>
-                <option value="pickup">Pickup request (to confirm)</option>
-              </select>
-            </div>
-            <label className="flex items-start gap-3 rounded-2xl border border-amber-300/30 bg-amber-400/10 p-3 text-sm leading-6 text-amber-100">
-              <input type="checkbox" checked={bookingConfirm} onChange={(e) => setBookingConfirm(e.target.checked)} className="mt-1 h-5 w-5 shrink-0" />
-              <span>Confirm booking summary: device, issue, and contact are correct. After submit, details lock; corrections go through chat/Admin. Double-tap will not duplicate.</span>
-            </label>
-            <button
-              type="submit"
-              disabled={submitting || !bookingConfirm}
-              className="inline-flex min-h-11 w-full items-center justify-center gap-2 rounded-full bg-brand-500 px-6 py-3 text-sm font-semibold text-white transition hover:bg-brand-600 disabled:cursor-not-allowed disabled:opacity-60"
-            >
-              {submitting ? <LoaderCircle size={16} className="animate-spin" /> : <Wrench size={16} />}
-              {submitting ? "Sending request..." : "Send repair request"}
-            </button>
-            <p className="text-center text-xs leading-5 text-slate-500">
-              Back up your files first if you can. Your contact number is only used for this repair.
-            </p>
-          </form>
+          <div className="mt-3">
+            <BookingWizard
+              services={services}
+              account={Boolean(user && !isAdmin)}
+              initialName={user?.name || ""}
+              initialContact={user?.phone || user?.contactNumber || ""}
+              prefill={prefill}
+              storageKey={user && !isAdmin ? "fixhub-booking-submission-key-account" : "fixhub-booking-submission-key-guest"}
+              trackHref={user && !isAdmin ? "/repairs" : "/track-repair"}
+              chatHref={user && !isAdmin ? "/messages" : "/track-repair?chat=1"}
+              onSubmit={submitBooking}
+            />
+          </div>
         </div>
         </div>
       </section>

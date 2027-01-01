@@ -194,6 +194,17 @@ const repairQuoteSchema = new Schema(
       type: Number,
       default: 0
     },
+    // Explicit free/warranty quote: total 0 is only allowed with this
+    // flag plus a reason (booking audit gap 6).
+    isFreeQuote: {
+      type: Boolean,
+      default: false
+    },
+    freeReason: {
+      type: String,
+      default: "",
+      trim: true
+    },
     estimatedCompletionAt: {
       type: Date,
       default: null
@@ -630,6 +641,13 @@ const repairRequestSchema = new Schema(
       required: true,
       trim: true
     },
+    // PH-normalized contact (09xx) used for dedupe/tracking so
+    // +63917..., 63917..., 917... and 0917... are one customer.
+    contactNormalized: {
+      type: String,
+      default: "",
+      trim: true
+    },
     alternateContact: {
       type: String,
       default: "",
@@ -808,6 +826,32 @@ const repairRequestSchema = new Schema(
       type: String,
       default: "",
       trim: true
+    },
+    // Owner-scoped idempotency key (customer:<id>:<key> or
+    // guest:<contactNormalized>:<key>). Unique + sparse: concurrent
+    // replays collide here and return the existing booking instead of
+    // creating duplicates (booking audit gap 2). Real partial unique
+    // index lives in backend/db/schema.sql.
+    submissionDedupeKey: {
+      type: String,
+      default: "",
+      trim: true,
+      unique: true,
+      sparse: true
+    },
+    // Hash of owner + device + issue for the no-key content dedupe
+    // window (booking audit gap 4). Not unique: the same content may
+    // legitimately be booked again after the window.
+    contentDedupeKey: {
+      type: String,
+      default: "",
+      trim: true
+    },
+    // First time Admin opened the pending booking detail. Progress
+    // truth (gap 9): Open completes only once this is set.
+    adminOpenedAt: {
+      type: Date,
+      default: null
     }
   },
   { timestamps: true }

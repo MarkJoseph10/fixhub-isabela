@@ -161,7 +161,9 @@ test("HTTP: invite, assign, decline, reassign, IDOR, chat, approval, payout, dea
     assert.equal(capAssign.status, 400, capAssign.text);
     // Me (Admin) and Unassigned always work.
     assert.equal((await req("POST", `/technicians/repairs/${repair2Id}/assign`, { token: admin, body: { assigneeType: "admin" } })).status, 200);
-    assert.equal((await req("POST", `/technicians/repairs/${repair2Id}/assign`, { token: admin, body: { assigneeType: "unassigned" } })).status, 200);
+    // Changing a saved assignment needs reason + confirmation (gap 7).
+    assert.equal((await req("POST", `/technicians/repairs/${repair2Id}/assign`, { token: admin, body: { assigneeType: "unassigned" } })).status, 400);
+    assert.equal((await req("POST", `/technicians/repairs/${repair2Id}/assign`, { token: admin, body: { assigneeType: "unassigned", reason: "Admin busy, queue muna", confirmIrreversible: true } })).status, 200);
 
     // Chat: customer opens thread, alpha (assignee) can read/reply, beta cannot.
     const opened = await req("POST", "/conversations", { token: customer, body: { repairRequestId: repairId } });

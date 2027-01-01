@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { Link, NavLink, useNavigate } from "react-router-dom";
+import { Link, NavLink, useLocation, useNavigate } from "react-router-dom";
 import { Capacitor } from "@capacitor/core";
 import { Menu, UserRound, X } from "lucide-react";
 import NotificationBell from "./NotificationBell";
@@ -22,6 +22,10 @@ export default function Navbar() {
   const { unreadChatCount } = useChat();
   const { unread: guestContactUnread } = useGuestContactUnread();
   const navigate = useNavigate();
+  const { pathname } = useLocation();
+  // Admin Pending list: booking cards first on phone. Profile/Log out
+  // stay reachable in the Menu (and desktop top bar), not as a big row.
+  const hidePhoneAccountRow = /^\/admin\/repairs(\/.*)?$/.test(pathname);
   const [menuOpen, setMenuOpen] = useState(false);
   const isNativeApp = Capacitor.isNativePlatform();
 
@@ -121,7 +125,7 @@ export default function Navbar() {
         {/* Phone account row: Profile + Log out always visible and
             labeled, never squeezed into the logo row or hidden in
             the menu. Desktop keeps them in the top bar. */}
-        <div className="mt-2 flex gap-2 lg:hidden">
+        <div className={`mt-2 gap-2 lg:hidden ${hidePhoneAccountRow ? "hidden" : "flex"}`}>
           {user ? (
             <>
               <Link

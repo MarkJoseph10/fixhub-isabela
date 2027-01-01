@@ -19,7 +19,10 @@ import {
   updateRepairSlot,
   updateRepairStatus,
   uploadRepairAttachments,
-  bookRepairSlot
+  bookRepairSlot,
+  bookGuestRepairSlot,
+  claimGuestRepairRequest,
+  respondGuestRepairQuote
 } from "../controllers/repairController.js";
 import {
   addRepairPhotoLink,
@@ -53,7 +56,7 @@ import {
   updateRepairWarranty
 } from "../controllers/repairOpsController.js";
 import { getRepairTestimonials } from "../controllers/reviewController.js";
-import { authorize, protect } from "../middleware/auth.js";
+import { authorize, protect, protectGuestRepair } from "../middleware/auth.js";
 import { createRateLimiter } from "../middleware/rateLimit.js";
 
 const router = Router();
@@ -125,6 +128,13 @@ router.get("/admin/customers/search", ...adminOnly, searchCustomerByPhone);
 router.get("/admin/export/:kind", ...adminOnly, exportCsv);
 router.post("/admin/backup/dry-run", ...adminOnly, dryRunBackupImport);
 router.post("/admin/backup/import", ...adminOnly, importBackupCreateMissing);
+
+// Guest-token actions (booking audit gap 1): Bearer guest token scoped
+// to one guest booking. Declared before "/:id" so "guest" is never
+// read as a repair id; any id in the body is ignored.
+router.patch("/guest/quote/respond", protectGuestRepair, respondGuestRepairQuote);
+router.patch("/guest/slots/:slotId/book", protectGuestRepair, bookGuestRepairSlot);
+router.patch("/guest/claim", protectGuestRepair, claimLimit, claimGuestRepairRequest);
 
 router.get("/mine", protect, getMyRepairRequests);
 router.get("/", protect, getAllRepairRequests);

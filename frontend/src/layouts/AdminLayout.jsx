@@ -52,6 +52,9 @@ export default function AdminLayout() {
   const isNativeApp = Capacitor.isNativePlatform();
   useEffect(() => { setSidebarOpen(false); }, [location.pathname]);
   const currentLabel = useMemo(() => pageLabels.find(([prefix]) => location.pathname === prefix || location.pathname.startsWith(prefix))?.[1] || "Admin home", [location.pathname]);
+  // Booking pages carry their own header; a second label card only
+  // pushes booking cards down (audit gap 11). Keep the admin Menu.
+  const isRepairsRoute = location.pathname.startsWith("/admin/repairs");
 
   if (isNativeApp) {
     return (
@@ -60,11 +63,13 @@ export default function AdminLayout() {
         <div className="page-shell py-3">
           {/* Audit Dec 31, 2026: native admin had no way to reach 8 of 11
               admin pages (bottom nav only). Same drawer as mobile web. */}
-          <div className="fx-card mb-3 flex items-center justify-between gap-3 rounded-[22px] px-4 py-2.5">
+          <div className={isRepairsRoute ? "mb-2 flex items-center justify-end" : "fx-card mb-3 flex items-center justify-between gap-3 rounded-[22px] px-4 py-2.5"}>
+            {!isRepairsRoute ? (
             <div>
               <p className="text-xs uppercase tracking-[0.28em] text-slate-400">Admin</p>
               <p className="mt-1 font-semibold text-white">{currentLabel}</p>
             </div>
+            ) : null}
             <button
               type="button"
               onClick={() => setSidebarOpen(true)}
@@ -114,11 +119,13 @@ export default function AdminLayout() {
     <div className="min-h-[100dvh] pb-[calc(4.75rem+env(safe-area-inset-bottom,0px))] md:pb-0">
       <Navbar />
       <div className="admin-shell py-6 lg:py-8">
-        <div className="fx-card mb-4 flex items-center justify-between gap-3 rounded-[22px] px-4 py-2.5 lg:hidden">
+        <div className={isRepairsRoute ? "mb-2 flex items-center justify-end lg:hidden" : "fx-card mb-4 flex items-center justify-between gap-3 rounded-[22px] px-4 py-2.5 lg:hidden"}>
+          {!isRepairsRoute ? (
           <div>
             <p className="text-xs uppercase tracking-[0.28em] text-slate-400">Admin</p>
             <p className="mt-1 font-semibold text-white">{currentLabel}</p>
           </div>
+          ) : null}
           <button
             type="button"
             onClick={() => setSidebarOpen(true)}

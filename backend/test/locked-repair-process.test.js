@@ -56,14 +56,17 @@ test("source: wizard, locks, archives/chat/logout/one-line preserved", async () 
   // summary, and no lock display anywhere in the wizard.
   assert.match(wizard, /completed.*current.*upcoming/s);
   assert.match(wizard, /DISPLAY_STATE.*locked: "upcoming"/);
-  assert.match(wizard, /Completed: \{completedSteps/);
-  assert.match(wizard, /Future steps stay hidden/);
-  assert.match(wizard, /whitespace-nowrap/);
+  assert.match(wizard, /Done: \{completedSteps/);
+  assert.match(wizard, /Step \{currentIndex \+ 1\} of \{steps\.length\}/);
+  assert.match(wizard, /next step greyed/);
+  assert.match(wizard, /truncate/);
   assert.doesNotMatch(wizard, /\bLock\b|Locked step|Server locked|View locked/);
   const workspace = await read("../../frontend/src/pages/shared/RepairWorkspacePage.jsx");
   assert.match(workspace, /RepairProcessWizard repair=\{selectedRepair\} role="admin"/);
   assert.match(workspace, /RepairProcessWizard repair=\{selectedRepair\} role="customer"/);
-  assert.match(workspace, /submissionKey/);
+  assert.match(workspace, /BookingWizard/);
+  const bookingWizard = await read("../../frontend/src/components/repair/BookingWizard.jsx");
+  assert.match(bookingWizard, /submissionKey/);
   assert.match(workspace, /claim code appears here after payment is settled/);
   assert.match(workspace, /Process history/);
   // Future steps/pages hidden on the main page, current actions only.
@@ -151,7 +154,8 @@ test("HTTP: locked happy path, bypass blocks, reopen audit, IDOR", async () => {
     const repairId = booking.json.repairRequest._id;
     const duplicate = await req("POST", "/repairs", { token: customer, body: bookingBody });
     assert.equal(duplicate.json.repairRequest._id, repairId, "same submissionKey returns same locked booking");
-    assert.equal(booking.json.repairRequest.process.currentStep, "accept");
+    // Progress truth: customer waits at Open until Admin opens it.
+    assert.equal(booking.json.repairRequest.process.currentStep, "open");
     assert.equal(booking.json.repairRequest.process.steps[3].state, "locked");
 
     // IDOR + role walls.

@@ -214,6 +214,13 @@ create unique index if not exists orders_order_number_unique
 create unique index if not exists repair_requests_request_number_unique
   on fixhub.repair_requests ((data->>'requestNumber'))
   where data->>'requestNumber' is not null and data->>'requestNumber' <> '';
+create unique index if not exists repair_requests_submission_dedupe_unique
+  on fixhub.repair_requests ((data->>'submissionDedupeKey'))
+  where data->>'submissionDedupeKey' is not null and data->>'submissionDedupeKey' <> '';
+create index if not exists repair_requests_content_dedupe_idx
+  on fixhub.repair_requests ((data->>'contentDedupeKey'));
+create index if not exists repair_requests_contact_normalized_idx
+  on fixhub.repair_requests ((data->>'contactNormalized'));
 create unique index if not exists newsletter_subscribers_email_unique
   on fixhub.newsletter_subscribers ((lower(data->>'email')))
   where data->>'email' is not null and data->>'email' <> '';

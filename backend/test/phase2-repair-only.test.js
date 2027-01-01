@@ -282,11 +282,16 @@ test("frontend routes and nav expose repair only; old shop URLs redirect", () =>
   assert.match(home, /Aurora, Isabela|location/);
   assert.doesNotMatch(home, /board-level|Replacement parts only/i);
   assert.match(home, /custom PC\s+builds/);
-  // Grouped presentation: category sections on home, optgroup in the
-  // booking select, grouped tappable choices in estimate + admin estimate
-  // (Jan 1, 2027: choices instead of selects/free text).
+  // Grouped presentation: category sections on home; booking is the
+  // 4-page BookingWizard with grouped service chips (audit Jan 1:
+  // Ano ang sira? / Picture / Sino ka? / Check muna, no checkbox).
   assert.match(home, /groupRepairServices/);
-  assert.match(home, /<optgroup/);
+  assert.match(home, /BookingWizard/);
+  const bookingWizard = read("frontend/src/components/repair/BookingWizard.jsx");
+  for (const token of ["Ano ang sira?", "Picture ng sira", "Sino ka?", "Check muna", "Send booking"]) {
+    assert.ok(bookingWizard.includes(token), token);
+  }
+  assert.doesNotMatch(bookingWizard, /type="checkbox"/);
   for (const file of [
     "frontend/src/pages/store/EstimatePage.jsx",
     "frontend/src/pages/admin/AdminEstimatePage.jsx"

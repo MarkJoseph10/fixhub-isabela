@@ -3,6 +3,7 @@ import { Link } from "react-router-dom";
 import { Ban, CheckCircle2, Circle, CircleDot, LoaderCircle, SearchCheck, Wrench } from "lucide-react";
 import api from "../../api/client";
 import GuestRepairChat from "../../components/chat/GuestRepairChat";
+import ConfirmSheet from "../../components/repair/ConfirmSheet";
 import { resolveMediaUrl } from "../../utils/media";
 import { formatRepairDateTime, getRepairStatusLabel, getRepairStatusTone } from "../../utils/repairs";
 
@@ -31,6 +32,12 @@ export default function TrackRepairPage() {
   const [repair, setRepair] = useState(null);
   const [error, setError] = useState("");
   const [submitting, setSubmitting] = useState(false);
+  const [quoteNote, setQuoteNote] = useState("");
+  const [selectedSlotId, setSelectedSlotId] = useState("");
+  const [claimOtp, setClaimOtp] = useState("");
+  const [actionBusy, setActionBusy] = useState("");
+  const [actionError, setActionError] = useState("");
+  const [confirm, setConfirm] = useState(null); // {kind, slot?}
 
   async function handleSubmit(event) {
     event.preventDefault();
@@ -43,6 +50,7 @@ export default function TrackRepairPage() {
         contactNumber: form.contactNumber.trim()
       });
       setRepair(data.repairRequest);
+      requestAnimationFrame(() => document.getElementById("track-result")?.scrollIntoView({ behavior: "smooth", block: "start" }));
       if (data.guestToken) {
         const session = {
           token: data.guestToken,
@@ -58,6 +66,32 @@ export default function TrackRepairPage() {
       );
     } finally {
       setSubmitting(false);
+    }
+  }
+
+  const guestHeaders = guestSession?.token ? { Authorization: `Bearer ${guestSession.token}` } : {};
+  const peso = (value) => `₱${Number(value || 0).toLocaleString("en-PH")}`;
+  const quoteTotal = Number(repair?.quote?.total || 0);
+  const availableSlots = (repair?.availableSlots || []).filter(
+    (slot) => slot.status === "available" && new Date(slot.startAt).getTime() > Date.now()
+  );
+  const canDecideQuote = repair?.quote?.status === "pending_customer";
+  const canBookSlot = repair?.status === "approved" && availableSlots.length > 0;
+  const paymentSettled = ["paid", "waived"].includes(repair?.quote?.paymentStatus) || repair?.quote?.paymentSettled;
+  const canClaim = repair?.status === "ready_for_pickup" && paymentSettled;
+
+  async function runGuestAction(kind, request) {
+    setActionBusy(kind);
+    setActionError("");
+    try {
+      const { data } = await request();
+      if (data.repairRequest) setRepair(data.repairRequest);
+      setConfirm(null);
+    } catch (requestError) {
+      setConfirm(null);
+      setActionError(requestError.response?.data?.message || "Hindi na-send. Check connection and try again.");
+    } finally {
+      setActionBusy("");
     }
   }
 
@@ -115,7 +149,7 @@ export default function TrackRepairPage() {
         </form>
 
         {repair ? (
-          <section className="mt-4 rounded-[20px] border border-white/10 bg-white/5 p-4 sm:p-5">
+          <section id="track-result" className="mt-4 scroll-mt-24 rounded-[20px] border border-white/10 bg-white/5 p-4 sm:p-5">
             <div className="flex flex-wrap items-start justify-between gap-3">
               <div>
                 <p className="font-mono text-sm font-semibold text-white">{repair.requestNumber}</p>
@@ -128,20 +162,77 @@ export default function TrackRepairPage() {
               </span>
             </div>
             <p className="mt-4 text-sm leading-6 text-slate-300">{repair.issueDescription}</p>
-            {repair.quote?.total > 0 ? (
-              <p className="mt-3 rounded-2xl border border-white/10 bg-slate-950/30 p-4 text-sm leading-6 text-slate-200">
-                Quote: <span className="font-semibold text-white">₱{Number(repair.quote.total).toLocaleString("en-PH")}</span>
-                {repair.quote.status === "pending_customer"
-                  ? " - waiting for your approval. Message us or log in to approve before repair starts."
-                  : repair.quote.status === "approved"
-                    ? " - approved."
-                    : ""}
-              </p>
+            {(quoteTotal > 0 || repair.quote?.isFreeQuote || repair.quote?.status === "pending_customer") ? (
+              <div className="mt-3 rounded-2xl border border-white/10 bg-slate-950/30 p-4 text-sm leading-6 text-slate-200">
+                <p className="font-semibold text-white">Magkano? (Quote)</p>
+                <dl className="mt-2 space-y-1">
+                  <div className="flex justify-between gap-3"><dt>Labor</dt><dd>{peso(repair.quote?.laborFee)}</dd></div>
+                  <div className="flex justify-between gap-3"><dt>Parts</dt><dd>{peso(repair.quote?.partsFee)}</dd></div>
+                  <div className="flex justify-between gap-3"><dt>Other</dt><dd>{peso(repair.quote?.otherFee)}</dd></div>
+                  <div className="flex justify-between gap-3 border-t border-white/10 pt-1 text-base font-extrabold text-white"><dt>Total</dt><dd>{peso(quoteTotal)}</dd></div>
+                </dl>
+                {repair.quote?.freeReason ? <p className="mt-1">Free / warranty: {repair.quote.freeReason}</p> : null}
+                {repair.quote?.status === "approved" ? <p className="mt-2 text-emerald-100">Approved na.</p> : null}
+                {repair.quote?.status === "rejected" ? <p className="mt-2 text-rose-100">Rejected. Chat FixHub kung gusto mo ipa-revise.</p> : null}
+                {canDecideQuote ? (
+                  <div className="mt-3 space-y-3">
+                    <p>Approve muna bago simulan ang repair. Isang decision lang ito.</p>
+                    <div>
+                      <label htmlFor="track-quote-note" className={labelClass}>Note (required kung Reject)</label>
+                      <textarea id="track-quote-note" rows={2} value={quoteNote} onChange={(e) => setQuoteNote(e.target.value)} className={inputClass} placeholder="Optional kung Approve" />
+                    </div>
+                    <button type="button" disabled={Boolean(actionBusy)} onClick={() => setConfirm({ kind: "approve" })} className="inline-flex min-h-[52px] w-full items-center justify-center rounded-full bg-brand-500 px-6 py-3 text-base font-extrabold text-white transition hover:bg-brand-600 disabled:opacity-60">
+                      Approve {peso(quoteTotal)}
+                    </button>
+                    <button type="button" disabled={Boolean(actionBusy) || !quoteNote.trim()} onClick={() => setConfirm({ kind: "reject" })} className="min-h-[44px] text-sm font-semibold text-rose-200 underline underline-offset-4 disabled:opacity-50">
+                      Reject quote
+                    </button>
+                  </div>
+                ) : null}
+              </div>
             ) : (
               <p className="mt-3 rounded-2xl border border-white/10 bg-slate-950/30 p-4 text-sm leading-6 text-slate-300">
                 No quote yet. The final price is confirmed after the unit is checked, before any repair starts.
               </p>
             )}
+            {actionError ? (
+              <div className="mt-3 rounded-2xl border border-rose-300/20 bg-rose-400/10 p-4 text-sm leading-6 text-rose-50">{actionError}</div>
+            ) : null}
+            {canBookSlot ? (
+              <div className="mt-3 rounded-2xl border border-white/10 bg-slate-950/30 p-4">
+                <p className="font-semibold text-white">Kailan gagawin?</p>
+                <p className="mt-1 text-sm text-slate-300">Pili ng oras:</p>
+                <div className="mt-3 space-y-2">
+                  {availableSlots.map((slot) => (
+                    <button key={slot._id} type="button" aria-pressed={selectedSlotId === slot._id} onClick={() => setSelectedSlotId(slot._id)} className={`block min-h-[52px] w-full rounded-2xl border px-4 py-3 text-left text-sm font-semibold transition ${selectedSlotId === slot._id ? "border-brand-400/60 bg-brand-500/20 text-white" : "border-white/10 bg-white/5 text-slate-200 hover:bg-white/10"}`}>
+                      {slot.label ? `${slot.label} · ` : ""}{formatRepairDateTime(slot.startAt)}{slot.endAt ? ` - ${formatRepairDateTime(slot.endAt)}` : ""}
+                    </button>
+                  ))}
+                </div>
+                <button type="button" disabled={!selectedSlotId || Boolean(actionBusy)} onClick={() => setConfirm({ kind: "slot", slot: availableSlots.find((slot) => slot._id === selectedSlotId) })} className="mt-3 inline-flex min-h-[52px] w-full items-center justify-center rounded-full bg-brand-500 px-6 py-3 text-base font-extrabold text-white transition hover:bg-brand-600 disabled:opacity-60">
+                  Book this time
+                </button>
+              </div>
+            ) : null}
+            {repair.status === "ready_for_pickup" ? (
+              <div className="mt-3 rounded-2xl border border-white/10 bg-slate-950/30 p-4">
+                <p className="font-semibold text-white">Claim</p>
+                {canClaim ? (
+                  <div className="mt-2 space-y-3">
+                    <p className="text-sm text-slate-300">Payment settled. I-enter ang claim code pag nasa shop ka na.</p>
+                    <div>
+                      <label htmlFor="track-claim-otp" className={labelClass}>Claim code</label>
+                      <input id="track-claim-otp" value={claimOtp} onChange={(e) => setClaimOtp(e.target.value)} className={inputClass} placeholder="6-digit code" inputMode="numeric" autoComplete="one-time-code" />
+                    </div>
+                    <button type="button" disabled={!claimOtp.trim() || Boolean(actionBusy)} onClick={() => setConfirm({ kind: "claim" })} className="inline-flex min-h-[52px] w-full items-center justify-center rounded-full bg-brand-500 px-6 py-3 text-base font-extrabold text-white transition hover:bg-brand-600 disabled:opacity-60">
+                      Claim unit
+                    </button>
+                  </div>
+                ) : (
+                  <p className="mt-1 text-sm text-slate-300">Payment is not settled yet. Claim code step opens after payment is settled at pickup.</p>
+                )}
+              </div>
+            ) : null}
             {repair.scheduledAt ? (
               <p className="mt-3 text-sm text-slate-300">
                 Schedule: <span className="font-medium text-white">{formatRepairDateTime(repair.scheduledAt)}</span>
@@ -171,11 +262,6 @@ export default function TrackRepairPage() {
                     );
                   })}
                 </ol>
-                {repair.status === "ready_for_pickup" ? (
-                  <p className="mt-2 text-sm leading-6 text-amber-100">
-                    {repair.quote?.paymentSettled ? "Payment settled. Claim code is available through your account/chat verification." : "Payment is not settled yet. Your claim code appears after payment is settled."}
-                  </p>
-                ) : null}
               </div>
             ) : null}
             {repair.publicNote ? (
@@ -268,6 +354,25 @@ export default function TrackRepairPage() {
           </Link>
         </div>
       </div>
+      <ConfirmSheet
+        open={Boolean(confirm)}
+        title={confirm?.kind === "approve" ? `Approve ${peso(quoteTotal)}?` : confirm?.kind === "reject" ? "Reject quote?" : confirm?.kind === "slot" ? "Book this time?" : "Claim unit?"}
+        summary={<p>{confirm?.kind === "approve" ? "Repair starts after schedule. Decision is final." : confirm?.kind === "reject" ? `Reason: ${quoteNote}` : confirm?.kind === "slot" ? `${confirm.slot ? formatRepairDateTime(confirm.slot.startAt) : ""}. Changes need FixHub with a reason.` : "Unit will be released and booking moves to Completed."}</p>}
+        confirmLabel="Confirm"
+        danger={confirm?.kind === "reject"}
+        busy={Boolean(actionBusy)}
+        onBack={() => setConfirm(null)}
+        onConfirm={() => {
+          if (!confirm) return;
+          if (confirm.kind === "approve" || confirm.kind === "reject") {
+            runGuestAction(confirm.kind, () => api.patch("/repairs/guest/quote/respond", { decision: confirm.kind, note: quoteNote, confirmIrreversible: true }, { headers: guestHeaders, __fixhubSkipAuth: true }));
+          } else if (confirm.kind === "slot") {
+            runGuestAction("slot", () => api.patch(`/repairs/guest/slots/${confirm.slot._id}/book`, { note: "", confirmIrreversible: true }, { headers: guestHeaders, __fixhubSkipAuth: true }));
+          } else if (confirm.kind === "claim") {
+            runGuestAction("claim", () => api.patch("/repairs/guest/claim", { otp: claimOtp.trim(), confirmIrreversible: true }, { headers: guestHeaders, __fixhubSkipAuth: true }));
+          }
+        }}
+      />
     </main>
   );
 }

@@ -79,8 +79,16 @@ export function assignmentDecisionComplete(repair = {}) {
   return Boolean(assignment.assignedAt) && assignment.responseStatus !== "declined";
 }
 
-export function sequentialStepIndex(repair = {}) {
+export function sequentialStepIndex(repair = {}, role = "customer") {
   const status = text(repair.status || "pending").toLowerCase();
+  if (status === "pending") {
+    // Progress truth (booking audit gap 9): Open completes only when
+    // Admin actually opens the booking (adminOpenedAt). Before that,
+    // Admin is still on Pending (list tap = Open) and the customer is
+    // waiting at Open; Accept is not current for anyone yet.
+    if (repair.adminOpenedAt) return 2; // accept
+    return role === "admin" ? 0 : 1; // pending (admin) / open (customer)
+  }
   if (status === "reviewing") {
     if (!assignmentDecisionComplete(repair)) return 3; // assign
     if (!text(repair.technicianNotes)) return 4; // diagnosis
@@ -351,7 +359,7 @@ export function validatePaymentTransition({
     }
   }
   if (to === "waived") {
-    if (!text(reason)) throw new ApiError(400, "Add a reason before waiving payment.");
+    if (!text(reason) && !text(repair.quote?.freeReason)) throw new ApiError(400, "Add a reason before waiving payment.");
     if (confirmIrreversible !== true) {
       throw new ApiError(400, "Confirm the waiver summary first. Waived payment is locked.");
     }
@@ -390,7 +398,7 @@ export function processLocks(repair = {}) {
 
 function nextActionFor(repair = {}, role = "") {
   const status = text(repair.status || "pending").toLowerCase();
-  const step = REPAIR_PROCESS_STEPS[sequentialStepIndex(repair)]?.key || "pending";
+  const step = REPAIR_PROCESS_STEPS[sequentialStepIndex(repair, role)]?.key || "pending";
   const assignedTech = repair.assignment?.assigneeType === "technician" && repair.assignment?.responseStatus === "accepted";
   if (role === "admin") {
     const byStep = {
@@ -458,7 +466,7 @@ function nextActionFor(repair = {}, role = "") {
 
 export function buildRepairProcess(repair = {}, role = "customer") {
   const status = text(repair.status || "pending").toLowerCase();
-  const currentIndex = sequentialStepIndex(repair);
+  const currentIndex = sequentialStepIndex(repair, role);
   const closed = ["cancelled", "rejected"].includes(status);
   const steps = REPAIR_PROCESS_STEPS.map((step, index) => {
     let state = "locked";
@@ -518,7 +526,7 @@ export function appendRepairProcessHistory(repair, actor, {
   irreversible = false
 } = {}) {
   if (!repair) return;
-  const stepIndex = sequentialStepIndex({ ...(repair || {}), status: toStatus });
+  const stepIndex = sequentialStepIndex({ ...(repair || {}), status: toStatus }, actor?.role || "customer");
   repair.processHistory = [
     ...(repair.processHistory || []),
     {

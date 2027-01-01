@@ -14,7 +14,8 @@ const ORDER = ["pending", "open", "accept", "assign", "diagnosis", "quote", "wai
 test("pure: every sequential step derives in order for each role", async () => {
   const svc = await import("../src/services/repairProcessService.js");
   const cases = [
-    [{ status: "pending" }, "accept"],
+    [{ status: "pending" }, { admin: "pending", customer: "open", technician: "open" }],
+    [{ status: "pending", adminOpenedAt: new Date().toISOString() }, "accept"],
     [{ status: "reviewing", assignment: { assigneeType: "unassigned" } }, "assign"],
     [{ status: "reviewing", assignment: { assigneeType: "technician", responseStatus: "pending" } }, "assign"],
     [{ status: "reviewing", assignment: { assigneeType: "admin" } }, "diagnosis"],
@@ -35,7 +36,7 @@ test("pure: every sequential step derives in order for each role", async () => {
     for (const role of ["admin", "customer", "technician"]) {
       const process = svc.buildRepairProcess(repair, role);
       assert.deepEqual(process.steps.map((step) => step.key), ORDER);
-      assert.equal(process.currentStep, expected, `${repair.status} ${role}`);
+      assert.equal(process.currentStep, typeof expected === "string" ? expected : expected[role], `${repair.status} ${role}`);
       assert.equal(process.sequential, true);
       assert.ok(process.nextAction, `${repair.status} ${role} next action`);
       const future = process.steps.slice(process.currentStepIndex + 1);
@@ -56,24 +57,26 @@ test("pure: every sequential step derives in order for each role", async () => {
 test("source: one current screen, sticky main, hidden assigned summary, roles", async () => {
   const workspace = await read("../../frontend/src/pages/shared/RepairWorkspacePage.jsx");
   for (const token of [
-    "Open booking", "Current screen only", "sequential-main-action",
-    "Main action", "acceptConfirm", "scheduleConfirm", "submitConfirm",
+    "Open booking", "sequential-main-action", "ConfirmSheet",
     "seqIn(\"quote\", \"waiting\", \"payment\")",
-    "seqIn(\"diagnosis\", \"finish\", \"submit\")",
-    "Back to bookings", "Process history"
+    "Back to list", "More", "moreView"
   ]) assert.ok(workspace.includes(token), token);
+  // One page per step: no confirm checkboxes, no scroll-only sticky
+  // shortcuts, no jargon sections below the step (audit gaps 10/12).
+  assert.doesNotMatch(workspace, /type="checkbox"/);
+  assert.doesNotMatch(workspace, /Review quote decision|Message customer about quote|Current screen only|Minimized tools|Pending queue/);
   assert.doesNotMatch(workspace, /Technician assigned summary/);
   assert.doesNotMatch(workspace, /is handling your repair/);
 
   const wizard = await read("../../frontend/src/components/repair/RepairProcessWizard.jsx");
   for (const token of ORDER) assert.ok(wizard.includes(`"${token}"`), token);
-  assert.match(wizard, /Future steps stay hidden/);
-  assert.match(wizard, /Completed: \{completedSteps/);
-  assert.match(wizard, /overflow-x-auto/);
+  assert.match(wizard, /Step \{currentIndex \+ 1\} of \{steps\.length\}/);
+  assert.match(wizard, /Done: \{completedSteps/);
+  assert.match(wizard, /Next:/);
 
   const panel = await read("../../frontend/src/components/technician/AssignTechnicianPanel.jsx");
   assert.doesNotMatch(panel, /Technician assigned summary/);
-  for (const token of ["Change technician", "assignConfirm", "Admin final approval", "Earnings split (Admin)", "Mark technician payout paid"]) {
+  for (const token of ["Change technician", "ConfirmSheet", "Admin final approval", "Earnings split (Admin)", "Mark technician payout paid"]) {
     assert.ok(panel.includes(token), token);
   }
 

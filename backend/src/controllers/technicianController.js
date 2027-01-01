@@ -280,11 +280,24 @@ export const assignTechnicianAdmin = asyncHandler(async (req, res) => {
   const assigneeType = trim(req.body.assigneeType || "unassigned");
   if (!["unassigned", "admin", "technician"].includes(assigneeType)) throw new ApiError(400, "Choose Me (Admin), Technician, or Unassigned.");
   const previousTechId = repair.assignment?.technician?._id || repair.assignment?.technician || null;
-  const changingAcceptedAssignment =
-    repair.assignment?.responseStatus === "accepted" &&
-    (assigneeType !== repair.assignment?.assigneeType || String(trim(req.body.technicianId)) !== String(previousTechId || ""));
-  if (changingAcceptedAssignment && !trim(req.body.reason || req.body.note)) {
-    throw new ApiError(400, "Add a reason before reassigning an accepted job. Assignment history is locked.");
+  const previousAssigneeType = repair.assignment?.assigneeType || "unassigned";
+  const nextTechId = assigneeType === "technician" ? trim(req.body.technicianId) : "";
+  const assignmentChanged =
+    assigneeType !== previousAssigneeType ||
+    String(nextTechId) !== String(previousTechId || "");
+  // Gap 7: once an assignment decision is saved, changing it (Admin ->
+  // Unassigned, technician swap, any assignee change) is a correction:
+  // reason + confirmation required, recorded in history. The first
+  // assignment needs neither. A declined job returns to Unassigned, so
+  // assigning again after a decline is a fresh first decision.
+  const hasSavedDecision = Boolean(repair.assignment?.assignedAt)
+    && repair.assignment?.responseStatus !== "declined";
+  const changeReason = trim(req.body.reason || req.body.note);
+  if (hasSavedDecision && assignmentChanged && !changeReason) {
+    throw new ApiError(400, "Assignment is already saved. Add a reason before changing who handles this job.");
+  }
+  if (hasSavedDecision && assignmentChanged && req.body.confirmIrreversible !== true) {
+    throw new ApiError(400, "Confirm the assignment change first. The change and its reason are recorded in history.");
   }
   let tech = null;
   if (assigneeType === "technician") {
@@ -312,14 +325,17 @@ export const assignTechnicianAdmin = asyncHandler(async (req, res) => {
   };
   repair.assignedBy = req.user._id;
   const label = assigneeType === "technician" ? tech.name : assigneeType === "admin" ? "Me (Admin)" : "Unassigned";
-  pushHistory(repair, req.user, previousTechId && String(previousTechId) !== String(tech?._id || "") ? "reassigned" : "assigned", `Admin assigned this job to ${label}.${trim(req.body.note) ? ` ${trim(req.body.note)}` : ""}`);
+  const isCorrection = hasSavedDecision && assignmentChanged;
+  pushHistory(repair, req.user, isCorrection ? "reassigned" : "assigned", `Admin assigned this job to ${label}.${changeReason ? ` Reason: ${changeReason}` : ""}`);
   appendRepairProcessHistory(repair, req.user, {
-    action: previousTechId && String(previousTechId) !== String(tech?._id || "") ? "assignment_corrected" : "assignment_decided",
+    action: isCorrection ? "assignment_corrected" : "assignment_decided",
     fromStatus: repair.status,
     toStatus: repair.status,
-    reason: trim(req.body.reason || req.body.note),
-    summary: `Assign step: ${label}.`,
-    irreversible: Boolean(previousTechId)
+    reason: changeReason,
+    summary: isCorrection
+      ? `Assignment changed from ${previousAssigneeType} to ${label}.`
+      : `Assign step: ${label}.`,
+    irreversible: isCorrection
   });
   repair.timeline = [...(repair.timeline || []), {
     status: repair.status, label: "Technician assignment updated",

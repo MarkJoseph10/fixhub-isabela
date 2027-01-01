@@ -117,16 +117,16 @@ test("Android manifest: adjustResize kept, keyboard hidden at launch", async () 
   assert.doesNotMatch(manifest, /adjustPan/);
 });
 
-test("v1.3.3 manifests agree, minimum equals latest, no Later", async () => {
+test("v1.3.4 manifests agree, minimum equals latest, no Later", async () => {
   const gradle = await read("../../frontend/android/app/build.gradle");
-  assert.match(gradle, /versionCode 25/);
-  assert.match(gradle, /versionName "1\.3\.3"/);
+  assert.match(gradle, /versionCode 26/);
+  assert.match(gradle, /versionName "1\.3\.4"/);
   const manual = await read("../../frontend/android/manual-apk-build.py");
-  assert.match(manual, /"--version-code", "25", "--version-name", "1\.3\.3"/);
-  assert.match(manual, /versionCode", "25"/);
+  assert.match(manual, /"--version-code", "26", "--version-name", "1\.3\.4"/);
+  assert.match(manual, /versionCode", "26"/);
   const download = await read("../../frontend/src/utils/androidDownload.js");
-  assert.match(download, /ANDROID_APP_VERSION = "1\.3\.3"/);
+  assert.match(download, /ANDROID_APP_VERSION = "1\.3\.4"/);
   const settings = await read("../src/services/storeSettingsService.js");
-  assert.match(settings, /androidLatestVersion: "1\.3\.3"/);
-  assert.match(settings, /androidMinimumVersion: "1\.3\.3"/);
+  assert.match(settings, /androidLatestVersion: "1\.3\.4"/);
+  assert.match(settings, /androidMinimumVersion: "1\.3\.4"/);
 });
