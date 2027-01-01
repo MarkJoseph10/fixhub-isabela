@@ -23,6 +23,11 @@ import { ApiError } from "../utils/ApiError.js";
 import { asyncHandler } from "../utils/asyncHandler.js";
 import { isValidEmail } from "../utils/validators.js";
 import { serializeRepairRequest } from "./repairController.js";
+import {
+  appendRepairProcessHistory,
+  assertRepairProcessAction,
+  isPaymentSettled
+} from "../services/repairProcessService.js";
 
 const trim = (v = "") => String(v || "").trim();
 const toDate = (v) => {
@@ -271,12 +276,16 @@ export const deactivateTechnicianAdmin = asyncHandler(async (req, res) => {
 export const assignTechnicianAdmin = asyncHandler(async (req, res) => {
   const repair = await loadRepair(req.params.id);
   if (!repair) throw new ApiError(404, "Repair request not found.");
-  if (["completed", "cancelled"].includes(repair.status)) {
-    throw new ApiError(400, "Completed/cancelled jobs cannot be assigned. Reopen the job first.");
-  }
+  assertRepairProcessAction(repair, "assignment_manage");
   const assigneeType = trim(req.body.assigneeType || "unassigned");
   if (!["unassigned", "admin", "technician"].includes(assigneeType)) throw new ApiError(400, "Choose Me (Admin), Technician, or Unassigned.");
   const previousTechId = repair.assignment?.technician?._id || repair.assignment?.technician || null;
+  const changingAcceptedAssignment =
+    repair.assignment?.responseStatus === "accepted" &&
+    (assigneeType !== repair.assignment?.assigneeType || String(trim(req.body.technicianId)) !== String(previousTechId || ""));
+  if (changingAcceptedAssignment && !trim(req.body.reason || req.body.note)) {
+    throw new ApiError(400, "Add a reason before reassigning an accepted job. Assignment history is locked.");
+  }
   let tech = null;
   if (assigneeType === "technician") {
     tech = await User.findOne({ _id: trim(req.body.technicianId), role: "technician" }).select("-password");
@@ -338,8 +347,9 @@ export const respondAssignmentTechnician = asyncHandler(async (req, res) => {
   if (!["accept", "decline"].includes(action)) throw new ApiError(400, "Choose Accept job or Decline.");
   if (action === "accept") {
     repair.assignment = { ...repair.assignment, responseStatus: "accepted", respondedAt: new Date(), declineReason: "" };
-    if (["pending", "reviewing"].includes(repair.status)) repair.status = "in_progress";
-    pushHistory(repair, req.user, "accepted", `${req.user.name} accepted the job.`);
+    // Locked process: accepting assignment never skips review, quote,
+    // customer approval, or schedule. Repair starts only at its step.
+    pushHistory(repair, req.user, "accepted", `${req.user.name} accepted the job. Booking step stays ${repair.status}.`);
   } else {
     const reason = trim(req.body.reason);
     repair.assignment = {
@@ -441,12 +451,16 @@ export const submitForApprovalTechnician = asyncHandler(async (req, res) => {
   if (!repair || String(repair.assignment?.technician?._id || repair.assignment?.technician || "") !== String(req.user._id) || repair.assignment.responseStatus !== "accepted") {
     throw new ApiError(404, "Assigned job not found.");
   }
-  if (["completed", "cancelled", "for_approval"].includes(repair.status)) throw new ApiError(400, "This job cannot be submitted for approval now.");
+  assertRepairProcessAction(repair, "technician_submit");
+  if (req.body.confirmIrreversible !== true) {
+    throw new ApiError(400, "Confirm the work summary first. Submitted work locks until Admin approves or sends it back with a note.");
+  }
   const workNotes = trim(req.body.workNotes);
   if (!workNotes && !(repair.proofOfCompletionAttachments || []).length) {
     throw new ApiError(400, "Add work notes or upload proof of completion before submitting for approval.");
   }
   repair.technicianNotes = workNotes || repair.technicianNotes || "";
+  const previousStatus = repair.status;
   repair.status = "for_approval";
   repair.finalApproval = {
     ...(repair.finalApproval || {}), status: "pending",
@@ -454,6 +468,13 @@ export const submitForApprovalTechnician = asyncHandler(async (req, res) => {
     reviewedBy: null, reviewedAt: null, reviewNote: ""
   };
   pushHistory(repair, req.user, "submitted_for_approval", `${req.user.name} marked the job done. Waiting for Admin final approval.`);
+  appendRepairProcessHistory(repair, req.user, {
+    action: "technician_submitted_for_approval",
+    fromStatus: previousStatus,
+    toStatus: "for_approval",
+    summary: workNotes || "Proof of completion uploaded.",
+    irreversible: true
+  });
   await repair.save();
   await repair.populate([{ path: "assignment.technician", select: "name email avatar phone role technicianProfile" }, { path: "customer", select: "name email avatar phone role" }]);
   await notify({ repair, actor: req.user, role: "admin", title: `For approval: ${repair.requestNumber}`, message: `${req.user.name} submitted the job for final approval.`, link: `/admin/repairs/${repair._id}` });
@@ -464,7 +485,7 @@ export const finalApprovalAdmin = asyncHandler(async (req, res) => {
   const repair = await loadRepair(req.params.id);
   if (!repair) throw new ApiError(404, "Repair request not found.");
   const action = trim(req.body.action);
-  if (!["approve", "send_back"].includes(action)) throw new ApiError(400, "Choose Approve & complete or Send back.");
+  if (!["approve", "send_back"].includes(action)) throw new ApiError(400, "Choose Approve for pickup or Send back.");
   if (repair.status !== "for_approval" && repair.finalApproval?.status !== "pending") {
     throw new ApiError(400, "This job is not waiting for final approval.");
   }
@@ -474,6 +495,10 @@ export const finalApprovalAdmin = asyncHandler(async (req, res) => {
     repair.status = "in_progress";
     repair.finalApproval = { ...(repair.finalApproval || {}), status: "sent_back", reviewedBy: req.user._id, reviewedAt: new Date(), reviewNote: note };
     pushHistory(repair, req.user, "sent_back", `Admin sent the job back: ${note}`);
+    appendRepairProcessHistory(repair, req.user, {
+      action: "admin_sent_back", fromStatus: "for_approval", toStatus: "in_progress",
+      reason: note, summary: "Admin reopened repair step for correction.", irreversible: true
+    });
     await repair.save();
     const techId = repair.assignment?.technician?._id || repair.assignment?.technician;
     if (techId) await notify({ repair, actor: req.user, userId: techId, title: `Job sent back: ${repair.requestNumber}`, message: note, link: "/technician" });
@@ -483,6 +508,17 @@ export const finalApprovalAdmin = asyncHandler(async (req, res) => {
   if (!Number.isFinite(amountCollected) || amountCollected < 0) throw new ApiError(400, "Enter the exact amount collected (0 if none).");
   const partsCost = Number(req.body.partsCost ?? (repair.partsUsed || []).reduce((s, p) => s + Number(p.quantity || 0) * Number(p.cost || 0), 0));
   if (!Number.isFinite(partsCost) || partsCost < 0) throw new ApiError(400, "Parts/direct cost cannot be negative.");
+  if (req.body.confirmIrreversible !== true) {
+    throw new ApiError(400, "Confirm the final approval summary first. Money split and earnings lock after approval.");
+  }
+  const paymentMethod = trim(req.body.paymentMethod).toLowerCase();
+  const paymentReference = trim(req.body.paymentReference);
+  if (amountCollected > 0 && !paymentMethod) {
+    throw new ApiError(400, "Choose how the amount was collected, or enter 0 if payment will be settled at pickup.");
+  }
+  if (amountCollected > 0 && paymentMethod !== "cash" && !paymentReference) {
+    throw new ApiError(400, "Add the payment reference for a non-cash collected amount.");
+  }
   const tech = repair.assignment?.technician;
   const profile = tech?.technicianProfile || {};
   const money = tech
@@ -496,34 +532,70 @@ export const finalApprovalAdmin = asyncHandler(async (req, res) => {
     payoutStatus: tech && money.technicianShare > 0 ? "unpaid" : "not_applicable",
     payoutPaidAt: null, payoutReference: ""
   };
-  repair.status = "completed";
-  repair.completedAt = new Date();
-  pushHistory(repair, req.user, "approved_completed", `Admin approved and completed the job. Collected ${money.amountCollected}, parts ${money.partsCost}, net ${money.netAmount}, technician share ${money.technicianShare}, FixHub share ${money.fixhubShare}.`);
+  // Locked process: Admin approval opens Payment / pickup. It does
+  // not skip payment settlement or claim-code release to Completed.
+  repair.status = "ready_for_pickup";
+  repair.completedAt = null;
+  if (!repair.claimOtp || (repair.claimOtpExpiresAt && new Date(repair.claimOtpExpiresAt).getTime() < Date.now())) {
+    const crypto = await import("crypto");
+    repair.claimOtp = crypto.randomInt(100000, 999999).toString();
+    repair.claimOtpExpiresAt = new Date(Date.now() + 7 * 24 * 60 * 60 * 1000);
+  }
+  const approvedAmount = Number(repair.quote?.approvedAmount || 0);
+  if (!isPaymentSettled(repair)) {
+    repair.quote = {
+      ...(repair.quote?.toObject?.() || repair.quote || {}),
+      paymentStatus: amountCollected > 0 && amountCollected >= approvedAmount ? "paid" : amountCollected > 0 ? "pending" : "unpaid",
+      paymentMethod: amountCollected > 0 ? paymentMethod : repair.quote?.paymentMethod || "",
+      paymentReference: amountCollected > 0 ? paymentReference : repair.quote?.paymentReference || "",
+      paidAt: amountCollected > 0 && amountCollected >= approvedAmount ? new Date() : null
+    };
+  }
+  repair.costing = {
+    ...(repair.costing?.toObject?.() || repair.costing || {}),
+    totalPaid: amountCollected,
+    paidAt: amountCollected > 0 ? new Date() : repair.costing?.paidAt || null
+  };
+  pushHistory(repair, req.user, "approved_ready_for_pickup", `Admin approved finished work and opened payment/pickup. Collected ${money.amountCollected}, parts ${money.partsCost}, net ${money.netAmount}, technician share ${money.technicianShare}, FixHub share ${money.fixhubShare}.`);
+  appendRepairProcessHistory(repair, req.user, {
+    action: "admin_final_approval",
+    fromStatus: "for_approval",
+    toStatus: "ready_for_pickup",
+    reason: note,
+    summary: `Admin approved work. Collected ${money.amountCollected}; parts ${money.partsCost}; net ${money.netAmount}; technician ${money.technicianShare}; FixHub ${money.fixhubShare}. Payment/pickup is next.`,
+    irreversible: true
+  });
   repair.timeline = [...(repair.timeline || []), {
-    status: "completed", label: "Repair completed", message: "Admin approved the finished repair.",
+    status: "ready_for_pickup", label: "Ready for pickup", message: "Admin approved the finished repair. Payment and claim-code release are next.",
     actorUser: req.user._id, actorName: req.user.name || "Admin", actorRole: "admin", createdAt: new Date()
   }];
   await repair.save();
   await repair.populate([{ path: "assignment.technician", select: "name email avatar phone role technicianProfile" }, { path: "customer", select: "name email avatar phone role" }]);
   if (tech?._id) await notify({ repair, actor: req.user, userId: tech._id, title: `Approved: ${repair.requestNumber}`, message: `Admin approved the job. Your earnings for this job: ${money.technicianShare}.`, link: "/technician/earnings" });
-  if (repair.customer) await notify({ repair, actor: req.user, userId: repair.customer._id || repair.customer, title: `Repair completed: ${repair.requestNumber}`, message: "Your repair is completed.", link: "/repairs/completed" });
+  if (repair.customer) await notify({ repair, actor: req.user, userId: repair.customer._id || repair.customer, title: `Ready for pickup: ${repair.requestNumber}`, message: "Admin approved the finished repair. Payment and claim-code release are next.", link: "/repairs" });
   await recordActivity({
-    actor: req.user, action: "technician_job_approved", title: "Job approved & completed",
+    actor: req.user, action: "technician_job_approved", title: "Job approved; ready for pickup",
     message: `${repair.requestNumber}: net ${money.netAmount}, technician ${money.technicianShare}, FixHub ${money.fixhubShare}. Only the FixHub share is MJ net profit.`,
     category: "repair", subjectType: "repair_request", subjectId: String(repair._id), severity: "success", link: `/admin/repairs/${repair._id}`
   }).catch(() => {});
-  return res.json({ message: "Approved and completed. Earnings recorded.", repairRequest: serializeRepairRequest(repair, req.user) });
+  return res.json({ message: "Approved. Earnings recorded; payment/pickup step is now open.", repairRequest: serializeRepairRequest(repair, req.user) });
 });
 
 export const markPayoutPaidAdmin = asyncHandler(async (req, res) => {
   const repair = await loadRepair(req.params.id);
   if (!repair) throw new ApiError(404, "Repair request not found.");
   if (repair.finalApproval?.payoutStatus !== "unpaid") throw new ApiError(400, "No unpaid technician payout on this job.");
+  if (req.body.confirmIrreversible !== true) throw new ApiError(400, "Confirm the payout summary first. Paid payout is locked.");
   repair.finalApproval = {
     ...(repair.finalApproval || {}), payoutStatus: "paid",
     payoutPaidAt: new Date(), payoutReference: trim(req.body.reference)
   };
   pushHistory(repair, req.user, "payout_paid", `Admin marked technician payout paid (${repair.finalApproval.technicianShare}).${trim(req.body.reference) ? ` Reference: ${trim(req.body.reference)}` : ""}`);
+  appendRepairProcessHistory(repair, req.user, {
+    action: "technician_payout_paid", fromStatus: repair.status, toStatus: repair.status,
+    summary: `Technician payout ${repair.finalApproval.technicianShare} paid${trim(req.body.reference) ? `, reference ${trim(req.body.reference)}` : ""}.`,
+    irreversible: true
+  });
   await repair.save();
   const techId = repair.assignment?.technician?._id || repair.assignment?.technician;
   if (techId) await notify({ repair, actor: req.user, userId: techId, title: `Payout paid: ${repair.requestNumber}`, message: "Admin marked your payout for this job as paid.", link: "/technician/earnings" });

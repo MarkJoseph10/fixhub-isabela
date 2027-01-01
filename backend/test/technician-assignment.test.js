@@ -44,7 +44,7 @@ test("technician-only clean design + role walls in source", async () => {
   assert.doesNotMatch(techPages, /Assign technician \(Admin only\)/);
   const panel = await read("../../frontend/src/components/technician/AssignTechnicianPanel.jsx");
   assert.match(panel, /Me \(Admin\)/); assert.match(panel, /Unassigned/);
-  assert.match(panel, /Approve &amp; complete/);
+  assert.match(panel, /Approve for pickup/);
 });
 
 async function freePort() {
@@ -172,20 +172,30 @@ test("HTTP: invite, assign, decline, reassign, IDOR, chat, approval, payout, dea
     const alphaInbox = await req("GET", "/conversations", { token: alpha.token });
     assert.ok(alphaInbox.json.conversations.every((c) => c.technician?._id === alphaId));
 
-    // Status: tech can update work status, cannot complete/cancel.
+    // Locked process: accept does not skip review/quote/customer approval.
+    const acceptedView = await req("GET", `/repairs/${repairId}`, { token: admin });
+    assert.equal(acceptedView.json.repairRequest.status, "pending");
+    assert.equal((await req("PATCH", `/repairs/${repairId}/status`, { token: alpha.token, body: { status: "waiting_parts" } })).status, 409);
+    assert.equal((await req("PATCH", `/repairs/${repairId}/status`, { token: admin, body: { status: "reviewing", note: "Accepted for check." } })).status, 200);
+    assert.equal((await req("PATCH", `/repairs/${repairId}/quote`, { token: admin, body: { laborFee: 500, partsFee: 1500, otherFee: 0, confirmIrreversible: true } })).status, 200);
+    assert.equal((await req("PATCH", `/repairs/${repairId}/quote/respond`, { token: customer, body: { decision: "approve", confirmIrreversible: true } })).status, 200);
+    assert.equal((await req("PATCH", `/repairs/${repairId}/status`, { token: alpha.token, body: { status: "in_progress", note: "Repair started.", summary: "Quote approved.", confirmIrreversible: true } })).status, 200);
+    // Status: tech can pause work, cannot complete/cancel/ready.
     assert.equal((await req("PATCH", `/repairs/${repairId}/status`, { token: alpha.token, body: { status: "waiting_parts" } })).status, 200);
-    assert.equal((await req("PATCH", `/repairs/${repairId}/status`, { token: alpha.token, body: { status: "completed" } })).status, 403);
+    assert.equal((await req("PATCH", `/repairs/${repairId}/status`, { token: alpha.token, body: { status: "completed" } })).status, 409);
+    assert.equal((await req("PATCH", `/repairs/${repairId}/status`, { token: alpha.token, body: { status: "ready_for_pickup", summary: "Done", confirmIrreversible: true } })).status, 409);
 
     // Submit for approval -> not completed; admin send back, resubmit, approve.
-    const submitted = await req("POST", `/technicians/repairs/${repairId}/submit-for-approval`, { token: alpha.token, body: { workNotes: "Battery replaced and tested." } });
+    const submitted = await req("POST", `/technicians/repairs/${repairId}/submit-for-approval`, { token: alpha.token, body: { workNotes: "Battery replaced and tested.", confirmIrreversible: true } });
     assert.equal(submitted.status, 200, submitted.text);
     assert.equal(submitted.json.repairRequest.status, "for_approval");
     assert.equal((await req("POST", `/technicians/repairs/${repairId}/final-approval`, { token: alpha.token, body: { action: "approve", amountCollected: 2000 } })).status, 403);
     assert.equal((await req("POST", `/technicians/repairs/${repairId}/final-approval`, { token: admin, body: { action: "send_back", note: "Add proof photo." } })).status, 200);
-    await req("POST", `/technicians/repairs/${repairId}/submit-for-approval`, { token: alpha.token, body: { workNotes: "Battery replaced, tested, proof added." } });
-    const approved = await req("POST", `/technicians/repairs/${repairId}/final-approval`, { token: admin, body: { action: "approve", amountCollected: 2000, partsCost: 500 } });
+    await req("POST", `/technicians/repairs/${repairId}/submit-for-approval`, { token: alpha.token, body: { workNotes: "Battery replaced, tested, proof added.", confirmIrreversible: true } });
+    const approved = await req("POST", `/technicians/repairs/${repairId}/final-approval`, { token: admin, body: { action: "approve", amountCollected: 2000, partsCost: 500, paymentMethod: "cash", confirmIrreversible: true } });
     assert.equal(approved.status, 200, approved.text);
-    assert.equal(approved.json.repairRequest.status, "completed");
+    assert.equal(approved.json.repairRequest.status, "ready_for_pickup");
+    assert.equal(approved.json.repairRequest.quote.paymentStatus, "paid");
     assert.equal(approved.json.repairRequest.finalApproval.technicianShare, 600);
     assert.equal(approved.json.repairRequest.finalApproval.fixhubShare, 900);
     assert.equal(approved.json.repairRequest.finalApproval.payoutStatus, "unpaid");
@@ -194,7 +204,13 @@ test("HTTP: invite, assign, decline, reassign, IDOR, chat, approval, payout, dea
     // Earnings + payout.
     const dash = await req("GET", "/technicians/me", { token: alpha.token });
     assert.equal(dash.json.earnings.unpaid, 600);
-    assert.equal((await req("POST", `/technicians/repairs/${repairId}/payout`, { token: admin, body: { reference: "GCash test" } })).status, 200);
+    assert.equal((await req("POST", `/technicians/repairs/${repairId}/payout`, { token: admin, body: { reference: "GCash test", confirmIrreversible: true } })).status, 200);
+    // Payment settled at approval, so customer claim code completes archive.
+    const custReady = await req("GET", `/repairs/${repairId}`, { token: customer });
+    assert.ok(custReady.json.repairRequest.claim.otp);
+    const claimed = await req("PATCH", `/repairs/${repairId}/claim`, { token: admin, body: { otp: custReady.json.repairRequest.claim.otp, confirmIrreversible: true } });
+    assert.equal(claimed.status, 200, claimed.text);
+    assert.equal(claimed.json.repairRequest.status, "completed");
     const dash2 = await req("GET", "/technicians/me", { token: alpha.token });
     assert.equal(dash2.json.earnings.paid, 600);
 

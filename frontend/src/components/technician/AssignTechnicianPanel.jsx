@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
 import { Link } from "react-router-dom";
-import { CheckCircle2, LoaderCircle } from "lucide-react";
+import { CheckCircle2, LoaderCircle, Lock } from "lucide-react";
 import { assignTechnician, fetchTechniciansAdmin, finalApproval, markPayoutPaid } from "../../services/technicianService";
 import { peso } from "../../utils/commerce";
 import { formatRepairDateTime } from "../../utils/repairs";
@@ -19,6 +19,12 @@ export default function AssignTechnicianPanel({ repair, onChanged }) {
   const [amountCollected, setAmountCollected] = useState("");
   const [partsCost, setPartsCost] = useState("");
   const [note, setNote] = useState("");
+  const [assignReason, setAssignReason] = useState("");
+  const [paymentMethod, setPaymentMethod] = useState("");
+  const [paymentReference, setPaymentReference] = useState("");
+  const [approvalConfirm, setApprovalConfirm] = useState(false);
+  const [payoutConfirm, setPayoutConfirm] = useState(false);
+  const [payoutReference, setPayoutReference] = useState("");
   const [busy, setBusy] = useState("");
   const [error, setError] = useState("");
   const [message, setMessage] = useState("");
@@ -42,6 +48,8 @@ export default function AssignTechnicianPanel({ repair, onChanged }) {
 
   const current = repair.assignment || {};
   const approval = repair.finalApproval || {};
+  const assignmentLocked = Boolean(repair.process?.locks?.assignment || repair.permissions?.locks?.assignment);
+  const changingAccepted = current.responseStatus === "accepted" && (choice !== current.assigneeType || technicianId !== (current.technician?._id || ""));
   return (
     <section id="assign-technician-panel" className="fx-clean-scope fx-card scroll-mt-24 p-4 sm:p-5" aria-label="Assign technician, admin only">
       <div className="flex flex-wrap items-center justify-between gap-2">
@@ -59,8 +67,14 @@ export default function AssignTechnicianPanel({ repair, onChanged }) {
       </div>
       {error ? <p role="alert" className="mt-3 text-sm font-bold">{error}</p> : null}
       {message ? <p role="status" className="mt-3 text-sm font-bold">{message}</p> : null}
+      {assignmentLocked ? (
+        <div className="mt-3 flex items-start gap-2 rounded-2xl border border-amber-300/30 bg-amber-400/10 p-3 text-sm leading-6 text-amber-100">
+          <Lock size={16} className="mt-1 shrink-0" />
+          <span><strong>Assignment locked.</strong> It cannot change during final approval, Ready, or archive. Send back/reopen with reason first.</span>
+        </div>
+      ) : null}
 
-      <fieldset className="mt-4">
+      <fieldset disabled={assignmentLocked} className="mt-4">
         <legend className="text-sm font-extrabold">Admin assigns this job to:</legend>
         <div className="mt-2 grid gap-2 sm:grid-cols-3">
           {[["admin", "Me (Admin)"], ["technician", "Technician"], ["unassigned", "Unassigned"]].map(([value, label]) => (
@@ -88,6 +102,7 @@ export default function AssignTechnicianPanel({ repair, onChanged }) {
         </div>
       ) : null}
 
+      <fieldset disabled={assignmentLocked} className="m-0 border-0 p-0">
       <div className="mt-3 grid gap-3 sm:grid-cols-3">
         <label className="text-sm font-bold">Job deadline (optional)
           <input type="datetime-local" value={deadline} onChange={(e) => setDeadline(e.target.value)} className="mt-1 w-full border p-2.5 font-normal" />
@@ -100,14 +115,21 @@ export default function AssignTechnicianPanel({ repair, onChanged }) {
           Share customer contact with technician
         </label>
       </div>
-      <button type="button" disabled={busy === "assign" || (choice === "technician" && !technicianId)} className="fx-btn-primary mt-4 w-full sm:w-auto"
+      </fieldset>
+      {changingAccepted && !assignmentLocked ? (
+        <label className="mt-3 block text-sm font-bold">Reason for reassigning accepted job (required)
+          <input value={assignReason} onChange={(e) => setAssignReason(e.target.value)} className="mt-1 w-full border p-2.5 font-normal" placeholder="Technician unavailable, skill mismatch, emergency" />
+        </label>
+      ) : null}
+      <button type="button" disabled={busy === "assign" || assignmentLocked || (choice === "technician" && !technicianId) || (changingAccepted && !assignReason.trim())} className="fx-btn-primary mt-4 w-full sm:w-auto"
         onClick={() => act("assign", () => assignTechnician(repair._id, {
           assigneeType: choice,
           technicianId: choice === "technician" ? technicianId : "",
           deadlineAt: deadline ? new Date(deadline).toISOString() : null,
           responseDeadlineHours: responseHours ? Number(responseHours) : null,
-          shareCustomerContact: shareContact
-        }), "Assignment saved. The technician was notified to accept or decline.")}>
+          shareCustomerContact: shareContact,
+          reason: assignReason
+        }), "Assignment saved. Booking step did not skip; technician must accept, then quote/schedule locks still apply.")}>
         {busy === "assign" ? <LoaderCircle className="animate-spin" size={16} /> : <CheckCircle2 size={16} />}
         Assign technician
       </button>
@@ -115,7 +137,7 @@ export default function AssignTechnicianPanel({ repair, onChanged }) {
       {repair.status === "for_approval" ? (
         <div className="mt-6 border-t pt-5" style={{ borderColor: "var(--fx-line)" }}>
           <h3 className="font-extrabold">Admin final approval</h3>
-          <p className="mt-1 text-sm fx-dim">Technician marked this done. It completes only after you approve. Work notes: {approval.workNotes || "—"}</p>
+          <p className="mt-1 text-sm fx-dim">Technician marked this done. Approval opens Payment / pickup; it does not skip payment or claim code. Work notes: {approval.workNotes || "—"}</p>
           <div className="mt-3 grid gap-3 sm:grid-cols-3">
             <label className="text-sm font-bold">Amount collected (₱)
               <input type="number" min="0" inputMode="decimal" value={amountCollected} onChange={(e) => setAmountCollected(e.target.value)} className="mt-1 w-full border p-2.5 font-normal" required />
@@ -126,13 +148,29 @@ export default function AssignTechnicianPanel({ repair, onChanged }) {
             <label className="text-sm font-bold">Note
               <input value={note} onChange={(e) => setNote(e.target.value)} className="mt-1 w-full border p-2.5 font-normal" />
             </label>
+            <label className="text-sm font-bold">Payment method if collected
+              <select value={paymentMethod} onChange={(e) => setPaymentMethod(e.target.value)} className="mt-1 w-full border p-2.5 font-normal">
+                <option value="">Settle at pickup</option>
+                <option value="cash">Cash</option>
+                <option value="gcash">GCash</option>
+                <option value="maya">Maya</option>
+                <option value="bank_transfer">Bank transfer</option>
+              </select>
+            </label>
+            <label className="text-sm font-bold">Payment reference
+              <input value={paymentReference} onChange={(e) => setPaymentReference(e.target.value)} className="mt-1 w-full border p-2.5 font-normal" placeholder="Required for non-cash" />
+            </label>
           </div>
+          <label className="mt-3 flex items-start gap-3 rounded-2xl border border-amber-300/30 bg-amber-400/10 p-3 text-sm leading-6 text-amber-100">
+            <input type="checkbox" checked={approvalConfirm} onChange={(e) => setApprovalConfirm(e.target.checked)} className="mt-1 h-5 w-5 shrink-0" />
+            <span>Confirm final approval summary: collected {peso(Number(amountCollected || 0))}, parts {peso(Number(partsCost || 0))}. Money split locks; next step is Payment / pickup.</span>
+          </label>
           <div className="mt-3 grid gap-2 sm:grid-cols-2">
-            <button type="button" disabled={busy === "approve"} className="fx-btn-primary"
-              onClick={() => act("approve", () => finalApproval(repair._id, { action: "approve", amountCollected: Number(amountCollected), partsCost: Number(partsCost || 0), note }), "Approved and completed. Earnings recorded.")}>
-              Approve &amp; complete
+            <button type="button" disabled={busy === "approve" || !approvalConfirm || amountCollected === ""} className="fx-btn-primary"
+              onClick={() => act("approve", () => finalApproval(repair._id, { action: "approve", amountCollected: Number(amountCollected), partsCost: Number(partsCost || 0), note, paymentMethod, paymentReference, confirmIrreversible: approvalConfirm }), "Approved. Earnings recorded; payment/pickup step is open.")}>
+              Approve for pickup
             </button>
-            <button type="button" disabled={busy === "sendback"} className="fx-btn-ghost"
+            <button type="button" disabled={busy === "sendback" || !note.trim()} className="fx-btn-ghost"
               onClick={() => act("sendback", () => finalApproval(repair._id, { action: "send_back", note }), "Sent back to the technician.")}>
               Send back with note
             </button>
@@ -149,13 +187,19 @@ export default function AssignTechnicianPanel({ repair, onChanged }) {
             Payout: {approval.payoutStatus}
           </p>
           {approval.payoutStatus === "unpaid" ? (
-            <button type="button" disabled={busy === "payout"} className="fx-btn-ghost mt-3"
-              onClick={() => {
-                const reference = window.prompt("Payout reference (optional)") || "";
-                act("payout", () => markPayoutPaid(repair._id, { reference }), "Payout marked paid.");
-              }}>
-              Mark technician payout paid
-            </button>
+            <div className="mt-3 space-y-3">
+              <label className="block text-sm font-bold">Payout reference (optional)
+                <input value={payoutReference} onChange={(e) => setPayoutReference(e.target.value)} className="mt-1 w-full border p-2.5 font-normal" />
+              </label>
+              <label className="flex items-start gap-3 rounded-2xl border border-amber-300/30 bg-amber-400/10 p-3 text-sm leading-6 text-amber-100">
+                <input type="checkbox" checked={payoutConfirm} onChange={(e) => setPayoutConfirm(e.target.checked)} className="mt-1 h-5 w-5 shrink-0" />
+                <span>Confirm payout summary: {peso(approval.technicianShare || 0)} to technician. Paid payout locks.</span>
+              </label>
+              <button type="button" disabled={busy === "payout" || !payoutConfirm} className="fx-btn-ghost"
+                onClick={() => act("payout", () => markPayoutPaid(repair._id, { reference: payoutReference, confirmIrreversible: payoutConfirm }), "Payout marked paid and locked.")}>
+                Mark technician payout paid
+              </button>
+            </div>
           ) : null}
         </div>
       ) : null}

@@ -46,6 +46,12 @@ import {
   issueKeyForLegacyKeyword,
   overlappingRates
 } from "../services/estimateChoices.js";
+import {
+  appendRepairProcessHistory,
+  assertAttachmentProcess,
+  assertRepairProcessAction,
+  isPaymentSettled
+} from "../services/repairProcessService.js";
 import { ApiError } from "../utils/ApiError.js";
 import { asyncHandler } from "../utils/asyncHandler.js";
 
@@ -103,6 +109,7 @@ function appendTimeline(repair, actor, label, message = "") {
 // --- 1. Admin-controlled public tracking update (ETA / note / contact) ---
 export const updateRepairPublicInfo = asyncHandler(async (req, res) => {
   const repair = await loadRepair(req.params.id);
+  assertRepairProcessAction(repair, "public_info");
   if ("publicNote" in req.body) repair.publicNote = trimText(req.body.publicNote);
   if ("etaAt" in req.body) {
     repair.etaAt = req.body.etaAt ? toDateOrNull(req.body.etaAt) : null;
@@ -366,6 +373,7 @@ export const deleteInventoryPart = asyncHandler(async (req, res) => {
 
 export const linkInventoryPartToRepair = withOpsLock(asyncHandler(async (req, res) => {
   const repair = await loadRepair(req.params.id);
+  assertRepairProcessAction(repair, "parts_manage");
   const part = await PartInventory.findById(trimText(req.body.inventoryPartId));
   if (!part) throw new ApiError(404, "Inventory part not found");
   const quantity = Math.floor(nonNegative(req.body.quantity ?? 1, "Quantity"));
@@ -398,6 +406,7 @@ export const linkInventoryPartToRepair = withOpsLock(asyncHandler(async (req, re
 
 export const unlinkRepairPart = withOpsLock(asyncHandler(async (req, res) => {
   const repair = await loadRepair(req.params.id);
+  assertRepairProcessAction(repair, "parts_manage");
   const partEntryId = trimText(req.params.partEntryId);
   const entry = (repair.partsUsed || []).find((part) => String(part._id) === partEntryId);
   if (!entry) throw new ApiError(404, "Part entry not found on this repair");
@@ -417,7 +426,19 @@ export const unlinkRepairPart = withOpsLock(asyncHandler(async (req, res) => {
 // --- 5. Job costing / profit ---
 export const updateRepairCosting = asyncHandler(async (req, res) => {
   const repair = await loadRepair(req.params.id);
+  assertRepairProcessAction(repair, "costing_manage");
   const current = repair.costing || {};
+  const changingTotalPaid = req.body.totalPaid !== undefined && Number(req.body.totalPaid || 0) !== Number(current.totalPaid || 0);
+  const changingPaidAt = req.body.paidAt !== undefined && String(req.body.paidAt || "") !== String(current.paidAt || "");
+  if ((changingTotalPaid || changingPaidAt) && repair.status !== "ready_for_pickup") {
+    throw new ApiError(409, "Total paid is locked until Ready for pickup. Use the payment step so quote payment and costing stay aligned.");
+  }
+  if (isPaymentSettled(repair) && (changingTotalPaid || changingPaidAt)) {
+    throw new ApiError(409, "Payment is already locked as settled. Costing total paid cannot be changed back or edited in place.");
+  }
+  if (repair.finalApproval?.status === "approved" && ["laborCharge", "otherCost"].some((field) => req.body[field] !== undefined && Number(req.body[field] || 0) !== Number(current[field] || 0))) {
+    throw new ApiError(409, "Admin final approval already locked the money split. Costing labor/other cost cannot be edited in place.");
+  }
   repair.costing = {
     laborCharge:
       req.body.laborCharge === undefined || req.body.laborCharge === ""
@@ -487,6 +508,11 @@ const WARRANTY_CLAIM_STATUSES = new Set(["none", "claimed", "approved", "rejecte
 export const updateRepairWarranty = asyncHandler(async (req, res) => {
   const repair = await loadRepair(req.params.id);
   const current = repair.warranty || {};
+  const changingWindow = ["startsAt", "expiresAt", "durationDays", "note"].some((field) => req.body[field] !== undefined);
+  if (changingWindow) assertRepairProcessAction(repair, "warranty_set");
+  if (["cancelled", "rejected"].includes(repair.status)) {
+    throw new ApiError(409, "Cancelled/rejected archives are read-only. Reopen with a reason before changing warranty.");
+  }
   const startsAt =
     req.body.startsAt === undefined ? current.startsAt || null : toDateOrNull(req.body.startsAt);
   let expiresAt =
@@ -510,6 +536,22 @@ export const updateRepairWarranty = asyncHandler(async (req, res) => {
   }
   const claimStatus = trimText(req.body.claimStatus ?? current.claimStatus ?? "none").toLowerCase();
   if (!WARRANTY_CLAIM_STATUSES.has(claimStatus)) throw new ApiError(400, "Invalid warranty claim status");
+  const claimTransitions = {
+    none: ["none", "claimed"],
+    claimed: ["claimed", "approved", "rejected", "resolved"],
+    approved: ["approved", "resolved"],
+    rejected: ["rejected", "claimed"],
+    resolved: ["resolved", "claimed"]
+  };
+  if (!(claimTransitions[current.claimStatus || "none"] || []).includes(claimStatus)) {
+    throw new ApiError(409, `Warranty claim cannot move from ${current.claimStatus || "none"} to ${claimStatus}.`);
+  }
+  if (claimStatus !== (current.claimStatus || "none") && claimStatus !== "none" && !["ready_for_pickup", "completed"].includes(repair.status)) {
+    throw new ApiError(409, "Warranty claims open only after Ready for pickup or Completed archive.");
+  }
+  if (claimStatus !== (current.claimStatus || "none") && !trimText(req.body.claimNote ?? current.claimNote)) {
+    throw new ApiError(400, "Add a warranty claim note before changing claim status.");
+  }
   repair.warranty = {
     durationDays,
     startsAt,
@@ -535,6 +577,7 @@ export const updateRepairWarranty = asyncHandler(async (req, res) => {
 export const addRepairPhotoLink = asyncHandler(async (req, res) => {
   const repair = await loadRepair(req.params.id);
   const kind = trimText(req.body.kind).toLowerCase();
+  assertAttachmentProcess(repair, kind === "before" ? "before_repair" : "after_repair", "admin");
   const url = trimText(req.body.url);
   if (!["before", "after"].includes(kind)) throw new ApiError(400, "Photo kind must be before or after");
   if (!/^https?:\/\/\S+$/i.test(url)) throw new ApiError(400, "Photo link must be an http(s) URL");
@@ -551,6 +594,9 @@ export const addRepairPhotoLink = asyncHandler(async (req, res) => {
 export const removeRepairPhoto = asyncHandler(async (req, res) => {
   const repair = await loadRepair(req.params.id);
   const kind = trimText(req.body.kind).toLowerCase();
+  if (["completed", "cancelled", "rejected", "ready_for_pickup"].includes(repair.status)) {
+    throw new ApiError(409, "Repair photos are locked at this step. Earlier photos stay viewable; reopen with a reason for a correction.");
+  }
   const url = trimText(req.body.url);
   if (!["before", "after"].includes(kind)) throw new ApiError(400, "Photo kind must be before or after");
   if (!url) throw new ApiError(400, "Choose a photo to remove");
@@ -566,6 +612,9 @@ export const removeRepairPhoto = asyncHandler(async (req, res) => {
 
 export const updateRepairPhotoConsent = asyncHandler(async (req, res) => {
   const repair = await loadRepair(req.params.id);
+  if (["cancelled", "rejected"].includes(repair.status)) {
+    throw new ApiError(409, "Cancelled/rejected archives are read-only.");
+  }
   repair.photoConsent = {
     granted: req.body.granted === true || req.body.granted === "true",
     note: trimText(req.body.note),
@@ -851,14 +900,87 @@ export function serializeBookingConfirmation(repair) {
 export const updateRepairBookingConfirmation = asyncHandler(async (req, res) => {
   const repair = await loadRepair(req.params.id);
   const patch = validateBookingConfirmation(req.body || {}, repair);
+  const fromConfirmation = repair.bookingConfirmationStatus || "unconfirmed";
+  const toConfirmation = patch.bookingConfirmationStatus || fromConfirmation;
+  const fromDeposit = repair.depositStatus || "none";
+  const toDeposit = patch.depositStatus || fromDeposit;
+  const reason = trimText(req.body.reason || req.body.note);
+  const confirm = req.body.confirmIrreversible === true;
+
+  if (["completed"].includes(repair.status) && (toConfirmation !== fromConfirmation || toDeposit !== fromDeposit)) {
+    throw new ApiError(409, "Completed archive is read-only. Reopen with a reason before changing confirmation/deposit.");
+  }
+  const confirmationAllowed = {
+    unconfirmed: ["unconfirmed", "confirmed", "no_show", "cancelled_by_customer"],
+    confirmed: ["confirmed", "no_show", "cancelled_by_customer"],
+    no_show: ["no_show", "confirmed", "cancelled_by_customer"],
+    cancelled_by_customer: ["cancelled_by_customer", "confirmed"]
+  }[fromConfirmation] || [];
+  if (!confirmationAllowed.includes(toConfirmation)) {
+    throw new ApiError(409, `Booking confirmation cannot move from ${fromConfirmation} to ${toConfirmation}.`);
+  }
+  if (["no_show", "cancelled_by_customer"].includes(toConfirmation) && toConfirmation !== fromConfirmation) {
+    if (!reason) throw new ApiError(400, "Add a reason before marking no-show or cancelled by customer.");
+    if (!confirm) throw new ApiError(400, "Confirm the booking summary first. This confirmation state is locked history.");
+  }
+  if (["no_show", "cancelled_by_customer"].includes(fromConfirmation) && toConfirmation === "confirmed" && !reason) {
+    throw new ApiError(400, "Add a reason before reopening this booking confirmation.");
+  }
+
+  const depositAllowed = {
+    none: ["none", "requested", "received"],
+    requested: ["requested", "received", "none"],
+    received: ["received", "refunded"],
+    refunded: ["refunded", "requested"]
+  }[fromDeposit] || [];
+  if (!depositAllowed.includes(toDeposit)) {
+    throw new ApiError(409, `Deposit cannot move from ${fromDeposit} to ${toDeposit}. Received deposit can only be refunded, not erased.`);
+  }
+  if (toDeposit === "received" && fromDeposit !== "received") {
+    const amount = patch.depositAmount ?? repair.depositAmount;
+    if (!amount || Number(amount) <= 0) throw new ApiError(400, "Enter the exact deposit amount received.");
+    if (!confirm) throw new ApiError(400, "Confirm the deposit summary first. Received deposit is locked; only refund can follow.");
+  }
+  if (toDeposit === "refunded" && fromDeposit !== "refunded") {
+    if (!reason) throw new ApiError(400, "Add a refund reason.");
+    if (!confirm) throw new ApiError(400, "Confirm the refund summary first.");
+  }
+  if (fromDeposit === "refunded" && toDeposit === "requested" && !reason) {
+    throw new ApiError(400, "Add a reason before requesting a new deposit after a refund.");
+  }
+  if (["received", "refunded"].includes(fromDeposit) && patch.depositAmount !== undefined && Number(patch.depositAmount || 0) !== Number(repair.depositAmount || 0)) {
+    throw new ApiError(409, "Deposit amount is locked after received/refunded.");
+  }
+
   Object.assign(repair, patch);
   appendTimeline(
     repair,
     req.user,
     "Booking confirmation",
     `Confirmation: ${repair.bookingConfirmationStatus}. Deposit: ${repair.depositStatus}` +
-      `${repair.depositAmount ? ` (${repair.depositAmount})` : ""}.`
+      `${repair.depositAmount ? ` (${repair.depositAmount})` : ""}.${reason ? ` Reason: ${reason}` : ""}`
   );
+  appendRepairProcessHistory(repair, req.user, {
+    action: "booking_confirmation_updated",
+    fromStatus: repair.status,
+    toStatus: repair.status,
+    reason,
+    summary: `Confirmation ${fromConfirmation} -> ${toConfirmation}; deposit ${fromDeposit} -> ${toDeposit}${repair.depositAmount ? ` (${repair.depositAmount})` : ""}.`,
+    irreversible: ["received", "refunded"].includes(toDeposit) || ["no_show", "cancelled_by_customer"].includes(toConfirmation)
+  });
+  repair.auditTrail = [
+    ...(repair.auditTrail || []),
+    {
+      action: "booking_confirmation_updated",
+      title: "Booking confirmation updated",
+      message: `Confirmation ${fromConfirmation} -> ${toConfirmation}; deposit ${fromDeposit} -> ${toDeposit}.`,
+      actorUser: req.user._id,
+      actorName: req.user.name || req.user.email || "Admin",
+      actorRole: "admin",
+      metadata: { fromConfirmation, toConfirmation, fromDeposit, toDeposit, depositAmount: repair.depositAmount, reason },
+      createdAt: new Date()
+    }
+  ];
   await repair.save();
   res.json({
     message: "Booking confirmation updated.",

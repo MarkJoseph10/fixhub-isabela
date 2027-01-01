@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { Copy, ExternalLink, LoaderCircle, PackagePlus, RotateCcw, Save, Trash2 } from "lucide-react";
+import { Copy, ExternalLink, LoaderCircle, Lock, PackagePlus, RotateCcw, Save, Trash2 } from "lucide-react";
 import api from "../../api/client";
 import { MediaButtons, validateMediaFile } from "../common/MediaPicker";
 import { compressImageFile } from "../../utils/imageCompress";
@@ -170,6 +170,14 @@ export default function Phase3RepairPanel({ repair, onUpdated, sections }) {
   }
 
   const costing = repair.costing || {};
+  const locks = repair.process?.locks || repair.permissions?.locks || {};
+  const archived = ["completed", "cancelled", "rejected"].includes(repair.status);
+  const paymentSettled = ["paid", "waived"].includes(repair.quote?.paymentStatus);
+  const lockBanner = (text) => (
+    <div className="mt-3 flex items-start gap-2 rounded-2xl border border-amber-300/30 bg-amber-400/10 p-3 text-sm leading-6 text-amber-100">
+      <Lock size={16} className="mt-1 shrink-0" /><span>{text}</span>
+    </div>
+  );
 
   return (
     <div className="space-y-6">
@@ -182,12 +190,14 @@ export default function Phase3RepairPanel({ repair, onUpdated, sections }) {
           This note is what the customer sees on Track repair, even without an account. It is a public
           status note, not chat. For a conversation, use the chat above; the customer can reply there.
         </p>
+        {locks.publicInfo ? lockBanner("Public tracking is locked in the archive. Reopen with a reason for a correction.") : null}
         <div className="mt-4 grid gap-4 sm:grid-cols-2">
           <div className="sm:col-span-2">
             <label className={opsLabelClass} htmlFor="p3-public-note">Note for the customer</label>
             <textarea
               id="p3-public-note"
               rows={2}
+              disabled={Boolean(locks.publicInfo)}
               value={publicForm.publicNote}
               onChange={(e) => setPublicForm((c) => ({ ...c, publicNote: e.target.value }))}
               className={opsInputClass}
@@ -199,6 +209,7 @@ export default function Phase3RepairPanel({ repair, onUpdated, sections }) {
             <input
               id="p3-eta"
               type="datetime-local"
+              disabled={Boolean(locks.publicInfo)}
               value={publicForm.etaAt}
               onChange={(e) => setPublicForm((c) => ({ ...c, etaAt: e.target.value }))}
               className={opsInputClass}
@@ -208,6 +219,7 @@ export default function Phase3RepairPanel({ repair, onUpdated, sections }) {
             <label className={opsLabelClass} htmlFor="p3-messenger">Customer Messenger username/link (admin only)</label>
             <input
               id="p3-messenger"
+              disabled={Boolean(locks.publicInfo)}
               value={publicForm.messengerContact}
               onChange={(e) => setPublicForm((c) => ({ ...c, messengerContact: e.target.value }))}
               className={opsInputClass}
@@ -218,7 +230,7 @@ export default function Phase3RepairPanel({ repair, onUpdated, sections }) {
         </div>
         <button
           type="button"
-          disabled={busy === "public"}
+          disabled={busy === "public" || Boolean(locks.publicInfo)}
           onClick={() =>
             run("public", async () => {
               const { data } = await api.patch(`/repairs/${repair._id}/public-info`, {
@@ -291,6 +303,7 @@ export default function Phase3RepairPanel({ repair, onUpdated, sections }) {
         <p className="mt-1 text-sm leading-6 text-slate-400">
           Linking a part deducts it from stock automatically. Removing it returns the stock.
         </p>
+        {locks.parts ? lockBanner("Parts are locked until quote approval and lock again at Ready/archive.") : null}
         {(repair.partsUsed || []).length ? (
           <ul className="mt-4 grid gap-2">
             {repair.partsUsed.map((part) => (
@@ -301,7 +314,7 @@ export default function Phase3RepairPanel({ repair, onUpdated, sections }) {
                 </span>
                 <button
                   type="button"
-                  disabled={busy === `unlink-${part._id}`}
+                  disabled={busy === `unlink-${part._id}` || Boolean(locks.parts)}
                   onClick={() =>
                     run(`unlink-${part._id}`, async () => (await api.delete(`/repairs/${repair._id}/parts/${part._id}`)).data)
                   }
@@ -320,6 +333,7 @@ export default function Phase3RepairPanel({ repair, onUpdated, sections }) {
             <label className={opsLabelClass} htmlFor="p3-part">Inventory part</label>
             <select
               id="p3-part"
+              disabled={Boolean(locks.parts)}
               value={partForm.inventoryPartId}
               onChange={(e) => setPartForm((c) => ({ ...c, inventoryPartId: e.target.value }))}
               className={opsInputClass}
@@ -338,6 +352,7 @@ export default function Phase3RepairPanel({ repair, onUpdated, sections }) {
               id="p3-part-qty"
               type="number"
               min="1"
+              disabled={Boolean(locks.parts)}
               value={partForm.quantity}
               onChange={(e) => setPartForm((c) => ({ ...c, quantity: e.target.value }))}
               className={opsInputClass}
@@ -346,7 +361,7 @@ export default function Phase3RepairPanel({ repair, onUpdated, sections }) {
           <div className="flex items-end">
             <button
               type="button"
-              disabled={!partForm.inventoryPartId || busy === "link-part"}
+              disabled={!partForm.inventoryPartId || busy === "link-part" || Boolean(locks.parts)}
               onClick={() =>
                 run("link-part", async () =>
                   (await api.post(`/repairs/${repair._id}/parts/link`, {
@@ -372,6 +387,7 @@ export default function Phase3RepairPanel({ repair, onUpdated, sections }) {
       {show("costing") ? (
       <section className={opsCardClass}>
         <h2 className="text-xl font-semibold text-white">Job costing / profit</h2>
+        {archived ? lockBanner("Costing is read-only in the archive.") : repair.status !== "ready_for_pickup" ? lockBanner("Total paid is locked until Ready for pickup; use the Payment step so quote payment and costing stay aligned.") : paymentSettled ? lockBanner("Payment is settled and locked. Total paid cannot be edited in place.") : null}
         <div className="mt-3 grid grid-cols-2 gap-3 text-sm sm:grid-cols-4">
           {[
             ["Parts cost", costing.partsCost],
@@ -394,6 +410,7 @@ export default function Phase3RepairPanel({ repair, onUpdated, sections }) {
             <div key={field}>
               <label className={opsLabelClass} htmlFor={`p3-cost-${field}`}>{label}</label>
               <input
+                disabled={archived || (field === "totalPaid" && (repair.status !== "ready_for_pickup" || paymentSettled)) || (field !== "totalPaid" && repair.finalApproval?.status === "approved")}
                 id={`p3-cost-${field}`}
                 type="number"
                 min="0"
@@ -406,6 +423,7 @@ export default function Phase3RepairPanel({ repair, onUpdated, sections }) {
           <div>
             <label className={opsLabelClass} htmlFor="p3-paid-at">Date paid</label>
             <input
+              disabled={archived || repair.status !== "ready_for_pickup" || paymentSettled}
               id="p3-paid-at"
               type="date"
               value={costingForm.paidAt}
@@ -416,7 +434,7 @@ export default function Phase3RepairPanel({ repair, onUpdated, sections }) {
         </div>
         <button
           type="button"
-          disabled={busy === "costing"}
+          disabled={busy === "costing" || archived}
           onClick={() =>
             run("costing", async () =>
               (await api.patch(`/repairs/${repair._id}/costing`, {
@@ -446,22 +464,23 @@ export default function Phase3RepairPanel({ repair, onUpdated, sections }) {
                 : "No warranty dates yet"}
           </span>
         </div>
+        {locks.warranty ? lockBanner("Warranty window opens only at Ready for pickup. After completion, only claim status/note can move.") : null}
         <div className="mt-4 grid gap-4 sm:grid-cols-2">
           <div>
             <label className={opsLabelClass} htmlFor="p3-w-start">Warranty start</label>
-            <input id="p3-w-start" type="date" value={warrantyForm.startsAt} onChange={(e) => setWarrantyForm((c) => ({ ...c, startsAt: e.target.value }))} className={opsInputClass} />
+            <input disabled={Boolean(locks.warranty)} id="p3-w-start" type="date" value={warrantyForm.startsAt} onChange={(e) => setWarrantyForm((c) => ({ ...c, startsAt: e.target.value }))} className={opsInputClass} />
           </div>
           <div>
             <label className={opsLabelClass} htmlFor="p3-w-end">Warranty end</label>
-            <input id="p3-w-end" type="date" value={warrantyForm.expiresAt} onChange={(e) => setWarrantyForm((c) => ({ ...c, expiresAt: e.target.value }))} className={opsInputClass} />
+            <input disabled={Boolean(locks.warranty)} id="p3-w-end" type="date" value={warrantyForm.expiresAt} onChange={(e) => setWarrantyForm((c) => ({ ...c, expiresAt: e.target.value }))} className={opsInputClass} />
           </div>
           <div>
             <label className={opsLabelClass} htmlFor="p3-w-days">Or warranty length (days, you set it)</label>
-            <input id="p3-w-days" type="number" min="0" value={warrantyForm.durationDays} onChange={(e) => setWarrantyForm((c) => ({ ...c, durationDays: e.target.value }))} className={opsInputClass} placeholder="No default" />
+            <input disabled={Boolean(locks.warranty)} id="p3-w-days" type="number" min="0" value={warrantyForm.durationDays} onChange={(e) => setWarrantyForm((c) => ({ ...c, durationDays: e.target.value }))} className={opsInputClass} placeholder="No default" />
           </div>
           <div>
             <label className={opsLabelClass} htmlFor="p3-w-claim">Claim status</label>
-            <select id="p3-w-claim" value={warrantyForm.claimStatus} onChange={(e) => setWarrantyForm((c) => ({ ...c, claimStatus: e.target.value }))} className={opsInputClass}>
+            <select disabled={!["ready_for_pickup", "completed"].includes(repair.status)} id="p3-w-claim" value={warrantyForm.claimStatus} onChange={(e) => setWarrantyForm((c) => ({ ...c, claimStatus: e.target.value }))} className={opsInputClass}>
               <option value="none">No claim</option>
               <option value="claimed">Claim filed</option>
               <option value="approved">Claim approved</option>
@@ -471,25 +490,28 @@ export default function Phase3RepairPanel({ repair, onUpdated, sections }) {
           </div>
           <div className="sm:col-span-2">
             <label className={opsLabelClass} htmlFor="p3-w-note">Warranty note (customer-facing)</label>
-            <input id="p3-w-note" value={warrantyForm.note} onChange={(e) => setWarrantyForm((c) => ({ ...c, note: e.target.value }))} className={opsInputClass} />
+            <input disabled={Boolean(locks.warranty)} id="p3-w-note" value={warrantyForm.note} onChange={(e) => setWarrantyForm((c) => ({ ...c, note: e.target.value }))} className={opsInputClass} />
           </div>
           <div className="sm:col-span-2">
             <label className={opsLabelClass} htmlFor="p3-w-claim-note">Claim note (admin only)</label>
-            <input id="p3-w-claim-note" value={warrantyForm.claimNote} onChange={(e) => setWarrantyForm((c) => ({ ...c, claimNote: e.target.value }))} className={opsInputClass} />
+            <input disabled={!["ready_for_pickup", "completed"].includes(repair.status)} id="p3-w-claim-note" value={warrantyForm.claimNote} onChange={(e) => setWarrantyForm((c) => ({ ...c, claimNote: e.target.value }))} className={opsInputClass} />
           </div>
         </div>
         <button
           type="button"
-          disabled={busy === "warranty"}
+          disabled={busy === "warranty" || ["cancelled", "rejected"].includes(repair.status)}
           onClick={() =>
             run("warranty", async () =>
-              (await api.patch(`/repairs/${repair._id}/warranty`, {
+              (await api.patch(`/repairs/${repair._id}/warranty`, repair.status === "ready_for_pickup" ? {
                 startsAt: warrantyForm.startsAt ? new Date(warrantyForm.startsAt).toISOString() : "",
                 expiresAt: warrantyForm.expiresAt ? new Date(warrantyForm.expiresAt).toISOString() : "",
                 durationDays: Number(warrantyForm.durationDays || 0),
                 claimStatus: warrantyForm.claimStatus,
                 claimNote: warrantyForm.claimNote,
                 note: warrantyForm.note
+              } : {
+                claimStatus: warrantyForm.claimStatus,
+                claimNote: warrantyForm.claimNote
               })).data
             )
           }
@@ -506,6 +528,7 @@ export default function Phase3RepairPanel({ repair, onUpdated, sections }) {
         <p className="mt-1 text-sm leading-6 text-slate-400">
           Tap Add picture, Take photo, or Add video. They appear on public tracking only when customer consent is on.
         </p>
+        {archived || repair.status === "ready_for_pickup" ? lockBanner("Before/after photos are locked at this step. Earlier photos stay viewable; reopen with a reason for a correction.") : null}
         <div className="mt-4 flex gap-2" role="group" aria-label="Photo kind">
           {[["before", "Before repair"], ["after", "After repair"]].map(([value, label]) => (
             <button
@@ -522,7 +545,7 @@ export default function Phase3RepairPanel({ repair, onUpdated, sections }) {
           ))}
         </div>
         <div className="mt-3">
-          <MediaButtons onFiles={(files) => queueRepairPhotos(files, photoKind)} />
+          {archived || repair.status === "ready_for_pickup" ? null : <MediaButtons onFiles={(files) => queueRepairPhotos(files, photoKind)} />}
         </div>
         {photoUploads.length ? (
           <ul className="mt-3 space-y-2" aria-label="Uploading repair photos">
@@ -579,9 +602,10 @@ export default function Phase3RepairPanel({ repair, onUpdated, sections }) {
                       <img src={resolveMediaUrl(item.url)} alt={item.originalName || `${label} photo ${index + 1}`} className="h-24 w-28 rounded-2xl border border-white/10 object-cover" loading="lazy" decoding="async" />
                     )}
                     <figcaption className="mt-1.5 flex flex-wrap gap-1">
-                      <label className="inline-flex min-h-[36px] cursor-pointer items-center justify-center rounded-full border border-white/10 bg-slate-950/60 px-2.5 py-1 text-xs font-semibold text-white transition hover:bg-white/10">
+                      <label className={`inline-flex min-h-[36px] items-center justify-center rounded-full border border-white/10 bg-slate-950/60 px-2.5 py-1 text-xs font-semibold text-white transition ${archived || repair.status === "ready_for_pickup" ? "cursor-not-allowed opacity-50" : "cursor-pointer hover:bg-white/10"}`}>
                         Replace
                         <input
+                          disabled={archived || repair.status === "ready_for_pickup"}
                           type="file"
                           accept="image/*,video/*"
                           className="hidden"
@@ -594,7 +618,7 @@ export default function Phase3RepairPanel({ repair, onUpdated, sections }) {
                       </label>
                       <button
                         type="button"
-                        disabled={busy === `remove-photo-${kind}-${index}`}
+                        disabled={busy === `remove-photo-${kind}-${index}` || archived || repair.status === "ready_for_pickup"}
                         onClick={() =>
                           run(`remove-photo-${kind}-${index}`, async () =>
                             (await api.post(`/repairs/${repair._id}/photos/remove`, { kind, url: item.url })).data
@@ -616,6 +640,7 @@ export default function Phase3RepairPanel({ repair, onUpdated, sections }) {
         <div className="mt-5 rounded-2xl border border-white/10 bg-slate-950/30 p-4">
           <label className="flex cursor-pointer items-start gap-3 text-sm text-slate-200">
             <input
+              disabled={["cancelled", "rejected"].includes(repair.status)}
               type="checkbox"
               checked={consentForm.granted}
               onChange={(e) => setConsentForm((c) => ({ ...c, granted: e.target.checked }))}
@@ -627,11 +652,11 @@ export default function Phase3RepairPanel({ repair, onUpdated, sections }) {
           </label>
           <div className="mt-3">
             <label className={opsLabelClass} htmlFor="p3-consent-note">Consent note (admin only)</label>
-            <input id="p3-consent-note" value={consentForm.note} onChange={(e) => setConsentForm((c) => ({ ...c, note: e.target.value }))} className={opsInputClass} placeholder="e.g. Agreed at the shop, Dec 30" />
+            <input disabled={["cancelled", "rejected"].includes(repair.status)} id="p3-consent-note" value={consentForm.note} onChange={(e) => setConsentForm((c) => ({ ...c, note: e.target.value }))} className={opsInputClass} placeholder="e.g. Agreed at the shop, Dec 30" />
           </div>
           <button
             type="button"
-            disabled={busy === "consent"}
+            disabled={busy === "consent" || ["cancelled", "rejected"].includes(repair.status)}
             onClick={() =>
               run("consent", async () => (await api.patch(`/repairs/${repair._id}/photo-consent`, consentForm)).data)
             }

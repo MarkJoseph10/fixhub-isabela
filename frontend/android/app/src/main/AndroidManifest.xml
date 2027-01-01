@@ -40,6 +40,18 @@
                 android:resource="@xml/file_paths"></meta-data>
         </provider>
 
+        <!-- PackageInstaller self-update result (success/aborted/failed).
+             Exported so the system installer can deliver the status;
+             the receiver only acts on our action and re-verifies the
+             package versionCode before claiming an update. -->
+        <receiver
+            android:name=".InstallStatusReceiver"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="com.fixhub.app.INSTALL_STATUS" />
+            </intent-filter>
+        </receiver>
+
         <!-- ProcessLifecycleInitializer cannot be initialized lazily: it must
              be declared here or androidx.lifecycle crashes on startup with
              "ProcessLifecycleInitializer cannot be initialized lazily".

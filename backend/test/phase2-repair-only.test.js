@@ -167,7 +167,12 @@ test("public repair status never leaks claim code, contact, or customer data", a
   // Admin serialization shows the guest name; workflow rights are admin-only.
   const asAdmin = serializeRepairRequest(repair, { _id: "admin-1", role: "admin" });
   assert.equal(asAdmin.customerName, "Guest Name");
-  assert.equal(asAdmin.permissions.canManageQuote, true);
+  assert.equal(asAdmin.permissions.canManageQuote, false, "quote editing locked at Ready step");
+  const asAdminReview = serializeRepairRequest(
+    { ...repair, status: "reviewing" },
+    { _id: "admin-1", role: "admin" }
+  );
+  assert.equal(asAdminReview.permissions.canManageQuote, true, "quote editing opens only in Review");
   assert.equal(asAdmin.permissions.canManageServicePoints, false);
   const asSeller = serializeRepairRequest(repair, { _id: "seller-a", role: "seller" });
   assert.equal(asSeller.permissions.canManageQuote, false);
@@ -177,7 +182,9 @@ test("public repair status never leaks claim code, contact, or customer data", a
 
 test("repair workflow guards: quote lock, no past slots, customer upload category", () => {
   const controller = read("backend/src/controllers/repairController.js");
-  assert.match(controller, /already approved by the customer and is locked/);
+  const processService = read("backend/src/services/repairProcessService.js");
+  assert.match(processService, /Quote editing is locked/);
+  assert.match(controller, /Once sent, the quote is locked/);
   assert.match(controller, /Repair slots cannot be in the past/);
   assert.match(controller, /Customers can only upload issue photos or videos/);
   assert.match(controller, /seller: null/);

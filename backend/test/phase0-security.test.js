@@ -104,8 +104,9 @@ test("claim OTP is only serialized to the customer owner", async () => {
     _id: "r1",
     customer: { _id: "cust-a", name: "A" },
     seller: { _id: "seller-a", name: "S" },
+    status: "ready_for_pickup",
     claimOtp: "123456",
-    quote: {},
+    quote: { paymentStatus: "paid" },
     device: {},
     attachments: {}
   };
@@ -116,6 +117,11 @@ test("claim OTP is only serialized to the customer owner", async () => {
   assert.equal(asCustomer.claim.otp, "123456");
   const asOtherCustomer = serializeRepairRequest(repair, { _id: "cust-b", role: "customer" });
   assert.equal(asOtherCustomer.claim.otp, "");
+  const beforePayment = serializeRepairRequest(
+    { ...repair, quote: { paymentStatus: "unpaid" } },
+    { _id: "cust-a", role: "customer" }
+  );
+  assert.equal(beforePayment.claim.otp, "", "claim code locked until payment is paid or waived");
 });
 
 test("user serialization strips password/reset/push/payout fields", async () => {

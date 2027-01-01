@@ -18,6 +18,23 @@ if (typeof document !== "undefined") {
   document.documentElement.classList.toggle("native-app", isNativeApp);
   document.body.classList.toggle("native-app", isNativeApp);
 
+  if (isNativeApp && typeof navigator !== "undefined") {
+    // Native shell is bundled in the APK; a service worker or Cache
+    // Storage left by an older build could keep serving the stale
+    // shell after an update. Remove both so the new build's shell is
+    // what loads. Login/local records are not touched.
+    if ("serviceWorker" in navigator) {
+      navigator.serviceWorker.getRegistrations()
+        .then((regs) => Promise.all(regs.map((reg) => reg.unregister())))
+        .catch(() => {});
+    }
+    if (typeof caches !== "undefined") {
+      caches.keys()
+        .then((keys) => Promise.all(keys.map((key) => caches.delete(key))))
+        .catch(() => {});
+    }
+  }
+
   if (!isNativeApp && typeof navigator !== "undefined" && "serviceWorker" in navigator) {
     // Fast-open shell: register after load/idle so first paint is never
     // blocked; repeat opens serve the cached shell instantly (sw.js

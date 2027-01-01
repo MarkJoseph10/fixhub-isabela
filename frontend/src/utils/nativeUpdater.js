@@ -80,3 +80,22 @@ export function installDownloadedUpdate(path) {
 export function openInstallPermissionSettings() {
   return FixHubUpdater.openInstallSettings();
 }
+
+// Pending-install truth from the native side: "updated" only when the
+// installed package versionCode increased past the build that started
+// the install, "cancelled"/"failed" when the installer aborted or its
+// session vanished unchanged, "pending" while it may still be open.
+// needsRestart=true means this old process survived the install and
+// must relaunch so the new shell/code actually runs.
+export function getInstallState() {
+  return FixHubUpdater.getInstallState();
+}
+
+export function ackInstallState() {
+  return FixHubUpdater.ackInstallState();
+}
+
+// Clear stale WebView/cache state and relaunch the app process.
+export function restartAppAfterUpdate() {
+  return FixHubUpdater.restartApp();
+}

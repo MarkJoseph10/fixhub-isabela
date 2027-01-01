@@ -532,6 +532,27 @@ const repairFinalApprovalSchema = new Schema(
   { _id: false }
 );
 
+const repairProcessHistoryEntrySchema = new Schema(
+  {
+    action: { type: String, required: true, trim: true },
+    fromStatus: { type: String, default: "", trim: true },
+    toStatus: { type: String, default: "", trim: true },
+    step: { type: String, default: "", trim: true },
+    reason: { type: String, default: "", trim: true },
+    summary: { type: String, default: "", trim: true },
+    actorUser: { type: ObjectId, ref: "User", default: null },
+    actorName: { type: String, default: "", trim: true },
+    actorRole: {
+      type: String,
+      enum: ["admin", "customer", "seller", "technician", "system"],
+      default: "system"
+    },
+    irreversible: { type: Boolean, default: false },
+    createdAt: { type: Date, default: Date.now }
+  },
+  { _id: true }
+);
+
 const repairRequestSchema = new Schema(
   {
     requestNumber: {
@@ -774,6 +795,19 @@ const repairRequestSchema = new Schema(
     auditTrail: {
       type: [repairAuditEntrySchema],
       default: []
+    },
+    // Locked step process history. Append-only in application code;
+    // reopen/cancel/payment/quote decisions keep their reason here.
+    processHistory: {
+      type: [repairProcessHistoryEntrySchema],
+      default: []
+    },
+    // Client-generated idempotency key for one booking form submit.
+    // Replaying the same submit returns the same locked booking.
+    submissionKey: {
+      type: String,
+      default: "",
+      trim: true
     }
   },
   { timestamps: true }

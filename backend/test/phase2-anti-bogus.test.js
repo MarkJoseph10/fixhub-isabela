@@ -507,7 +507,7 @@ test("HTTP: requireAccount, verified/guest flags, winner flow, booking confirmat
     assert.equal(confirmedBooking.json.booking.depositAmount, null, "no amount assumed");
     const noShow = await request("PATCH", bookingRoute, {
       token: admin,
-      body: { bookingConfirmationStatus: "no_show", depositStatus: "received", depositAmount: 500 }
+      body: { bookingConfirmationStatus: "no_show", depositStatus: "received", depositAmount: 500, reason: "Customer did not arrive; deposit received at shop.", confirmIrreversible: true }
     });
     assert.equal(noShow.json.booking.bookingConfirmationStatus, "no_show");
     assert.equal(noShow.json.booking.depositAmount, 500);

@@ -87,6 +87,8 @@ export default function HomePage() {
   const [error, setError] = useState("");
   const [result, setResult] = useState(null);
   const [bookingPhotos, setBookingPhotos] = useState([]);
+  const [bookingSubmissionKey, setBookingSubmissionKey] = useState(() => `booking-${Date.now()}-${Math.random().toString(36).slice(2, 10)}`);
+  const [bookingConfirm, setBookingConfirm] = useState(false);
 
   useEffect(() => {
     let cancelled = false;
@@ -252,9 +254,10 @@ export default function HomePage() {
     setResult(null);
     try {
       const photos = await compressImageFiles(bookingPhotos);
-      const payload = photos.length ? new FormData() : form;
+      const formWithKey = { ...form, submissionKey: bookingSubmissionKey };
+      const payload = photos.length ? new FormData() : formWithKey;
       if (payload instanceof FormData) {
-        Object.entries(form).forEach(([key, value]) => payload.set(key, value));
+        Object.entries(formWithKey).forEach(([key, value]) => payload.set(key, value));
         photos.forEach((file) => payload.append("attachments", file));
       }
       if (user && !isAdmin) {
@@ -274,6 +277,8 @@ export default function HomePage() {
         setResult({ requestNumber: data.requestNumber || "", message: data.message });
       }
       setBookingPhotos([]);
+      setBookingConfirm(false);
+      setBookingSubmissionKey(`booking-${Date.now()}-${Math.random().toString(36).slice(2, 10)}`);
       setForm((current) => ({ ...current, brand: "", model: "", issueDescription: "", preferredDateTime: "" }));
     } catch (requestError) {
       setError(
@@ -484,9 +489,13 @@ apiErrorMessage(requestError, "Your request was not sent. Please check your conn
                 <option value="pickup">Pickup request (to confirm)</option>
               </select>
             </div>
+            <label className="flex items-start gap-3 rounded-2xl border border-amber-300/30 bg-amber-400/10 p-3 text-sm leading-6 text-amber-100">
+              <input type="checkbox" checked={bookingConfirm} onChange={(e) => setBookingConfirm(e.target.checked)} className="mt-1 h-5 w-5 shrink-0" />
+              <span>Confirm booking summary: device, issue, and contact are correct. After submit, details lock; corrections go through chat/Admin. Double-tap will not duplicate.</span>
+            </label>
             <button
               type="submit"
-              disabled={submitting}
+              disabled={submitting || !bookingConfirm}
               className="inline-flex min-h-11 w-full items-center justify-center gap-2 rounded-full bg-brand-500 px-6 py-3 text-sm font-semibold text-white transition hover:bg-brand-600 disabled:cursor-not-allowed disabled:opacity-60"
             >
               {submitting ? <LoaderCircle size={16} className="animate-spin" /> : <Wrench size={16} />}

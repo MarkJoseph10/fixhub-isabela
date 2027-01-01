@@ -6,13 +6,16 @@ import { useStoreSettings } from "../../context/StoreSettingsContext";
 import { resolveAndroidDownloadUrl } from "../../utils/androidDownload";
 import { effectiveMinimumVersion, isForceUpdateRequired } from "../../utils/appVersion";
 import {
+  ackInstallState,
   cancelUpdateDownload,
   checkDownloadedUpdate,
   downloadUpdateInApp,
   fetchApkMetadata,
+  getInstallState,
   installDownloadedUpdate,
   isNativeUpdaterAvailable,
-  openInstallPermissionSettings
+  openInstallPermissionSettings,
+  restartAppAfterUpdate
 } from "../../utils/nativeUpdater";
 import {
   backActionForUpdate,
@@ -43,7 +46,9 @@ export default function NativeAppUpdatePrompt() {
     typeof window !== "undefined" ? new URLSearchParams(window.location.search) : null;
   const previewVersion = previewParams?.get("previewForceUpdate") || "";
   const previewState = previewParams?.get("previewUpdateState") || "";
-  const [currentVersion, setCurrentVersion] = useState(previewVersion);
+  const [currentVersion, setCurrentVersion] = useState(
+    previewState === "updated" ? "1.3.0" : previewVersion
+  );
     const [update, dispatch] = useReducer(reduceUpdateState, undefined, () => {
     const initial = createUpdateState();
     if (!previewVersion) return initial;
@@ -58,7 +63,7 @@ export default function NativeAppUpdatePrompt() {
         totalBytes: 11_200_000,
         percent: 100,
         filePath: "/preview/fixhub.apk",
-        versionName: "1.2.8"
+        versionName: "1.3.0"
       };
     }
     if (previewState === "error") {
@@ -67,19 +72,66 @@ export default function NativeAppUpdatePrompt() {
     if (previewState === "cancelled") {
       return { ...initial, phase: "cancelled", bytesDownloaded: 4_200_000, totalBytes: 11_200_000, percent: 37 };
     }
+    if (previewState === "installCancelled") {
+      return {
+        ...initial,
+        phase: "ready",
+        bytesDownloaded: 11_200_000,
+        totalBytes: 11_200_000,
+        percent: 100,
+        filePath: "/preview/fixhub.apk",
+        versionName: "1.3.0",
+        notice: "Install was cancelled, so FixHub was not updated. Tap Install to try again."
+      };
+    }
+    if (previewState === "restarting") {
+      return { ...initial, phase: "restarting", versionName: "1.3.0", fromVersion: previewVersion };
+    }
     return initial;
   });
   const metadataRef = useRef({});
   const checkedVersionRef = useRef("");
   const previewTimerRef = useRef(null);
+  // "Updated to vX" banner after a verified install (native versionCode
+  // actually increased). Shown once, then acked natively.
+  const [justUpdated, setJustUpdated] = useState(
+    previewState === "updated" ? { versionName: "1.3.0", fromVersion: previewVersion || "1.2.9" } : null
+  );
+
+  // Single install-truth check used on mount, on resume, and while the
+  // installer runs. Updated + needsRestart = this old process survived
+  // the install, so relaunch literally. Cancelled/failed goes back to
+  // Install-ready with a plain notice - never a false success.
+  const checkInstallState = useCallback(async () => {
+    if (previewVersion || !isNativeUpdaterAvailable()) return null;
+    const state = await getInstallState().catch(() => null);
+    if (!state) return null;
+    if (state.currentVersionName) setCurrentVersion(String(state.currentVersionName));
+    if (state.status === "updated") {
+      if (state.needsRestart) {
+        dispatch({ type: "restarting", versionName: state.versionName, fromVersion: state.fromVersion });
+        await restartAppAfterUpdate().catch(() => {});
+      } else {
+        setJustUpdated({ versionName: state.versionName, fromVersion: state.fromVersion });
+      }
+    } else if (state.status === "cancelled" || state.status === "failed") {
+      dispatch({
+        type: state.status === "cancelled" ? "installCancelled" : "installFailed",
+        message: state.message || ""
+      });
+      await ackInstallState().catch(() => {});
+    }
+    return state;
+  }, [previewVersion]);
 
   useEffect(() => {
     if (!Capacitor.isNativePlatform()) return undefined;
     CapacitorApp.getInfo()
       .then((info) => setCurrentVersion(String(info.version || "")))
       .catch(() => {});
+    checkInstallState();
     return undefined;
-  }, []);
+  }, [checkInstallState]);
 
   const config = settings?.mobileApp || {};
   const latestVersion = String(config.androidLatestVersion || "").trim();
@@ -115,16 +167,22 @@ export default function NativeAppUpdatePrompt() {
     };
   }, [shouldShow, previewVersion, latestVersion, updateUrl]);
 
-  // Returning from the system installer / unknown-apps settings: if the
-  // app is still the old version, the install was cancelled there, so
-  // show Install again. Permission granted in settings moves to ready.
+  // Returning from the system installer / unknown-apps settings:
+  // ask the native side what really happened. Version increased =
+  // updated (restart if this old process survived). Cancelled/failed
+  // = back to Install with a notice. Permission granted in settings
+  // moves to ready. Never assume success from merely returning.
   useEffect(() => {
-    if (!shouldShow || !Capacitor.isNativePlatform()) return undefined;
+    if (!Capacitor.isNativePlatform()) return undefined;
     let removeListener = () => {};
-    CapacitorApp.addListener("appStateChange", ({ isActive }) => {
+    CapacitorApp.addListener("appStateChange", async ({ isActive }) => {
       if (!isActive) return;
-      dispatch({ type: "installReturned" });
-      if (isNativeUpdaterAvailable()) {
+      CapacitorApp.getInfo()
+        .then((info) => setCurrentVersion(String(info.version || "")))
+        .catch(() => {});
+      const state = await checkInstallState();
+      if (state?.status === "updated" || state?.status === "pending") return;
+      if (shouldShow && isNativeUpdaterAvailable()) {
         checkDownloadedUpdate({ version: latestVersion, sha256: metadataRef.current.sha256 })
           .then((result) => {
             if (result?.downloaded && result.canInstall) {
@@ -137,7 +195,17 @@ export default function NativeAppUpdatePrompt() {
       removeListener = () => handle.remove();
     }).catch(() => {});
     return () => removeListener();
-  }, [shouldShow, latestVersion]);
+  }, [shouldShow, latestVersion, checkInstallState]);
+
+  // While the installer session runs (it may need no extra tap), poll
+  // the native truth so success/failure is caught even without a
+  // resume event. The process is normally killed + relaunched by the
+  // native receiver on success; this covers surviving-process cases.
+  useEffect(() => {
+    if (update.phase !== "installing" || previewVersion) return undefined;
+    const timer = window.setInterval(() => { checkInstallState(); }, 2000);
+    return () => window.clearInterval(timer);
+  }, [update.phase, previewVersion, checkInstallState]);
 
   const startUpdate = useCallback(async () => {
     if (previewVersion) {
@@ -149,7 +217,7 @@ export default function NativeAppUpdatePrompt() {
         done += 1_400_000;
         if (done >= 11_200_000) {
           window.clearInterval(previewTimerRef.current);
-          dispatch({ type: "downloaded", path: "/preview/fixhub.apk", bytes: 11_200_000, versionName: latestVersion || "1.2.8" });
+          dispatch({ type: "downloaded", path: "/preview/fixhub.apk", bytes: 11_200_000, versionName: latestVersion || "1.3.0" });
         } else {
           dispatch({ type: "progress", bytesDownloaded: done, totalBytes: 11_200_000 });
         }
@@ -205,12 +273,13 @@ export default function NativeAppUpdatePrompt() {
       window.setTimeout(() => dispatch({ type: "installReturned" }), 1600);
       return;
     }
+    dispatch({ type: "installing" });
     try {
       const result = await installDownloadedUpdate(update.filePath);
       if (result?.needsPermission) {
         dispatch({ type: "needsPermission" });
-      } else {
-        dispatch({ type: "installing" });
+      } else if (result?.targetVersionCode) {
+        dispatch({ type: "installing", targetVersionCode: result.targetVersionCode });
       }
     } catch (error) {
       dispatch({ type: "error", code: error?.code || "install", message: error?.message || "Could not open the installer." });
@@ -268,12 +337,47 @@ export default function NativeAppUpdatePrompt() {
     if (update.phase === "ready") return "Install ready";
     if (update.phase === "permission") return "Allow install to finish";
     if (update.phase === "installing") return "Installing...";
+    if (update.phase === "restarting") return "Restarting FixHub...";
+    if (update.phase === "updated") return "FixHub updated";
     if (update.phase === "cancelled") return "Update paused";
     if (update.phase === "error") return "Update did not finish";
     return "Update required";
   }, [forceUpdate, update.phase]);
 
-  if (!shouldShow) return null;
+  const dismissJustUpdated = () => {
+    setJustUpdated(null);
+    if (!previewVersion && isNativeUpdaterAvailable()) {
+      ackInstallState().catch(() => {});
+    }
+  };
+  const updatedBanner = justUpdated ? (
+    <div
+      className="fixed inset-x-4 top-20 z-[210] mx-auto flex max-w-md items-center gap-3 rounded-2xl border border-emerald-300/30 bg-slate-950/95 px-4 py-3 shadow-2xl"
+      role="status"
+      aria-label={`FixHub updated to version ${justUpdated.versionName}`}
+    >
+      <span className="rounded-xl bg-emerald-400/20 p-2 text-emerald-200">
+        <ShieldCheck size={16} />
+      </span>
+      <p className="flex-1 text-sm font-medium text-white">
+        FixHub updated to v{justUpdated.versionName}
+        {justUpdated.fromVersion ? (
+          <span className="block text-xs font-normal text-slate-400">
+            Restarted on the new version (was v{justUpdated.fromVersion}).
+          </span>
+        ) : null}
+      </p>
+      <button
+        type="button"
+        onClick={dismissJustUpdated}
+        className="rounded-full border border-white/10 bg-white/5 px-3 py-1.5 text-xs font-semibold text-slate-100"
+      >
+        OK
+      </button>
+    </div>
+  ) : null;
+
+  if (!shouldShow) return updatedBanner;
 
   const showProgress = ["downloading", "confirmCancel", "verifying", "cancelled", "error"].includes(update.phase)
     && update.totalBytes > 0;
@@ -283,6 +387,8 @@ export default function NativeAppUpdatePrompt() {
     "flex-1 rounded-full border border-white/10 bg-white/5 px-4 py-3 text-sm font-medium text-slate-200 transition hover:bg-white/10";
 
   return (
+    <>
+      {updatedBanner}
     <div
       className="fx-modal-overlay fixed inset-0 z-[200] flex items-end justify-center bg-slate-950/80 p-4 sm:items-center"
       role="alertdialog"
@@ -383,10 +489,26 @@ export default function NativeAppUpdatePrompt() {
             </div>
           ) : null}
 
+          {update.notice && ["ready", "idle"].includes(update.phase) ? (
+            <div className="mb-4 rounded-2xl border border-amber-300/25 bg-amber-400/10 p-3.5">
+              <p className="flex items-start gap-2 text-sm font-medium text-amber-100">
+                <TriangleAlert size={16} className="mt-0.5 shrink-0" />
+                {update.notice}
+              </p>
+            </div>
+          ) : null}
+
+          {update.phase === "restarting" ? (
+            <p className="flex items-center gap-2 text-sm leading-6 text-slate-200">
+              <LoaderCircle size={16} className="shrink-0 animate-spin" />
+              Update installed{update.versionName ? ` (v${update.versionName})` : ""}. Restarting FixHub on the new version...
+            </p>
+          ) : null}
+
           {update.phase === "installing" ? (
             <p className="flex items-center gap-2 text-sm leading-6 text-slate-200">
-              <LoaderCircle size={16} className="animate-spin" />
-              Follow the Android installer. If you cancel there, you will come back to this screen.
+              <LoaderCircle size={16} className="shrink-0 animate-spin" />
+              Follow the Android installer. When it finishes, FixHub restarts on the new version. If you cancel there, you will come back to this screen.
             </p>
           ) : null}
 
@@ -445,10 +567,14 @@ export default function NativeAppUpdatePrompt() {
               </>
             ) : null}
 
-            {update.phase === "verifying" || update.phase === "installing" ? (
+            {["verifying", "installing", "restarting"].includes(update.phase) ? (
               <button type="button" disabled className={primaryClass}>
                 <LoaderCircle size={15} className="animate-spin" />
-                {update.phase === "verifying" ? "Verifying..." : "Installing..."}
+                {update.phase === "verifying"
+                  ? "Verifying..."
+                  : update.phase === "restarting"
+                    ? "Restarting..."
+                    : "Installing..."}
               </button>
             ) : null}
 
@@ -490,5 +616,6 @@ export default function NativeAppUpdatePrompt() {
         </div>
       </div>
     </div>
+    </>
   );
 }

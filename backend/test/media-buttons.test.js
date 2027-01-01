@@ -284,14 +284,20 @@ test("HTTP: bidding + repair media buttons flow, invalid/oversize, remove/replac
     const beforeUrl = before.json.repairRequest.attachments.beforeRepair[0].url;
     assert.ok(beforeUrl.startsWith("/api/media/"));
 
-    // Legacy link-based photo (old API) still displays beside uploads.
-    const legacy = await request("POST", `/repairs/${repair._id}/photos/link`, {
+    // Locked process: after-repair media cannot be added at Submitted.
+    const lockedAfter = await request("POST", `/repairs/${repair._id}/photos/link`, {
       token: admin,
       body: { kind: "after", url: "https://example.com/after-legacy.jpg", caption: "After" }
     });
+    assert.equal(lockedAfter.status, 409, lockedAfter.text);
+    // Legacy link-based before photo (old API) still displays beside uploads.
+    const legacy = await request("POST", `/repairs/${repair._id}/photos/link`, {
+      token: admin,
+      body: { kind: "before", url: "https://example.com/before-legacy.jpg", caption: "Before" }
+    });
     assert.equal(legacy.status, 200, legacy.text);
-    assert.equal(legacy.json.repairRequest.attachments.afterRepair.length, 1);
-    assert.equal(legacy.json.repairRequest.attachments.afterRepair[0].url, "https://example.com/after-legacy.jpg");
+    assert.equal(legacy.json.repairRequest.attachments.beforeRepair.length, 2);
+    assert.equal(legacy.json.repairRequest.attachments.beforeRepair[1].url, "https://example.com/before-legacy.jpg");
 
     // Remove button endpoint removes exactly that photo.
     const removed = await request("POST", `/repairs/${repair._id}/photos/remove`, {
@@ -299,8 +305,8 @@ test("HTTP: bidding + repair media buttons flow, invalid/oversize, remove/replac
       body: { kind: "before", url: beforeUrl }
     });
     assert.equal(removed.status, 200, removed.text);
-    assert.equal(removed.json.repairRequest.attachments.beforeRepair.length, 0);
-    assert.equal(removed.json.repairRequest.attachments.afterRepair.length, 1, "other kind untouched");
+    assert.equal(removed.json.repairRequest.attachments.beforeRepair.length, 1);
+    assert.equal(removed.json.repairRequest.attachments.afterRepair.length, 0, "locked after photo was not added");
 
     const removeMissing = await request("POST", `/repairs/${repair._id}/photos/remove`, {
       token: admin,

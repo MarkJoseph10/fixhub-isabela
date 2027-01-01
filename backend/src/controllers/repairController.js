@@ -14,6 +14,17 @@ import {
   warrantyStatus
 } from "../services/repairOpsService.js";
 import { User } from "../models/User.js";
+import {
+  appendRepairProcessHistory,
+  assertAttachmentProcess,
+  assertRepairProcessAction,
+  assertRepairStatusTransition,
+  buildRepairProcess,
+  isPaymentSettled,
+  processLocks,
+  validatePaymentTransition
+} from "../services/repairProcessService.js";
+export { assertRepairTransition } from "../services/repairProcessService.js";
 import { ApiError } from "../utils/ApiError.js";
 import { asyncHandler } from "../utils/asyncHandler.js";
 
@@ -48,42 +59,17 @@ const REPAIR_STATUSES = new Set([
   "cancelled"
 ]);
 
-// Phase 5 transition guard (Dec 31, 2026): completed/cancelled are
-// terminal. The only way out is an admin reopen (to reviewing or
-// in_progress) with a note, so a finished job can never be cancelled
-// or silently resurrected, and history/kita records stay trustworthy.
-export const TERMINAL_REPAIR_STATUSES = new Set(["completed", "cancelled"]);
-export function assertRepairTransition({ previousStatus, nextStatus, role, note }) {
-  if (previousStatus === nextStatus) return;
-  if (!TERMINAL_REPAIR_STATUSES.has(previousStatus)) return;
-  const isAdminReopen =
-    role === "admin" && ["reviewing", "in_progress"].includes(nextStatus);
-  if (!isAdminReopen) {
-    throw new ApiError(
-      400,
-      `This repair is already ${previousStatus.replaceAll("_", " ")} and cannot move to ${nextStatus.replaceAll("_", " ")}.`
-    );
-  }
-  if (!String(note || "").trim()) {
-    throw new ApiError(400, "Add a note explaining why this finished repair is being reopened.");
-  }
-}
+// Locked step process (Jan 1, 2027): all status movement goes
+// through repairProcessService. Terminal records only leave the
+// archive through Admin reopen with reason + confirmation + audit.
+export const TERMINAL_REPAIR_STATUSES = new Set(["completed", "cancelled", "rejected"]);
 
 const TECHNICIAN_WORKFLOW_STATUSES = new Set([
-  "reviewing",
-  "scheduled",
   "in_progress",
-  "waiting_parts",
-  "ready_for_pickup"
+  "waiting_parts"
 ]);
 
-const SELLER_WORKFLOW_STATUSES = new Set([
-  "reviewing",
-  "scheduled",
-  "in_progress",
-  "waiting_parts",
-  "ready_for_pickup"
-]);
+const SELLER_WORKFLOW_STATUSES = new Set([]);
 
 // Solo repair shop (MJ, Dec 30, 2026): one technician, Aurora, Isabela.
 // Capabilities: phone and laptop part replacement/upgrades, any desktop
@@ -361,7 +347,7 @@ function buildRepairSuggestedActions(repairRequest, currentUser = null) {
         tone: "brand"
       });
     }
-    if ((repairRequest.availableSlots || []).some((slot) => slot.status === "available")) {
+    if (repairRequest.status === "approved" && (repairRequest.availableSlots || []).some((slot) => slot.status === "available")) {
       actions.push({
         key: "book_slot",
         label: "Book a repair slot",
@@ -369,19 +355,21 @@ function buildRepairSuggestedActions(repairRequest, currentUser = null) {
         tone: "white"
       });
     }
-    actions.push({
-      key: "upload_proof",
-      label: "Upload more issue photos or videos",
-      description: "Send clearer damage proof if more context is needed before quoting.",
-      tone: "white"
-    });
+    if (["pending", "reviewing"].includes(repairRequest.status)) {
+      actions.push({
+        key: "upload_proof",
+        label: "Upload more issue photos or videos",
+        description: "Send clearer damage proof before the quote step locks the submitted issue record.",
+        tone: "white"
+      });
+    }
     actions.push({
       key: "open_chat",
       label: "Open repair chat",
       description: "Ask questions without leaving the booking so everyone stays tied to the same repair record.",
       tone: "white"
     });
-    if (repairRequest.claimOtp && repairRequest.status !== "completed") {
+    if (repairRequest.claimOtp && repairRequest.status === "ready_for_pickup" && isPaymentSettled(repairRequest)) {
       actions.push({
         key: "claim_with_otp",
         label: "Claim with OTP",
@@ -409,8 +397,8 @@ function buildRepairSuggestedActions(repairRequest, currentUser = null) {
     });
     actions.push({
       key: "override_status",
-      label: "Override repair status",
-      description: "Intervene when a dispute, urgent escalation, or correction needs admin authority.",
+      label: "Locked process actions",
+      description: "Use only the allowed next step, or Admin reopen/cancel with reason and confirmation.",
       tone: "white"
     });
     actions.push({
@@ -608,7 +596,8 @@ export function serializeRepairRequest(repairRequest, currentUser = null) {
   const isCustomerOwner =
     currentUser?.role === "customer" &&
     String(repairRequest.customer?._id || repairRequest.customer || "") === String(currentUser._id);
-  const canApproveQuote = currentUser?.role === "customer" && repairRequest.quote?.status === "pending_customer";
+  const locks = processLocks(repairRequest);
+  const canApproveQuote = currentUser?.role === "customer" && repairRequest.status === "quoted" && repairRequest.quote?.status === "pending_customer";
   const canRate = currentUser?.role === "customer" && repairRequest.status === "completed" && !repairRequest.rating?.createdAt;
   const canSubmitDispute = currentUser?.role === "customer" && repairRequest.dispute?.status !== "open";
   const queueFlags = getRepairQueueFlags(repairRequest);
@@ -626,6 +615,7 @@ export function serializeRepairRequest(repairRequest, currentUser = null) {
     requestNumber: repairRequest.requestNumber,
     serviceType: repairRequest.serviceType,
     status: repairRequest.status,
+    process: buildRepairProcess(repairRequest, currentUser?.role || "customer"),
     customer: safeCustomer,
     customerName: repairRequest.customerName || repairRequest.customer?.name || "",
     seller: serializeParticipant(repairRequest.seller),
@@ -806,7 +796,10 @@ export function serializeRepairRequest(repairRequest, currentUser = null) {
     claim: {
       // The pickup code proves the customer; the technician/admin who
       // verifies it must not be able to read it from the API.
-      otp: isCustomerOwner ? repairRequest.claimOtp || "" : "",
+      // Customer claim code unlocks only after payment is paid/waived.
+      otp: isCustomerOwner && repairRequest.status === "ready_for_pickup" && isPaymentSettled(repairRequest)
+        ? repairRequest.claimOtp || ""
+        : "",
       hasOtp: Boolean(repairRequest.claimOtp),
       expiresAt: repairRequest.claimOtpExpiresAt || null,
       pickedUpAt: repairRequest.pickedUpAt || null
@@ -859,17 +852,22 @@ export function serializeRepairRequest(repairRequest, currentUser = null) {
       canRate,
       canSubmitDispute,
       canOpenChat: true,
-      canAssign: currentUser?.role === "admin",
+      canAssign: currentUser?.role === "admin" && !locks.assignmentLocked,
       canRespondAssignment: isTechnicianViewer && assignment.responseStatus === "pending",
-      canSubmitForApproval: isTechnicianViewer && assignment.responseStatus === "accepted" && !["completed", "cancelled", "for_approval"].includes(repairRequest.status),
+      canSubmitForApproval: isTechnicianViewer && assignment.responseStatus === "accepted" && ["in_progress", "waiting_parts"].includes(repairRequest.status),
       canFinalApprove: currentUser?.role === "admin" && repairRequest.status === "for_approval",
       canOverrideStatus: currentUser?.role === "admin",
       canManageWorkflowStatus: currentUser?.role === "admin" || (isTechnicianViewer && assignment.responseStatus === "accepted"),
-      canManageQuote: currentUser?.role === "admin",
-      canManageSlots: currentUser?.role === "admin",
-      canManageCompletion: currentUser?.role === "admin",
+      canManageQuote: currentUser?.role === "admin" && !locks.quoteEditLocked,
+      canViewQuote: true,
+      canManageSlots: currentUser?.role === "admin" && !locks.scheduleLocked,
+      canViewSchedule: true,
+      canManageCompletion: currentUser?.role === "admin" && !locks.diagnosisLocked,
+      canManageParts: currentUser?.role === "admin" && !locks.partsLocked,
+      canManagePayment: currentUser?.role === "admin" && !locks.paymentLocked,
       canManageServicePoints: false,
-      canResolveDispute: currentUser?.role === "admin" && repairRequest.dispute?.status === "open"
+      canResolveDispute: currentUser?.role === "admin" && repairRequest.dispute?.status === "open",
+      locks
     },
     links: {
       detail: buildRepairLink(currentUser?.role || "customer", repairRequest._id),
@@ -1054,6 +1052,17 @@ async function createSoloRepairRequest({ body, files, customerUser, guestName })
   const pickupMethod = trimText(body.pickupMethod) === "pickup" ? "pickup" : "drop_off";
   const fullIssue = serviceLabel ? `${serviceLabel}: ${issueDescription}` : issueDescription;
   const actor = customerUser || { name: guestName, role: "system" };
+  const submissionKey = trimText(body.submissionKey).slice(0, 120);
+  if (submissionKey) {
+    const existing = await RepairRequest.findOne({
+      submissionKey,
+      ...(customerUser ? { customer: customerUser._id } : { customer: null, contactNumber })
+    });
+    if (existing) {
+      await existing.populate(REPAIR_POPULATE);
+      return existing;
+    }
+  }
 
   const repairRequest = await RepairRequest.create({
     customer: customerUser?._id || null,
@@ -1079,6 +1088,7 @@ async function createSoloRepairRequest({ body, files, customerUser, guestName })
     issueDescription: fullIssue,
     preferredScheduleAt,
     reportedIssueAttachments,
+    submissionKey,
     slaHours: 72
   });
 
@@ -1099,6 +1109,13 @@ async function createSoloRepairRequest({ body, files, customerUser, guestName })
       : "Guest created a repair request from the public page (no account).",
     { branchLabel: REPAIR_SHOP.location, preferredScheduleAt, guest: !customerUser }
   );
+  appendRepairProcessHistory(repairRequest, actor, {
+    action: "booking_submitted",
+    fromStatus: "",
+    toStatus: "pending",
+    summary: "Booking submitted. Customer details and issue are locked; corrections go through chat/Admin audit.",
+    irreversible: true
+  });
   await repairRequest.save();
   await repairRequest.populate(REPAIR_POPULATE);
 
@@ -1183,6 +1200,7 @@ export function serializePublicRepairStatus(repairRequest) {
   return {
     requestNumber: repairRequest.requestNumber,
     status: repairRequest.status,
+    process: buildRepairProcess(repairRequest, "customer"),
     statusSteps: buildStatusTimeline(repairRequest.status),
     device: {
       type: repairRequest.device?.type || "",
@@ -1193,7 +1211,9 @@ export function serializePublicRepairStatus(repairRequest) {
     quote: {
       status: repairRequest.quote?.status || "none",
       total: quoteTotal,
-      approvedAmount: Number(repairRequest.quote?.approvedAmount || quoteTotal)
+      approvedAmount: Number(repairRequest.quote?.approvedAmount || quoteTotal),
+      paymentStatus: repairRequest.quote?.paymentStatus || "unpaid",
+      paymentSettled: isPaymentSettled(repairRequest)
     },
     scheduledAt: repairRequest.scheduledAt || null,
     preferredScheduleAt: repairRequest.preferredScheduleAt || null,
@@ -1405,77 +1425,132 @@ export const assignRepairRequest = asyncHandler(async (req, res) => {
 
 export const updateRepairStatus = asyncHandler(async (req, res) => {
   const repairRequest = await loadRepairRequest(req.params.id);
-
-  if (!repairRequest) {
-    throw new ApiError(404, "Repair request not found");
-  }
-
+  if (!repairRequest) throw new ApiError(404, "Repair request not found");
   assertRepairAccess(req.user, repairRequest);
 
   const nextStatus = trimText(req.body.status).toLowerCase();
-  if (!REPAIR_STATUSES.has(nextStatus)) {
-    throw new ApiError(400, "Invalid repair status");
-  }
+  if (!REPAIR_STATUSES.has(nextStatus)) throw new ApiError(400, "Invalid repair status");
 
-  if (req.user.role === "customer" && !["cancelled"].includes(nextStatus)) {
-    throw new ApiError(403, "Customers can only cancel their repair request from this action");
+  if (req.user.role === "technician" && repairRequest.assignment?.responseStatus !== "accepted") {
+    throw new ApiError(403, "Accept the job first before updating its status.");
   }
-
-  if (req.user.role === "technician") {
-    if (repairRequest.assignment?.responseStatus !== "accepted") {
-      throw new ApiError(403, "Accept the job first before updating its status.");
-    }
-    if (!TECHNICIAN_WORKFLOW_STATUSES.has(nextStatus)) {
-      throw new ApiError(403, "Technicians update work status only. Completion needs Admin final approval.");
-    }
-  }
-
-  if (req.user.role === "seller" && !SELLER_WORKFLOW_STATUSES.has(nextStatus)) {
-    throw new ApiError(403, "Sellers can only update workflow stages from their repair desk");
-  }
-
-  if (req.user.role === "seller" && nextStatus === "scheduled" && !repairRequest.scheduledAt) {
-    throw new ApiError(400, "Set or book a repair schedule before moving this request to scheduled");
+  if (req.user.role === "seller") {
+    throw new ApiError(403, "Seller workflow accounts are no longer available.");
   }
 
   const previousStatus = repairRequest.status;
-  assertRepairTransition({
+  const note = trimText(req.body.note);
+  const reason = trimText(req.body.reason || req.body.note);
+  const summary = trimText(req.body.summary || req.body.note || repairRequest.finalSummary);
+  const rule = assertRepairStatusTransition({
+    repair: repairRequest,
     previousStatus,
     nextStatus,
     role: req.user.role,
-    note: req.body.note
+    note,
+    reason,
+    summary,
+    confirmIrreversible: req.body.confirmIrreversible === true
   });
+
+  if (previousStatus === nextStatus) {
+    if (!note) throw new ApiError(400, "Add a note, or choose the allowed next locked step.");
+    appendTimeline(repairRequest, req.user, nextStatus, "Process note added", note);
+    appendAudit(repairRequest, req.user, "repair_process_note", "Process note added", note, { status: nextStatus });
+    appendRepairProcessHistory(repairRequest, req.user, {
+      action: "process_note", fromStatus: previousStatus, toStatus: nextStatus, summary: note
+    });
+    await repairRequest.save();
+    await repairRequest.populate(REPAIR_POPULATE);
+    return res.json({ message: "Process note saved. Step did not change.", repairRequest: serializeRepairRequest(repairRequest, req.user) });
+  }
+
   repairRequest.status = nextStatus;
 
-  if (nextStatus === "cancelled") {
-    repairRequest.cancelledAt = new Date();
+  // Named correction paths reset only the fields that belong to the
+  // reopened step. History, chat, pictures, and money records stay.
+  if (["quoted", "approved", "scheduled"].includes(previousStatus) && nextStatus === "reviewing") {
+    repairRequest.quote = {
+      ...(repairRequest.quote?.toObject?.() || repairRequest.quote || {}),
+      status: "none",
+      customerRespondedAt: null,
+      customerResponseNote: ""
+    };
+    repairRequest.scheduledAt = null;
+    repairRequest.availableSlots = (repairRequest.availableSlots || []).map((slot) => (
+      slot.status === "booked"
+        ? { ...(slot.toObject?.() || slot), status: "cancelled", cancelledAt: new Date(), updatedAt: new Date() }
+        : slot
+    ));
+  }
+  if (["cancelled", "rejected"].includes(previousStatus) && nextStatus === "reviewing") {
+    repairRequest.cancelledAt = null;
+    if (repairRequest.bookingConfirmationStatus === "cancelled_by_customer") {
+      repairRequest.bookingConfirmationStatus = "unconfirmed";
+      repairRequest.confirmedAt = null;
+    }
+    if (previousStatus === "rejected") {
+      repairRequest.quote = {
+        ...(repairRequest.quote?.toObject?.() || repairRequest.quote || {}),
+        status: "none",
+        customerRespondedAt: null,
+        customerResponseNote: ""
+      };
+    }
+  }
+  if (previousStatus === "completed" && nextStatus === "in_progress") {
+    repairRequest.completedAt = null;
+    repairRequest.claimOtp = "";
+    repairRequest.claimOtpExpiresAt = null;
+  }
+  if (previousStatus === "ready_for_pickup" && nextStatus === "in_progress") {
+    repairRequest.claimOtp = "";
+    repairRequest.claimOtpExpiresAt = null;
+    if (repairRequest.finalApproval?.status === "approved") {
+      repairRequest.finalApproval = {
+        ...(repairRequest.finalApproval?.toObject?.() || repairRequest.finalApproval || {}),
+        status: "sent_back",
+        reviewNote: reason
+      };
+    }
+  }
+  if (nextStatus === "cancelled") repairRequest.cancelledAt = new Date();
+  if (nextStatus === "ready_for_pickup") {
+    repairRequest.finalSummary = summary || repairRequest.finalSummary || "";
+    if (!repairRequest.claimOtp || (repairRequest.claimOtpExpiresAt && new Date(repairRequest.claimOtpExpiresAt).getTime() < Date.now())) {
+      repairRequest.claimOtp = crypto.randomInt(100000, 999999).toString();
+      repairRequest.claimOtpExpiresAt = new Date(Date.now() + 7 * 24 * 60 * 60 * 1000);
+    }
   }
 
-  if (nextStatus === "completed") {
-    repairRequest.completedAt = new Date();
-  }
-
-  if (nextStatus === "ready_for_pickup" && (!repairRequest.claimOtp || (repairRequest.claimOtpExpiresAt && new Date(repairRequest.claimOtpExpiresAt).getTime() < Date.now()))) {
-    repairRequest.claimOtp = crypto.randomInt(100000, 999999).toString();
-    repairRequest.claimOtpExpiresAt = new Date(Date.now() + 7 * 24 * 60 * 60 * 1000);
-  }
-
-  const note = trimText(req.body.note);
+  const action = rule.kind === "reopen"
+    ? "repair_process_reopened"
+    : rule.kind === "cancel"
+      ? "repair_process_cancelled"
+      : "repair_status_updated";
   appendTimeline(
     repairRequest,
     req.user,
     nextStatus,
-    `Repair status changed to ${nextStatus.replaceAll("_", " ")}`,
-    note || `Status moved from ${previousStatus.replaceAll("_", " ")} to ${nextStatus.replaceAll("_", " ")}.`
+    rule.label,
+    reason || summary || `Status moved from ${previousStatus.replaceAll("_", " ")} to ${nextStatus.replaceAll("_", " ")}.`
   );
   appendAudit(
     repairRequest,
     req.user,
-    "repair_status_updated",
-    "Repair status updated",
-    `Status moved from ${previousStatus} to ${nextStatus}.`,
-    { previousStatus, nextStatus, note }
+    action,
+    rule.label,
+    `Locked process moved from ${previousStatus} to ${nextStatus}.`,
+    { previousStatus, nextStatus, reason, summary, irreversible: Boolean(rule.irreversible) }
   );
+  appendRepairProcessHistory(repairRequest, req.user, {
+    action,
+    fromStatus: previousStatus,
+    toStatus: nextStatus,
+    reason,
+    summary: summary || rule.label,
+    irreversible: Boolean(rule.irreversible)
+  });
 
   await repairRequest.save();
   await repairRequest.populate(REPAIR_POPULATE);
@@ -1485,23 +1560,23 @@ export const updateRepairStatus = asyncHandler(async (req, res) => {
     actor: req.user,
     type: "repair_status_updated",
     title: `Repair status updated: ${repairRequest.requestNumber}`,
-    message: note || `Repair status is now ${nextStatus.replaceAll("_", " ")}.`,
+    message: reason || summary || `Repair status is now ${nextStatus.replaceAll("_", " ")}.`,
     includeCustomer: true,
-    includeSeller: req.user.role !== "seller",
+    includeSeller: false,
     includeAdmin: req.user.role !== "admin"
   });
   await recordRepairActivity(
     repairRequest,
     req.user,
-    "repair_status_updated",
-    "Repair status updated",
-    `Status moved from ${previousStatus} to ${nextStatus}.`,
-    { previousStatus, nextStatus, note },
+    action,
+    rule.label,
+    `Locked process moved from ${previousStatus} to ${nextStatus}.`,
+    { previousStatus, nextStatus, reason },
     nextStatus === "cancelled" ? "warning" : "info"
   );
 
   res.json({
-    message: "Repair status updated successfully.",
+    message: `${rule.label} saved.`,
     repairRequest: serializeRepairRequest(repairRequest, req.user)
   });
 });
@@ -1516,12 +1591,15 @@ export const submitRepairQuote = asyncHandler(async (req, res) => {
   assertRepairAccess(req.user, repairRequest);
   assertSellerOrAdmin(req.user);
 
-  if (repairRequest.quote?.status === "approved") {
-    throw new ApiError(409, "This quote was already approved by the customer and is locked");
+  assertRepairProcessAction(repairRequest, "quote_prepare");
+  if (req.body.paymentStatus !== undefined || req.body.paymentMethod !== undefined || req.body.paymentReference !== undefined) {
+    const attempted = trimText(req.body.paymentStatus).toLowerCase();
+    if (attempted && attempted !== "unpaid") {
+      throw new ApiError(409, "Payment is locked until Ready for pickup. The quote step cannot mark payment paid, pending, or waived.");
+    }
   }
-
-  if (["completed", "cancelled"].includes(repairRequest.status)) {
-    throw new ApiError(400, "A quote cannot be prepared for a completed or cancelled repair");
+  if (req.body.confirmIrreversible !== true) {
+    throw new ApiError(400, "Confirm the quote summary first. Once sent, the quote is locked until the customer decides or Admin withdraws it with a reason.");
   }
   for (const [field, value] of [["laborFee", req.body.laborFee], ["partsFee", req.body.partsFee], ["otherFee", req.body.otherFee]]) {
     const amount = Number(value ?? 0);
@@ -1550,22 +1628,31 @@ export const submitRepairQuote = asyncHandler(async (req, res) => {
     preparedAt: new Date(),
     customerRespondedAt: null,
     customerResponseNote: "",
-    paymentStatus: trimText(req.body.paymentStatus) || repairRequest.quote?.paymentStatus || "unpaid",
-    paymentMethod: trimText(req.body.paymentMethod) || repairRequest.quote?.paymentMethod || "",
-    paymentReference: trimText(req.body.paymentReference) || repairRequest.quote?.paymentReference || "",
-    paidAt: repairRequest.quote?.paidAt || null
+    // Final payment belongs to the Ready step. A reopened quote keeps
+    // an already-settled payment locked; otherwise it starts unpaid.
+    paymentStatus: isPaymentSettled(repairRequest) ? repairRequest.quote.paymentStatus : "unpaid",
+    paymentMethod: isPaymentSettled(repairRequest) ? repairRequest.quote.paymentMethod || "" : "",
+    paymentReference: isPaymentSettled(repairRequest) ? repairRequest.quote.paymentReference || "" : "",
+    paidAt: isPaymentSettled(repairRequest) ? repairRequest.quote?.paidAt || null : null
   };
   repairRequest.status = "quoted";
   repairRequest.dueAt = estimatedCompletionAt || repairRequest.dueAt;
   repairRequest.technicianNotes = trimText(req.body.technicianNotes) || repairRequest.technicianNotes || "";
 
   appendTimeline(repairRequest, req.user, "quoted", "Repair quote prepared", `A repair estimate for ${total} is now waiting for customer approval.`);
-  appendAudit(repairRequest, req.user, "repair_quote_prepared", "Repair quote prepared", "Seller or admin prepared a repair quotation.", {
+  appendAudit(repairRequest, req.user, "repair_quote_prepared", "Repair quote prepared", "Admin prepared and locked a repair quotation for customer decision.", {
     laborFee,
     partsFee,
     otherFee,
     total,
     estimatedCompletionAt
+  });
+  appendRepairProcessHistory(repairRequest, req.user, {
+    action: "quote_sent",
+    fromStatus: "reviewing",
+    toStatus: "quoted",
+    summary: `Quote locked for customer decision. Total ${total}.`,
+    irreversible: true
   });
 
   await repairRequest.save();
@@ -1586,7 +1673,7 @@ export const submitRepairQuote = asyncHandler(async (req, res) => {
     req.user,
     "repair_quote_prepared",
     "Repair quote prepared",
-    "Seller or admin prepared a repair quotation.",
+    "Admin prepared and locked a repair quotation.",
     { laborFee, partsFee, otherFee, total },
     "success"
   );
@@ -1610,8 +1697,12 @@ export const respondRepairQuote = asyncHandler(async (req, res) => {
     throw new ApiError(403, "Only the customer can respond to the quote");
   }
 
+  assertRepairProcessAction(repairRequest, "quote_respond");
   if (repairRequest.quote?.status !== "pending_customer") {
-    throw new ApiError(400, "There is no pending repair quote to respond to");
+    throw new ApiError(409, "Quote decision is already locked. It cannot be answered again.");
+  }
+  if (req.body.confirmIrreversible !== true) {
+    throw new ApiError(400, "Confirm the quote summary first. Your decision is locked after submit.");
   }
 
   const decision = trimText(req.body.decision).toLowerCase();
@@ -1619,6 +1710,9 @@ export const respondRepairQuote = asyncHandler(async (req, res) => {
 
   if (!["approve", "reject"].includes(decision)) {
     throw new ApiError(400, "Decision must be approve or reject");
+  }
+  if (decision === "reject" && !note) {
+    throw new ApiError(400, "Add a short reason for rejecting the quote so Admin knows what to revise.");
   }
 
   repairRequest.quote.status = decision === "approve" ? "approved" : "rejected";
@@ -1638,9 +1732,17 @@ export const respondRepairQuote = asyncHandler(async (req, res) => {
     req.user,
     "repair_quote_responded",
     decision === "approve" ? "Repair quote approved" : "Repair quote rejected",
-    `Customer ${decision}d the repair quotation.`,
-    { decision, note }
+    `Customer ${decision}d the locked repair quotation.`,
+    { decision, note, total: repairRequest.quote.approvedAmount }
   );
+  appendRepairProcessHistory(repairRequest, req.user, {
+    action: decision === "approve" ? "quote_approved" : "quote_rejected",
+    fromStatus: "quoted",
+    toStatus: repairRequest.status,
+    reason: decision === "reject" ? note : "",
+    summary: `Customer ${decision}d quote total ${repairRequest.quote.approvedAmount}. Decision locked.`,
+    irreversible: true
+  });
 
   await repairRequest.save();
   await repairRequest.populate(REPAIR_POPULATE);
@@ -1652,12 +1754,12 @@ export const respondRepairQuote = asyncHandler(async (req, res) => {
     title: `Repair quote ${decision}d: ${repairRequest.requestNumber}`,
     message: note || `Customer ${decision}d the repair estimate.`,
     includeCustomer: false,
-    includeSeller: true,
+    includeSeller: false,
     includeAdmin: true
   });
 
   res.json({
-    message: decision === "approve" ? "Repair quote approved." : "Repair quote rejected.",
+    message: decision === "approve" ? "Repair quote approved and locked." : "Repair quote rejected and locked.",
     repairRequest: serializeRepairRequest(repairRequest, req.user)
   });
 });
@@ -1671,6 +1773,7 @@ export const addRepairAvailableSlot = asyncHandler(async (req, res) => {
 
   assertRepairAccess(req.user, repairRequest);
   assertSellerOrAdmin(req.user);
+  assertRepairProcessAction(repairRequest, "slot_offer");
 
   const startAt = toDateOrNull(req.body.startAt);
   const endAt = toDateOrNull(req.body.endAt);
@@ -1738,6 +1841,7 @@ export const updateRepairSlot = asyncHandler(async (req, res) => {
 
   assertRepairAccess(req.user, repairRequest);
   assertSellerOrAdmin(req.user);
+  assertRepairProcessAction(repairRequest, "schedule_manage");
 
   const slot = (repairRequest.availableSlots || []).find((entry) => String(entry._id) === String(req.params.slotId));
   if (!slot) {
@@ -1745,8 +1849,14 @@ export const updateRepairSlot = asyncHandler(async (req, res) => {
   }
 
   const action = trimText(req.body.action).toLowerCase() || "update";
-  const note = trimText(req.body.note);
-  const actorLabel = req.user.role === "admin" ? "Admin" : "Seller";
+  const note = trimText(req.body.note || req.body.reason);
+  const actorLabel = "Admin";
+  if (slot.status === "booked" && ["cancel", "update"].includes(action) && !note) {
+    throw new ApiError(400, "Add a reason before cancelling or rescheduling a booked slot.");
+  }
+  if (slot.status === "cancelled" && action !== "update") {
+    throw new ApiError(409, "Cancelled slots are locked history. Offer a new slot instead.");
+  }
 
   if (action === "cancel") {
     slot.status = "cancelled";
@@ -1756,7 +1866,7 @@ export const updateRepairSlot = asyncHandler(async (req, res) => {
 
     if (repairRequest.scheduledAt && new Date(repairRequest.scheduledAt).getTime() === new Date(slot.startAt).getTime()) {
       repairRequest.scheduledAt = null;
-      repairRequest.status = repairRequest.quote?.status === "approved" ? "approved" : repairRequest.status === "scheduled" ? "reviewing" : repairRequest.status;
+      repairRequest.status = repairRequest.quote?.status === "approved" ? "approved" : repairRequest.status;
     }
 
     appendTimeline(repairRequest, req.user, repairRequest.status, "Repair slot cancelled", `${actorLabel} cancelled a repair slot.`);
@@ -1792,6 +1902,9 @@ export const updateRepairSlot = asyncHandler(async (req, res) => {
       { slotId: slot._id, note }
     );
   } else {
+    if (slot.status === "cancelled" && !note) {
+      throw new ApiError(400, "Add a reason before reopening a cancelled slot.");
+    }
     const startAt = toDateOrNull(req.body.startAt);
     const endAt = toDateOrNull(req.body.endAt);
     const previousStartAt = slot.startAt ? new Date(slot.startAt) : null;
@@ -1875,6 +1988,10 @@ export const bookRepairSlot = asyncHandler(async (req, res) => {
     throw new ApiError(403, "Only the customer can book a repair slot");
   }
 
+  assertRepairProcessAction(repairRequest, "slot_book");
+  if (req.body.confirmIrreversible !== true) {
+    throw new ApiError(400, "Confirm the schedule summary first. The booked time is locked; changes need Admin with a reason.");
+  }
   if (slot.status !== "available") {
     throw new ApiError(400, "This slot is no longer available");
   }
@@ -1887,10 +2004,14 @@ export const bookRepairSlot = asyncHandler(async (req, res) => {
   repairRequest.scheduleNotes = trimText(req.body.note) || repairRequest.scheduleNotes || "";
 
   appendTimeline(repairRequest, req.user, "scheduled", "Repair slot booked", "Customer selected a repair schedule slot.");
-  appendAudit(repairRequest, req.user, "repair_slot_booked", "Repair slot booked", "Customer booked an available repair slot.", {
+  appendAudit(repairRequest, req.user, "repair_slot_booked", "Repair slot booked", "Customer booked and locked an available repair slot.", {
     slotId: slot._id,
     startAt: slot.startAt,
     endAt: slot.endAt
+  });
+  appendRepairProcessHistory(repairRequest, req.user, {
+    action: "schedule_booked", fromStatus: "approved", toStatus: "scheduled",
+    summary: `Customer booked schedule ${slot.startAt}.`, irreversible: true
   });
 
   await repairRequest.save();
@@ -1922,6 +2043,7 @@ export const updateRepairSchedule = asyncHandler(async (req, res) => {
 
   assertRepairAccess(req.user, repairRequest);
   assertSellerOrAdmin(req.user);
+  assertRepairProcessAction(repairRequest, "schedule_manage");
 
   const scheduledAt = toDateOrNull(req.body.scheduledAt);
   if (!scheduledAt) {
@@ -1941,9 +2063,21 @@ export const updateRepairSchedule = asyncHandler(async (req, res) => {
     }
   }
 
+  const previousScheduledAt = repairRequest.scheduledAt ? new Date(repairRequest.scheduledAt) : null;
+  if (previousScheduledAt && previousScheduledAt.getTime() !== scheduledAt.getTime() && !trimText(req.body.reason || req.body.scheduleNotes)) {
+    throw new ApiError(400, "Add a reason before changing a locked schedule.");
+  }
   repairRequest.scheduledAt = scheduledAt;
   repairRequest.scheduleNotes = trimText(req.body.scheduleNotes) || repairRequest.scheduleNotes || "";
   repairRequest.status = "scheduled";
+  appendRepairProcessHistory(repairRequest, req.user, {
+    action: previousScheduledAt ? "schedule_changed" : "schedule_confirmed",
+    fromStatus: previousScheduledAt ? "scheduled" : "approved",
+    toStatus: "scheduled",
+    reason: trimText(req.body.reason || req.body.scheduleNotes),
+    summary: `Schedule locked at ${scheduledAt.toISOString()}.`,
+    irreversible: true
+  });
 
   appendTimeline(repairRequest, req.user, "scheduled", "Repair schedule updated", "Seller or admin updated the confirmed repair schedule.");
   appendAudit(repairRequest, req.user, "repair_schedule_updated", "Repair schedule updated", "Seller or admin updated the repair schedule.", {
@@ -1994,6 +2128,7 @@ export const uploadRepairAttachments = asyncHandler(async (req, res) => {
   if (!fieldName) {
     throw new ApiError(400, "Invalid repair attachment category");
   }
+  assertAttachmentProcess(repairRequest, category, req.user.role);
 
   const files = Array.isArray(req.files) ? req.files : [];
   if (!files.length) {
@@ -2041,18 +2176,39 @@ export const uploadRepairAttachments = asyncHandler(async (req, res) => {
 
 export const finalizeRepairRequest = asyncHandler(async (req, res) => {
   const repairRequest = await loadRepairRequest(req.params.id);
-
-  if (!repairRequest) {
-    throw new ApiError(404, "Repair request not found");
-  }
-
+  if (!repairRequest) throw new ApiError(404, "Repair request not found");
   assertRepairAccess(req.user, repairRequest);
   assertSellerOrAdmin(req.user);
 
+  const previousStatus = repairRequest.status;
+  const requestedStatus = trimText(req.body.status).toLowerCase();
+  if (requestedStatus && !REPAIR_STATUSES.has(requestedStatus)) {
+    throw new ApiError(400, "Invalid repair status");
+  }
+  if (requestedStatus === "completed") {
+    throw new ApiError(409, "Completion is locked to payment settlement plus claim-code release. Mark Ready for pickup first.");
+  }
+  if (requestedStatus && requestedStatus !== previousStatus && requestedStatus !== "ready_for_pickup") {
+    throw new ApiError(409, "Use the locked process actions for status changes. Finalize only saves findings/parts/payment or marks Ready for pickup.");
+  }
+
+  const editingFindings = ["technicianNotes", "finalSummary", "partsUsed", "dueAt"].some((field) => req.body[field] !== undefined);
+  const editingPayment = ["paymentStatus", "paymentMethod", "paymentReference"].some((field) => req.body[field] !== undefined);
+  const editingWarranty = ["warrantyDurationDays", "warrantyNote"].some((field) => req.body[field] !== undefined);
+
+  if (editingFindings) assertRepairProcessAction(repairRequest, "diagnosis_edit");
+  if (editingPayment) {
+    if (requestedStatus === "ready_for_pickup" && previousStatus !== "ready_for_pickup") {
+      throw new ApiError(409, "Payment is locked until the unit is already Ready for pickup. Mark ready first, then settle payment.");
+    }
+    assertRepairProcessAction(repairRequest, "payment_manage");
+  }
+  if (editingWarranty) assertRepairProcessAction(repairRequest, "warranty_set");
+
   const previousParts = repairRequest.partsUsed || [];
-  // Absent partsUsed means "not editing parts" - never wipe them.
   const partsUsed = Array.isArray(req.body.partsUsed) ? req.body.partsUsed : null;
   if (partsUsed) {
+    assertRepairProcessAction(repairRequest, "parts_manage");
     repairRequest.partsUsed = partsUsed.map((part) => {
       const quantity = Number(part.quantity ?? 1);
       const cost = Number(part.cost ?? 0);
@@ -2060,8 +2216,6 @@ export const finalizeRepairRequest = asyncHandler(async (req, res) => {
         throw new ApiError(400, "Part quantity and cost must be non-negative amounts");
       }
       const inventoryPartId = trimText(part.inventoryPartId);
-      // stockDeducted is server state from the inventory link flow; a
-      // client claiming it could invent stock on the next finalize.
       const previous = previousParts.find(
         (item) => inventoryPartId && item.inventoryPartId === inventoryPartId && item.stockDeducted
       );
@@ -2076,8 +2230,6 @@ export const finalizeRepairRequest = asyncHandler(async (req, res) => {
       };
     });
   }
-  // A stock-deducted inventory part dropped from the list goes back to
-  // inventory, so finalize can never silently eat stock.
   for (const previous of previousParts) {
     if (!previous.stockDeducted || !previous.inventoryPartId) continue;
     const stillUsed = repairRequest.partsUsed.some(
@@ -2090,61 +2242,111 @@ export const finalizeRepairRequest = asyncHandler(async (req, res) => {
       await inventoryPart.save();
     }
   }
-  repairRequest.technicianNotes = trimText(req.body.technicianNotes) || repairRequest.technicianNotes || "";
-  repairRequest.finalSummary = trimText(req.body.finalSummary) || repairRequest.finalSummary || "";
-  repairRequest.quote.paymentStatus = trimText(req.body.paymentStatus) || repairRequest.quote?.paymentStatus || "unpaid";
-  repairRequest.quote.paymentMethod = trimText(req.body.paymentMethod) || repairRequest.quote?.paymentMethod || "";
-  repairRequest.quote.paymentReference = trimText(req.body.paymentReference) || repairRequest.quote?.paymentReference || "";
-  repairRequest.quote.paidAt = repairRequest.quote.paymentStatus === "paid"
-    ? repairRequest.quote?.paidAt || new Date()
-    : repairRequest.quote?.paidAt || null;
 
-  const warrantyDurationDays = Number(req.body.warrantyDurationDays || 0);
-  if (!Number.isFinite(warrantyDurationDays) || warrantyDurationDays < 0 || warrantyDurationDays > 3650) {
-    throw new ApiError(400, "Warranty duration must be between 0 and 3650 days");
+  if (req.body.technicianNotes !== undefined) {
+    repairRequest.technicianNotes = trimText(req.body.technicianNotes) || repairRequest.technicianNotes || "";
   }
-  const warrantyExpiresAt = warrantyDurationDays > 0
-    ? new Date(Date.now() + warrantyDurationDays * 24 * 60 * 60 * 1000)
-    : repairRequest.warranty?.expiresAt || null;
+  if (req.body.finalSummary !== undefined) {
+    repairRequest.finalSummary = trimText(req.body.finalSummary) || repairRequest.finalSummary || "";
+  }
+  if (req.body.dueAt !== undefined) {
+    repairRequest.dueAt = toDateOrNull(req.body.dueAt) || repairRequest.dueAt || null;
+  }
 
-  repairRequest.warranty = {
-    durationDays: warrantyDurationDays || Number(repairRequest.warranty?.durationDays || 0),
-    startsAt: repairRequest.warranty?.startsAt || null,
-    expiresAt: warrantyExpiresAt,
-    claimStatus: repairRequest.warranty?.claimStatus || "none",
-    claimNote: repairRequest.warranty?.claimNote || "",
-    claimedAt: repairRequest.warranty?.claimedAt || null,
-    note: trimText(req.body.warrantyNote) || repairRequest.warranty?.note || ""
-  };
-  repairRequest.dueAt = toDateOrNull(req.body.dueAt) || repairRequest.dueAt || null;
-  const requestedStatus = trimText(req.body.status).toLowerCase();
-  if (requestedStatus && !REPAIR_STATUSES.has(requestedStatus)) {
-    throw new ApiError(400, "Invalid repair status");
-  }
-  if (requestedStatus) {
-    assertRepairTransition({
-      previousStatus: repairRequest.status,
-      nextStatus: requestedStatus,
-      role: req.user.role,
-      note: req.body.note || req.body.warrantyNote
+  let paymentRule = null;
+  if (editingPayment) {
+    paymentRule = validatePaymentTransition({
+      repair: repairRequest,
+      paymentStatus: trimText(req.body.paymentStatus) || repairRequest.quote?.paymentStatus || "unpaid",
+      paymentMethod: trimText(req.body.paymentMethod),
+      paymentReference: trimText(req.body.paymentReference),
+      reason: trimText(req.body.reason || req.body.note),
+      confirmIrreversible: req.body.confirmIrreversible === true
     });
+    repairRequest.quote.paymentStatus = paymentRule.to;
+    if (req.body.paymentMethod !== undefined) repairRequest.quote.paymentMethod = trimText(req.body.paymentMethod);
+    if (req.body.paymentReference !== undefined) repairRequest.quote.paymentReference = trimText(req.body.paymentReference);
+    repairRequest.quote.paidAt = paymentRule.to === "paid"
+      ? repairRequest.quote?.paidAt || new Date()
+      : paymentRule.to === "waived" ? repairRequest.quote?.paidAt || null : null;
+    if (["paid", "waived"].includes(paymentRule.to)) {
+      repairRequest.costing = {
+        ...(repairRequest.costing?.toObject?.() || repairRequest.costing || {}),
+        totalPaid: paymentRule.to === "paid" ? Number(repairRequest.quote.approvedAmount || 0) : 0,
+        paidAt: paymentRule.to === "paid" ? repairRequest.quote.paidAt : repairRequest.costing?.paidAt || null
+      };
+    }
   }
-  repairRequest.status = requestedStatus || repairRequest.status;
 
-  if (repairRequest.status === "ready_for_pickup" && (!repairRequest.claimOtp || (repairRequest.claimOtpExpiresAt && new Date(repairRequest.claimOtpExpiresAt).getTime() < Date.now()))) {
-    repairRequest.claimOtp = crypto.randomInt(100000, 999999).toString();
-    repairRequest.claimOtpExpiresAt = new Date(Date.now() + 7 * 24 * 60 * 60 * 1000);
+  if (editingWarranty) {
+    const warrantyDurationDays = Number(req.body.warrantyDurationDays || 0);
+    if (!Number.isFinite(warrantyDurationDays) || warrantyDurationDays < 0 || warrantyDurationDays > 3650) {
+      throw new ApiError(400, "Warranty duration must be between 0 and 3650 days");
+    }
+    const warrantyExpiresAt = warrantyDurationDays > 0
+      ? new Date(Date.now() + warrantyDurationDays * 24 * 60 * 60 * 1000)
+      : repairRequest.warranty?.expiresAt || null;
+    repairRequest.warranty = {
+      durationDays: warrantyDurationDays || Number(repairRequest.warranty?.durationDays || 0),
+      startsAt: repairRequest.warranty?.startsAt || new Date(),
+      expiresAt: warrantyExpiresAt,
+      claimStatus: repairRequest.warranty?.claimStatus || "none",
+      claimNote: repairRequest.warranty?.claimNote || "",
+      claimedAt: repairRequest.warranty?.claimedAt || null,
+      note: trimText(req.body.warrantyNote) || repairRequest.warranty?.note || ""
+    };
   }
 
-  if (repairRequest.status === "completed") {
-    repairRequest.completedAt = new Date();
+  let transitionRule = null;
+  if (requestedStatus === "ready_for_pickup" && previousStatus !== "ready_for_pickup") {
+    transitionRule = assertRepairStatusTransition({
+      repair: repairRequest,
+      previousStatus,
+      nextStatus: "ready_for_pickup",
+      role: req.user.role,
+      note: trimText(req.body.note),
+      summary: trimText(req.body.summary || req.body.finalSummary || repairRequest.finalSummary),
+      confirmIrreversible: req.body.confirmIrreversible === true
+    });
+    repairRequest.status = "ready_for_pickup";
+    repairRequest.finalSummary = trimText(req.body.summary || req.body.finalSummary || repairRequest.finalSummary);
+    if (!repairRequest.claimOtp || (repairRequest.claimOtpExpiresAt && new Date(repairRequest.claimOtpExpiresAt).getTime() < Date.now())) {
+      repairRequest.claimOtp = crypto.randomInt(100000, 999999).toString();
+      repairRequest.claimOtpExpiresAt = new Date(Date.now() + 7 * 24 * 60 * 60 * 1000);
+    }
   }
 
-  appendTimeline(repairRequest, req.user, repairRequest.status, "Repair work updated", "Repair summary, warranty, and invoice details were updated.");
-  appendAudit(repairRequest, req.user, "repair_finalized", "Repair work updated", "Seller or admin updated the repair summary, payment, and warranty details.", {
+  const action = paymentRule && ["paid", "waived"].includes(paymentRule.to)
+    ? paymentRule.to === "paid" ? "payment_paid_locked" : "payment_waived_locked"
+    : transitionRule ? "repair_ready_for_pickup" : "repair_finalized";
+  appendTimeline(
+    repairRequest,
+    req.user,
+    repairRequest.status,
+    paymentRule ? "Payment updated" : transitionRule ? "Ready for pickup" : "Repair work updated",
+    paymentRule
+      ? `Payment is now ${paymentRule.to}.`
+      : transitionRule
+        ? repairRequest.finalSummary
+        : "Repair summary, parts, and invoice details were updated."
+  );
+  appendAudit(repairRequest, req.user, action, "Repair work updated", "Admin updated locked-step repair details.", {
     partsUsedCount: repairRequest.partsUsed.length,
     status: repairRequest.status,
-    paymentStatus: repairRequest.quote.paymentStatus
+    paymentStatus: repairRequest.quote.paymentStatus,
+    reason: trimText(req.body.reason || req.body.note)
+  });
+  appendRepairProcessHistory(repairRequest, req.user, {
+    action,
+    fromStatus: previousStatus,
+    toStatus: repairRequest.status,
+    reason: trimText(req.body.reason || req.body.note),
+    summary: paymentRule
+      ? `Payment ${paymentRule.from} -> ${paymentRule.to}. Amount ${repairRequest.quote.approvedAmount || 0}.`
+      : transitionRule
+        ? repairRequest.finalSummary
+        : "Findings/parts saved inside the current locked step.",
+    irreversible: Boolean(transitionRule || (paymentRule && ["paid", "waived"].includes(paymentRule.to)))
   });
 
   await repairRequest.save();
@@ -2155,16 +2357,18 @@ export const finalizeRepairRequest = asyncHandler(async (req, res) => {
     actor: req.user,
     type: repairRequest.status === "ready_for_pickup" ? "repair_ready_for_pickup" : "repair_completed",
     title: `Repair updated: ${repairRequest.requestNumber}`,
-    message: repairRequest.status === "ready_for_pickup"
-      ? "Your item is ready for pickup."
-      : "Your repair request was updated with final findings and invoice details.",
+    message: paymentRule
+      ? `Payment is now ${paymentRule.to}.`
+      : repairRequest.status === "ready_for_pickup"
+        ? "Your item is ready for pickup. Payment is settled at pickup before claim-code release."
+        : "Your repair request was updated with final findings and invoice details.",
     includeCustomer: true,
-    includeSeller: req.user.role !== "seller",
+    includeSeller: false,
     includeAdmin: req.user.role !== "admin"
   });
 
   res.json({
-    message: "Repair details updated successfully.",
+    message: paymentRule ? `Payment ${paymentRule.to} and locked.` : transitionRule ? "Ready for pickup. Payment step is now open." : "Repair details updated successfully.",
     repairRequest: serializeRepairRequest(repairRequest, req.user)
   });
 });
@@ -2231,6 +2435,8 @@ export const updateRepairDispute = asyncHandler(async (req, res) => {
 
   if (action === "resolve") {
     assertAdmin(req.user);
+    if (repairRequest.dispute?.status !== "open") throw new ApiError(409, "There is no open dispute to resolve.");
+    if (!trimText(req.body.resolutionNote)) throw new ApiError(400, "Add a resolution note before closing the dispute.");
     repairRequest.dispute = {
       ...repairRequest.dispute?.toObject?.(),
       status: "resolved",
@@ -2243,6 +2449,15 @@ export const updateRepairDispute = asyncHandler(async (req, res) => {
       resolutionNote: trimText(req.body.resolutionNote)
     });
   } else {
+    if (["cancelled", "rejected"].includes(repairRequest.status)) {
+      throw new ApiError(409, "Cancelled/rejected archives are read-only. Message FixHub or ask Admin to reopen with a reason.");
+    }
+    if (repairRequest.dispute?.status === "open") {
+      throw new ApiError(409, "A dispute is already open for this repair.");
+    }
+    if (!trimText(req.body.reason) || !trimText(req.body.message)) {
+      throw new ApiError(400, "Add a dispute reason and message.");
+    }
     repairRequest.dispute = {
       status: "open",
       reason: trimText(req.body.reason) || "Needs admin review",
@@ -2294,7 +2509,13 @@ export const claimRepairRequest = asyncHandler(async (req, res) => {
   // handing over the unit.
   assertSellerOrAdmin(req.user);
   if (repairRequest.status !== "ready_for_pickup") {
-    throw new ApiError(400, "This repair is not ready for pickup yet");
+    throw new ApiError(409, "Pickup is locked until the repair is Ready for pickup.");
+  }
+  if (!isPaymentSettled(repairRequest)) {
+    throw new ApiError(409, "Payment is not settled yet. Mark payment paid or waived with confirmation before claim-code release.");
+  }
+  if (req.body.confirmIrreversible !== true) {
+    throw new ApiError(400, "Confirm the pickup summary first. Completion moves the booking to the Completed archive.");
   }
 
   const otp = trimText(req.body.otp);
@@ -2323,7 +2544,17 @@ export const claimRepairRequest = asyncHandler(async (req, res) => {
   repairRequest.completedAt = repairRequest.completedAt || new Date();
 
   appendTimeline(repairRequest, req.user, "completed", "Repair item claimed", "The customer successfully claimed the repaired item.");
-  appendAudit(repairRequest, req.user, "repair_item_claimed", "Repair item claimed", "Claim code was verified and the repaired item was claimed.", {});
+  appendAudit(repairRequest, req.user, "repair_item_claimed", "Repair item claimed", "Payment was settled, claim code was verified, and the repaired item was claimed.", {
+    paymentStatus: repairRequest.quote?.paymentStatus,
+    amount: repairRequest.quote?.approvedAmount
+  });
+  appendRepairProcessHistory(repairRequest, req.user, {
+    action: "pickup_completed",
+    fromStatus: "ready_for_pickup",
+    toStatus: "completed",
+    summary: `Payment ${repairRequest.quote?.paymentStatus}; claim code verified; unit released.`,
+    irreversible: true
+  });
 
   await repairRequest.save();
   await repairRequest.populate(REPAIR_POPULATE);

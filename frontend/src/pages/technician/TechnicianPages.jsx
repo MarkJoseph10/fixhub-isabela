@@ -1,10 +1,11 @@
 import { useCallback, useEffect, useState } from "react";
 import { Link, useNavigate, useParams, useSearchParams } from "react-router-dom";
-import { CheckCircle2, LoaderCircle, MessageSquare, Wallet, XCircle } from "lucide-react";
+import { CheckCircle2, LoaderCircle, Lock, MessageSquare, Wallet, XCircle } from "lucide-react";
 import api from "../../api/client";
 import AccountCard from "../../components/layout/AccountCard";
 import { ThemeGrid } from "../../components/layout/ThemePicker";
 import { MediaButtons } from "../../components/common/MediaPicker";
+import RepairProcessWizard from "../../components/repair/RepairProcessWizard";
 import { useAuth } from "../../context/AuthContext";
 import { fetchRepairRequest, updateRepairStatus, uploadRepairAttachments } from "../../services/repairService";
 import {
@@ -136,10 +137,8 @@ export function TechnicianDashboardPage() {
 }
 
 const TECH_STATUSES = [
-  ["reviewing", "Reviewing / checking"],
-  ["in_progress", "In progress"],
-  ["waiting_parts", "Waiting parts"],
-  ["ready_for_pickup", "Ready for pickup"]
+  ["in_progress", "Start / resume repair"],
+  ["waiting_parts", "Waiting parts"]
 ];
 
 export function TechnicianJobPage() {
@@ -149,6 +148,8 @@ export function TechnicianJobPage() {
   const [error, setError] = useState("");
   const [message, setMessage] = useState("");
   const [busy, setBusy] = useState("");
+  const [startConfirm, setStartConfirm] = useState(false);
+  const [submitConfirm, setSubmitConfirm] = useState(false);
   const load = useCallback(async () => {
     try { const jobData = await fetchRepairRequest(id); setJob(jobData); setWorkNotes(jobData?.technicianNotes || ""); }
     catch (e) { setError(errText(e, "This assigned job could not load.")); }
@@ -162,6 +163,8 @@ export function TechnicianJobPage() {
   }
   if (!job) return <p className="fx-dim">{error || "Loading assigned job…"}</p>;
   const proof = job.attachments?.proofOfCompletion || [];
+  const allowed = new Set((job.process?.allowedTransitions || []).map((transition) => transition.to));
+  const canSubmit = ["in_progress", "waiting_parts"].includes(job.status) && job.assignment?.responseStatus === "accepted";
   return (
     <div className="space-y-5">
       <Link to="/technician" className="fx-btn-ghost">Back to My jobs</Link>
@@ -180,16 +183,23 @@ export function TechnicianJobPage() {
       </JobCard>
       {error ? <p role="alert" className="fx-card p-4 text-sm font-semibold">{error}</p> : null}
       {message ? <p role="status" className="fx-card p-4 text-sm font-semibold">{message}</p> : null}
+      <RepairProcessWizard repair={job} role="technician" />
 
       <section className="fx-card p-4 sm:p-5" aria-label="Update status">
         <h2 className="font-extrabold">Update status</h2>
-        <p className="mt-1 text-sm fx-dim">Completion needs Admin final approval — marking done below does not complete the job.</p>
+        <p className="mt-1 text-sm fx-dim">Accepting assignment does not skip quote/schedule. Start only after customer quote approval; completion needs Admin approval, payment, and claim code.</p>
+        {["approved", "scheduled"].includes(job.status) ? (
+          <label className="mt-3 flex items-start gap-3 rounded-2xl border border-amber-300/30 bg-amber-400/10 p-3 text-sm leading-6 text-amber-100">
+            <input type="checkbox" checked={startConfirm} onChange={(e) => setStartConfirm(e.target.checked)} className="mt-1 h-5 w-5 shrink-0" />
+            <span>Confirm start summary: quote approved and repair step is opening. Quote/schedule editing locks.</span>
+          </label>
+        ) : null}
         <div className="mt-3 flex flex-wrap gap-2">
           {TECH_STATUSES.map(([value, label]) => (
-            <button key={value} type="button" disabled={busy === value || job.status === value || job.status === "for_approval"}
+            <button key={value} type="button" disabled={busy === value || job.status === value || !allowed.has(value) || (value === "in_progress" && ["approved", "scheduled"].includes(job.status) && !startConfirm)}
               className={job.status === value ? "fx-btn-primary" : "fx-btn-ghost"}
-              onClick={() => act(value, () => updateRepairStatus(job._id, { status: value, note: `Technician status: ${label}.` }), `Status: ${label}.`)}>
-              {label}
+              onClick={() => act(value, () => updateRepairStatus(job._id, { status: value, note: `Technician status: ${label}.`, summary: `Technician moved job to ${label}.`, confirmIrreversible: startConfirm }), `Status: ${label}.`)}>
+              {!allowed.has(value) && job.status !== value ? <Lock size={15} /> : null}{label}
             </button>
           ))}
           <Link to={`/technician/messages?repairId=${job._id}`} className="fx-btn-ghost"><MessageSquare size={16} /> Chat on this job</Link>
@@ -203,18 +213,23 @@ export function TechnicianJobPage() {
           className="mt-1 w-full border p-3" placeholder="What was done, parts used, test result…" />
         <div className="mt-3">
           <p className="mb-2 text-sm font-bold">Add proof photo/video ({proof.length} uploaded)</p>
-          <MediaButtons onFiles={async (files) => {
+          {!canSubmit && job.status !== "for_approval" ? <p className="mb-2 flex items-center gap-2 text-sm font-semibold text-amber-100"><Lock size={15} /> Proof/submit locked until Repair step.</p> : null}
+          {canSubmit || job.status === "for_approval" ? <MediaButtons onFiles={async (files) => {
             const compressed = await compressImageFiles(files).catch(() => files);
             const form = new FormData();
             compressed.forEach((file) => form.append("attachments", file));
             await act("proof", () => uploadRepairAttachments(job._id, "proof_of_completion", form), "Proof uploaded.");
-          }} />
+          }} /> : null}
         </div>
         {proof.length ? <div className="mt-3 flex gap-2 overflow-x-auto">{proof.map((a) => a.type === "image"
           ? <img key={a._id || a.url} src={a.url} alt="Proof of completion" className="h-24 w-24 rounded-2xl object-cover" />
           : <a key={a._id || a.url} href={a.url} className="fx-btn-ghost">Open proof video</a>)}</div> : null}
-        <button type="button" disabled={busy === "submit" || job.status === "for_approval"} className="fx-btn-primary mt-4 w-full"
-          onClick={() => act("submit", () => submitForApproval(job._id, { workNotes }), "Submitted. Waiting for Admin final approval.")}>
+        <label className="mt-4 flex items-start gap-3 rounded-2xl border border-amber-300/30 bg-amber-400/10 p-3 text-sm leading-6 text-amber-100">
+          <input type="checkbox" checked={submitConfirm} onChange={(e) => setSubmitConfirm(e.target.checked)} className="mt-1 h-5 w-5 shrink-0" />
+          <span>Confirm work summary. Submitted work locks until Admin approves for pickup or sends it back with a note.</span>
+        </label>
+        <button type="button" disabled={busy === "submit" || !canSubmit || !submitConfirm} className="fx-btn-primary mt-4 w-full"
+          onClick={() => act("submit", () => submitForApproval(job._id, { workNotes, confirmIrreversible: submitConfirm }), "Submitted. Waiting for Admin final approval.")}>
           {job.status === "for_approval" ? "Waiting Admin approval" : "Submit for Admin approval"}
         </button>
       </section>

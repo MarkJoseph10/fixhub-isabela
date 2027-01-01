@@ -191,6 +191,23 @@ test("HTTP Phase 3 flow: all 10 features, admin-only guards, no public leaks", a
     const badRate = await request("POST", "/repairs/admin/estimate-rates", { token: admin, body: { serviceKey: "lcd", minPrice: 2000, maxPrice: 1000 } });
     assert.equal(badRate.status, 400);
 
+    // Locked process ops repair: parts/costing/warranty/photos move only
+    // at their step, so advance a customer-owned booking properly.
+    const opsBooking = await request("POST", "/repairs", {
+      token: customer,
+      body: { contactNumber: "09171234567", deviceType: "phone", brand: "Infinix", model: "Smart 8", issueDescription: "Basag LCD", serviceLabel: "Phone LCD / screen replacement" }
+    });
+    assert.ok([200, 201].includes(opsBooking.status), opsBooking.text);
+    const opsId = opsBooking.json.repairRequest._id;
+    const opsRequestNumber = opsBooking.json.repairRequest.requestNumber;
+    assert.equal((await request("PATCH", `/repairs/${opsId}/status`, { token: admin, body: { status: "reviewing", note: "Checking LCD." } })).status, 200);
+    assert.equal((await request("PATCH", `/repairs/${opsId}/quote`, { token: admin, body: { laborFee: 300, partsFee: 700, otherFee: 0, confirmIrreversible: true } })).status, 200);
+    assert.equal((await request("PATCH", `/repairs/${opsId}/quote/respond`, { token: customer, body: { decision: "approve", confirmIrreversible: true } })).status, 200);
+    const photo = await request("POST", `/repairs/${opsId}/photos/link`, {
+      token: admin, body: { kind: "before", url: "https://example.com/before.jpg", caption: "Basag LCD" }
+    });
+    assert.equal(photo.status, 200, photo.text);
+
     // 4. Inventory: CRUD, low stock, link deducts, unlink restores, oversell blocked.
     const part = await request("POST", "/repairs/admin/inventory", {
       token: admin, body: { name: "LCD Smart 8", compatibleModels: "Smart 8, Smart 7", stock: 2, cost: 450, supplierNote: "Supplier A", lowStockThreshold: 1 }
@@ -198,22 +215,25 @@ test("HTTP Phase 3 flow: all 10 features, admin-only guards, no public leaks", a
     assert.equal(part.status, 201, part.text);
     const partId = part.json.part._id;
     assert.equal(part.json.part.lowStock, false);
-    const linked = await request("POST", `/repairs/${id}/parts/link`, { token: admin, body: { inventoryPartId: partId, quantity: 1 } });
+    const linked = await request("POST", `/repairs/${opsId}/parts/link`, { token: admin, body: { inventoryPartId: partId, quantity: 1 } });
     assert.equal(linked.status, 200, linked.text);
     assert.equal(linked.json.part.stock, 1);
     assert.equal(linked.json.part.lowStock, true);
     assert.equal(linked.json.repairRequest.partsUsed[0].cost, 450);
-    const oversell = await request("POST", `/repairs/${id}/parts/link`, { token: admin, body: { inventoryPartId: partId, quantity: 5 } });
+    const oversell = await request("POST", `/repairs/${opsId}/parts/link`, { token: admin, body: { inventoryPartId: partId, quantity: 5 } });
     assert.equal(oversell.status, 409);
     const entryId = linked.json.repairRequest.partsUsed[0]._id;
-    const unlinked = await request("DELETE", `/repairs/${id}/parts/${entryId}`, { token: admin });
+    const unlinked = await request("DELETE", `/repairs/${opsId}/parts/${entryId}`, { token: admin });
     assert.equal(unlinked.status, 200, unlinked.text);
     const inventory = await request("GET", "/repairs/admin/inventory", { token: admin });
     assert.equal(inventory.json.parts[0].stock, 2, "stock restored after unlink");
-    await request("POST", `/repairs/${id}/parts/link`, { token: admin, body: { inventoryPartId: partId, quantity: 1 } });
+    await request("POST", `/repairs/${opsId}/parts/link`, { token: admin, body: { inventoryPartId: partId, quantity: 1 } });
+
+    assert.equal((await request("PATCH", `/repairs/${opsId}/status`, { token: admin, body: { status: "in_progress", summary: "LCD repair started.", confirmIrreversible: true } })).status, 200);
+    assert.equal((await request("PATCH", `/repairs/${opsId}/finalize`, { token: admin, body: { status: "ready_for_pickup", finalSummary: "LCD replaced and tested.", confirmIrreversible: true } })).status, 200);
 
     // 5. Costing: profit + today/month summary.
-    const costing = await request("PATCH", `/repairs/${id}/costing`, {
+    const costing = await request("PATCH", `/repairs/${opsId}/costing`, {
       token: admin, body: { laborCharge: 300, otherCost: 50, totalPaid: 1000 }
     });
     assert.equal(costing.status, 200, costing.text);
@@ -225,30 +245,26 @@ test("HTTP Phase 3 flow: all 10 features, admin-only guards, no public leaks", a
     assert.equal(summary.json.summary.month.totalPaid, 1000);
 
     // 6. Warranty: admin window, claim status, public under-warranty.
-    const warranty = await request("PATCH", `/repairs/${id}/warranty`, {
+    const warranty = await request("PATCH", `/repairs/${opsId}/warranty`, {
       token: admin,
       body: { startsAt: new Date(Date.now() - 86400000).toISOString(), durationDays: 30, claimStatus: "none" }
     });
     assert.equal(warranty.status, 200, warranty.text);
     assert.equal(warranty.json.repairRequest.warranty.underWarranty, true);
-    const claim = await request("PATCH", `/repairs/${id}/warranty`, { token: admin, body: { claimStatus: "claimed", claimNote: "Bumalik ang issue" } });
+    const claim = await request("PATCH", `/repairs/${opsId}/warranty`, { token: admin, body: { claimStatus: "claimed", claimNote: "Bumalik ang issue" } });
     assert.equal(claim.json.repairRequest.warranty.claimStatus, "claimed");
-    const trackedWarranty = await request("POST", "/repairs/track", { body: { requestNumber: guest.json.requestNumber, contactNumber: "09171234567" } });
+    const trackedWarranty = await request("POST", "/repairs/track", { body: { requestNumber: opsRequestNumber, contactNumber: "09171234567" } });
     assert.equal(trackedWarranty.json.repairRequest.warranty.underWarranty, true);
     assert.equal(JSON.stringify(trackedWarranty.json).includes("Bumalik"), false, "claim note stays admin-only");
 
-    // 7. Photos: link + consent gate on public tracking.
-    const photo = await request("POST", `/repairs/${id}/photos/link`, {
-      token: admin, body: { kind: "before", url: "https://example.com/before.jpg", caption: "Basag LCD" }
-    });
-    assert.equal(photo.status, 200, photo.text);
-    let trackedPhotos = await request("POST", "/repairs/track", { body: { requestNumber: guest.json.requestNumber, contactNumber: "09171234567" } });
+    // 7. Photos: link was added at Schedule step; consent gate on tracking.
+    let trackedPhotos = await request("POST", "/repairs/track", { body: { requestNumber: opsRequestNumber, contactNumber: "09171234567" } });
     assert.equal(trackedPhotos.json.repairRequest.photos.before.length, 0, "no consent, no public photo");
-    await request("PATCH", `/repairs/${id}/photo-consent`, { token: admin, body: { granted: true, note: "Pumayag sa shop" } });
-    trackedPhotos = await request("POST", "/repairs/track", { body: { requestNumber: guest.json.requestNumber, contactNumber: "09171234567" } });
+    await request("PATCH", `/repairs/${opsId}/photo-consent`, { token: admin, body: { granted: true, note: "Pumayag sa shop" } });
+    trackedPhotos = await request("POST", "/repairs/track", { body: { requestNumber: opsRequestNumber, contactNumber: "09171234567" } });
     assert.equal(trackedPhotos.json.repairRequest.photos.before.length, 1);
-    const badPhoto = await request("POST", `/repairs/${id}/photos/link`, { token: admin, body: { kind: "before", url: "javascript:alert(1)" } });
-    assert.equal(badPhoto.status, 400);
+    const badPhoto = await request("POST", `/repairs/${opsId}/photos/link`, { token: admin, body: { kind: "before", url: "javascript:alert(1)" } });
+    assert.equal(badPhoto.status, 409, "photo edits locked at Ready step");
 
     // 8. Walk-in queue: numbers, status flow, public display privacy.
     const q1 = await request("POST", "/repairs/admin/queue", { token: admin, body: { customerName: "Walk Juan", contactNumber: "09170001111", serviceLabel: "LCD check" } });
@@ -267,7 +283,7 @@ test("HTTP Phase 3 flow: all 10 features, admin-only guards, no public leaks", a
     // 9. Repeat customer by phone.
     const history = await request("GET", "/repairs/admin/customers/search?phone=09171234567", { token: admin });
     assert.equal(history.status, 200, history.text);
-    assert.equal(history.json.count, 2);
+    assert.equal(history.json.count, 3);
     assert.equal(history.json.totalPaid, 1000);
 
     // 10. CSV exports.
@@ -319,7 +335,7 @@ test("frontend wiring: every Phase 3 feature has a page, route, and nav entry", 
   assert.ok(workspace.includes("Phase3RepairPanel"));
   assert.ok(workspace.includes("isAdminMode ?"));
   const track = read("frontend/src/pages/store/TrackRepairPage.jsx");
-  for (const marker of ["statusSteps", "publicNote", "etaAt", "underWarranty", "photos"]) {
+  for (const marker of ["process", "Locked step process", "publicNote", "etaAt", "underWarranty", "photos"]) {
     assert.ok(track.includes(marker), marker);
   }
   const customers = read("frontend/src/pages/admin/CustomersPage.jsx");

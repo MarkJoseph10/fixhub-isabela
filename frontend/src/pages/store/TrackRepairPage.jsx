@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { Link } from "react-router-dom";
-import { LoaderCircle, SearchCheck, Wrench } from "lucide-react";
+import { LoaderCircle, Lock, SearchCheck, Wrench } from "lucide-react";
 import api from "../../api/client";
 import GuestRepairChat from "../../components/chat/GuestRepairChat";
 import { resolveMediaUrl } from "../../utils/media";
@@ -147,29 +147,32 @@ export default function TrackRepairPage() {
                 Schedule: <span className="font-medium text-white">{formatRepairDateTime(repair.scheduledAt)}</span>
               </p>
             ) : null}
-            {repair.statusSteps?.length ? (
-              <ol className="mt-5 grid grid-cols-4 gap-2 border-t border-white/10 pt-5 sm:grid-cols-7" aria-label="Repair progress">
-                {repair.statusSteps.map((step) => (
-                  <li key={step.key} className="text-center">
-                    <span
-                      className={`mx-auto flex h-8 w-8 items-center justify-center rounded-full border text-xs font-bold ${
-                        step.state === "done"
-                          ? "border-emerald-300/40 bg-emerald-400/15 text-emerald-100"
-                          : step.state === "current"
-                            ? "border-brand-500 bg-brand-500 text-white"
-                            : step.state === "cancelled"
-                              ? "border-rose-300/30 bg-rose-400/10 text-rose-100"
-                              : "border-white/10 bg-white/5 text-slate-500"
-                      }`}
-                    >
-                      {step.state === "done" ? "✓" : step.label.slice(0, 1)}
-                    </span>
-                    <span className={`mt-1.5 block text-[11px] leading-4 ${step.state === "current" ? "font-semibold text-white" : "text-slate-400"}`}>
-                      {step.label}
-                    </span>
-                  </li>
-                ))}
-              </ol>
+            {repair.process?.steps?.length ? (
+              <div className="mt-5 border-t border-white/10 pt-5">
+                <p className="flex items-center gap-2 text-sm font-bold text-white"><Lock size={15} /> Locked step process</p>
+                <p className="mt-1 text-sm text-slate-300">Next: {repair.process.nextAction}. Future steps stay locked until the current step finishes.</p>
+                <ol className="mt-4 flex gap-2 overflow-x-auto pb-2" aria-label="Locked repair progress">
+                  {repair.process.steps.map((step, index) => (
+                    <li key={step.key} className={`inline-flex min-h-[48px] shrink-0 items-center gap-2 whitespace-nowrap rounded-full border px-4 py-2 text-sm font-bold ${
+                      step.state === "completed"
+                        ? "border-emerald-300/40 bg-emerald-400/15 text-emerald-100"
+                        : step.state === "current"
+                          ? "border-brand-500 bg-brand-500 text-white"
+                          : step.state === "closed"
+                            ? "border-rose-300/30 bg-rose-400/10 text-rose-100"
+                            : "border-white/10 bg-white/5 text-slate-400"
+                    }`}>
+                      {step.state === "locked" ? <Lock size={14} /> : null}
+                      {index + 1}. {step.shortLabel} · {step.state}
+                    </li>
+                  ))}
+                </ol>
+                {repair.status === "ready_for_pickup" ? (
+                  <p className="mt-2 text-sm leading-6 text-amber-100">
+                    {repair.quote?.paymentSettled ? "Payment settled. Claim code is available through your account/chat verification." : "Payment is not settled yet. Claim code stays locked until paid/waived."}
+                  </p>
+                ) : null}
+              </div>
             ) : null}
             {repair.publicNote ? (
               <p className="mt-4 rounded-2xl border border-cyan-300/20 bg-cyan-400/10 p-4 text-sm leading-6 text-cyan-50">

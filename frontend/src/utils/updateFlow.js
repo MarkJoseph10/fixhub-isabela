@@ -8,6 +8,10 @@
 //         downloading -> confirmCancel -> downloading | cancelled
 //         any active phase -> error (Retry resumes the partial file)
 //         ready -> permission (unknown-apps guidance) -> ready
+//         installing -> restarting (package versionCode increased in the
+//           surviving old process) | updated (new process, banner)
+//         installing -> ready + notice (installer cancelled/failed;
+//           never a false success, Install can be retried)
 
 export const UPDATE_PHASES = [
   "idle",
@@ -17,6 +21,8 @@ export const UPDATE_PHASES = [
   "ready",
   "permission",
   "installing",
+  "restarting",
+  "updated",
   "cancelled",
   "error"
 ];
@@ -31,7 +37,10 @@ export function createUpdateState() {
     versionName: "",
     sha256: "",
     error: "",
-    errorCode: ""
+    errorCode: "",
+    notice: "",
+    fromVersion: "",
+    targetVersionCode: 0
   };
 }
 
@@ -93,14 +102,63 @@ export function reduceUpdateState(state, event) {
       return { ...current, phase: "cancelled", error: "", errorCode: "" };
     case "installing":
       return ["ready", "permission"].includes(current.phase)
-        ? { ...current, phase: "installing", error: "", errorCode: "" }
+        ? {
+            ...current,
+            phase: "installing",
+            error: "",
+            errorCode: "",
+            notice: "",
+            targetVersionCode: Number(event.targetVersionCode) || current.targetVersionCode || 0
+          }
         : current;
     case "needsPermission":
       return { ...current, phase: "permission", error: "", errorCode: "install-permission" };
     case "installReturned":
-      // User came back from the system installer without updating
-      // (cancelled there). Downloaded file is still ready to install.
-      return current.phase === "installing" ? { ...current, phase: "ready" } : current;
+      // Back from the installer with the package version unchanged:
+      // the install was cancelled there. This is NOT success - the
+      // downloaded file stays ready so Install can be retried.
+      return current.phase === "installing"
+        ? { ...current, phase: "ready", notice: "Install was cancelled, so FixHub was not updated. Tap Install to try again." }
+        : current;
+    case "installCancelled":
+    case "installFailed":
+      // Native PackageInstaller reported aborted/failed (or the
+      // session vanished with the version unchanged). Clear the
+      // installing state, keep the verified APK for retry, and say
+      // plainly that no update happened.
+      return {
+        ...current,
+        phase: current.filePath ? "ready" : "idle",
+        error: "",
+        errorCode: "",
+        notice:
+          String(event.message || "") ||
+          (event.type === "installCancelled"
+            ? "Install was cancelled, so FixHub was not updated. Tap Install to try again."
+            : "Install did not finish, so FixHub was not updated. Tap Install to try again.")
+      };
+    case "restarting":
+      // Package versionCode increased but this old process survived:
+      // native side clears stale caches and relaunches the app.
+      return {
+        ...current,
+        phase: "restarting",
+        notice: "",
+        error: "",
+        errorCode: "",
+        fromVersion: String(event.fromVersion || current.fromVersion || ""),
+        versionName: String(event.versionName || current.versionName || "")
+      };
+    case "updated":
+      return {
+        ...current,
+        phase: "updated",
+        notice: "",
+        error: "",
+        errorCode: "",
+        fromVersion: String(event.fromVersion || current.fromVersion || ""),
+        versionName: String(event.versionName || current.versionName || "")
+      };
     case "error":
       return {
         ...current,
@@ -116,7 +174,49 @@ export function reduceUpdateState(state, event) {
 }
 
 export function isUpdateBusy(phase) {
-  return ["downloading", "confirmCancel", "verifying", "installing"].includes(phase);
+  return ["downloading", "confirmCancel", "verifying", "installing", "restarting"].includes(phase);
+}
+
+// Decision mirror of the native pending-install check (the Java plugin
+// is authoritative; this keeps the rule unit-testable). Success exists
+// ONLY when the installed package versionCode actually increased past
+// the version that started the install - opening the installer, or
+// returning from it, is never success by itself.
+// - updated + needsRestart: old process survived the install, so the
+//   app must clear stale shell/cache and relaunch itself.
+// - updated, no restart: this is already the new process.
+// - cancelled/failed: installer aborted/failed, or its session is
+//   gone with the version unchanged. Clear state, allow retry.
+// - pending: installer may still be open; change nothing yet.
+export function resolvePendingInstall({
+  pending,
+  currentVersionCode,
+  processStartedAt,
+  restartRequestedForVersionCode,
+  installResult,
+  sessionAlive
+} = {}) {
+  const current = Number(currentVersionCode) || 0;
+  if (pending && current > (Number(pending.fromVersionCode) || 0)) {
+    const oldProcessSurvived =
+      Number(processStartedAt) > 0 &&
+      Number(pending.startedAt) > 0 &&
+      Number(processStartedAt) < Number(pending.startedAt);
+    return {
+      status: "updated",
+      needsRestart: oldProcessSurvived && Number(restartRequestedForVersionCode) !== current,
+      fromVersion: String(pending.fromVersionName || ""),
+      versionName: String(pending.targetVersionName || "")
+    };
+  }
+  if (installResult === "cancelled" || installResult === "failed") {
+    return { status: installResult, needsRestart: false };
+  }
+  if (pending && sessionAlive === false) {
+    return { status: "cancelled", needsRestart: false };
+  }
+  if (pending) return { status: "pending", needsRestart: false };
+  return { status: "none", needsRestart: false };
 }
 
 // What the hardware Back button does while the update popup is up.
@@ -127,7 +227,7 @@ export function isUpdateBusy(phase) {
 export function backActionForUpdate({ phase }) {
   if (phase === "downloading") return "confirm-cancel";
   if (phase === "confirmCancel") return "keep-downloading";
-  if (["verifying", "installing", "ready", "permission"].includes(phase)) return "ignore";
+  if (["verifying", "installing", "restarting", "ready", "permission"].includes(phase)) return "ignore";
   // idle / cancelled / error: nothing in flight, Back exits the app.
   return "exit";
 }
